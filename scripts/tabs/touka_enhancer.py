@@ -4,6 +4,12 @@ from ..services import LogBox, LabeledPathRow
 from ..backend.process_cpu_limiter import ProcessCpuLimiter
 from ..backend.touka_dataset_preset_builder import ToukaDatasetPresetBuilder
 from ..backend.touka_evaluator import ToukaEvaluator
+from ..backend.touka_ranking import parse_ranking_rows, ranking_file_name, ranking_row_values
+from ..backend.touka_reference_suggestion import (
+    build_analysis_command,
+    format_suggestion_details,
+    parse_reference_suggestion,
+)
 from ..backend.touka_run_plan import (
     OBJECT_PRESET_LABELS,
     TRANSPARENT_TARGET_PRESET_LABELS,
@@ -347,9 +353,9 @@ class ToukaEnhancerTab(ttk.Frame):
         if not executable.is_file():
             self.logbox.log(f"Touka が未導入です: {executable}")
             return
-        command = [str(executable), "--analyze-reference", "--reference-dir", str(reference_dir)]
-        if self.denoise_references.get():
-            command.append("--denoise-reference")
+        command = build_analysis_command(
+            str(executable), str(reference_dir), self.denoise_references.get()
+        )
         _safe_thread(self.logbox, self._read_reference_suggestion, command)
 
     def _read_reference_suggestion(self, command):
@@ -370,50 +376,18 @@ class ToukaEnhancerTab(ttk.Frame):
             )
             return
         try:
-            suggestion = json.loads(result.stdout)
-            preset = suggestion["preset"]
-            image_count = int(suggestion["image_count"])
-            confidence = float(suggestion.get("confidence", 0.0))
-            common_count = int(suggestion.get("common_object_count", image_count))
-            shape_consistency = float(suggestion.get("common_shape_consistency", 0.0))
-            outlier_count = int(suggestion.get("outlier_count", 0))
-            distribution = suggestion.get("distribution", {})
-            if not isinstance(distribution, dict):
-                raise TypeError("形状内訳が不正です")
-            label = next(label for label, value in OBJECT_PRESET_LABELS.items() if value == preset)
-        except (KeyError, StopIteration, TypeError, ValueError, json.JSONDecodeError) as error:
+            suggestion = parse_reference_suggestion(result.stdout)
+        except ValueError as error:
             message = f"強調対象の提案解析エラー: {error}"
             self.after(0, lambda message=message: self.logbox.log(message))
             return
-        self.after(
-            0,
-            lambda: self._apply_reference_suggestion(
-                label,
-                image_count,
-                confidence,
-                distribution,
-                common_count,
-                shape_consistency,
-                outlier_count,
-            ),
-        )
+        self.after(0, lambda: self._apply_reference_suggestion(suggestion))
 
-    def _apply_reference_suggestion(
-        self,
-        label,
-        image_count,
-        confidence,
-        distribution,
-        common_count=0,
-        shape_consistency=0.0,
-        outlier_count=0,
-    ):
-        self.object_preset.set(label)
-        details = (
-            ", ".join(f"{key}: {value}" for key, value in distribution.items()) or "有効な形状なし"
-        )
+    def _apply_reference_suggestion(self, suggestion):
+        self.object_preset.set(suggestion.label)
+        details = format_suggestion_details(suggestion.distribution)
         self.logbox.log(
-            f"強調対象参考画像から提案: {label}（解析画像 {image_count} 件、共通候補 {common_count} 件、形状一致 {shape_consistency:.0%}、除外候補 {outlier_count} 件、確信度 {confidence:.0%}、内訳 {details}）"
+            f"強調対象参考画像から提案: {suggestion.label}（解析画像 {suggestion.image_count} 件、共通候補 {suggestion.common_count} 件、形状一致 {suggestion.shape_consistency:.0%}、除外候補 {suggestion.outlier_count} 件、確信度 {suggestion.confidence:.0%}、内訳 {details}）"
         )
 
     # {
@@ -771,14 +745,12 @@ class ToukaEnhancerTab(ttk.Frame):
             self.logbox.log(f"候補比較画像を開けません: {exc}")
 
     def load_ranking(self):
-        path = Path(self.output_path.get()) / (
-            "candidate_ranking.json" if self.profile.get() == "all" else "candidate_scores.json"
-        )
+        path = Path(self.output_path.get()) / ranking_file_name(self.profile.get())
         if not path.is_file():
             self.logbox.log(f"ランキングJSONがありません: {path}")
             return
         try:
-            rows = json.loads(path.read_text(encoding="utf-8"))
+            rows = parse_ranking_rows(path.read_text(encoding="utf-8"))
             for item in self.ranking.get_children():
                 self.ranking.delete(item)
             self.ranking_data = {}
@@ -786,15 +758,7 @@ class ToukaEnhancerTab(ttk.Frame):
                 row_id = self.ranking.insert(
                     "",
                     "end",
-                    values=(
-                        index,
-                        item.get("profile", self.profile.get()),
-                        f"{item.get('score', 0):.2f}",
-                        f"{item.get('temporal_shape_consistency', 0):.3f}",
-                        f"{item.get('tracking_confidence', 0):.2f}",
-                        item.get("output", ""),
-                        item.get("mask_preview", ""),
-                    ),
+                    values=ranking_row_values(index, item, self.profile.get()),
                 )
                 self.ranking_data[row_id] = item
             self.logbox.log(f"ランキングを読み込みました: {len(rows)}件")

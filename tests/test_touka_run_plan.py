@@ -80,9 +80,15 @@ class ToukaRunPlanTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_preview_values_must_be_numbers_and_non_negative(self):
-        not_number = ToukaEnhancerSettings(input_path="in.png", output_path="o", preview_seconds="x")
-        self.assertEqual(self._validate(not_number), "開始秒・プレビュー秒には数値を入力してください")
-        negative = ToukaEnhancerSettings(input_path="in.png", output_path="o", preview_start_seconds="-1")
+        not_number = ToukaEnhancerSettings(
+            input_path="in.png", output_path="o", preview_seconds="x"
+        )
+        self.assertEqual(
+            self._validate(not_number), "開始秒・プレビュー秒には数値を入力してください"
+        )
+        negative = ToukaEnhancerSettings(
+            input_path="in.png", output_path="o", preview_start_seconds="-1"
+        )
         self.assertEqual(self._validate(negative), "開始秒・プレビュー秒は0以上で指定してください")
 
     # {
@@ -151,14 +157,22 @@ class ToukaRunPlanTests(unittest.TestCase):
         self.assertEqual(
             command[1:],
             [
-                "--mode", "image",
-                "--profile", "balanced",
-                "--object-preset", "generic",
-                "--surface-preset", "auto",
-                "--preview-start-seconds", "0.0",
-                "--preview-seconds", "5.0",
-                "--input", "in.png",
-                "--output", "out.png",
+                "--mode",
+                "image",
+                "--profile",
+                "balanced",
+                "--object-preset",
+                "generic",
+                "--surface-preset",
+                "auto",
+                "--preview-start-seconds",
+                "0.0",
+                "--preview-seconds",
+                "5.0",
+                "--input",
+                "in.png",
+                "--output",
+                "out.png",
             ],
         )
 

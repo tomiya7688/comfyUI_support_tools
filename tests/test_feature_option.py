@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import unittest
 
-from comfyui_support_tools.shared.contracts.feature_option import FeatureOption
+from comfyui_support_tools.shared.contracts.feature_option import (
+    FeatureOption,
+    deserialize_feature_options,
+    resolve_feature_options,
+    serialize_feature_options,
+)
 
 
 # {
@@ -74,3 +79,56 @@ class FeatureOptionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# {
+#   責務: [FeatureOptionSetPersistenceTests: 機能オプション群の保存・復元・解決を検証する]
+#   フィールド: [なし: 各testで値を作る]
+# }
+class FeatureOptionSetPersistenceTests(unittest.TestCase):
+    # {
+    #   責務: [test_legacy_preset_gets_defaults: 旧presetで機能未保存なら既定値になることを検証する]
+    #   処理: [data=Noneで復元し、既定値のみのresolve結果を確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_legacy_preset_gets_defaults(self):
+        restored = deserialize_feature_options(None, {"post.repair": False, "meta.keep": True})
+        self.assertEqual(
+            resolve_feature_options(restored), {"post.repair": False, "meta.keep": True}
+        )
+
+    # {
+    #   責務: [test_roundtrip_keeps_saved_state: 保存した有効フラグが復元後も同じ解決結果になることを検証する]
+    #   処理: [一覧を保存→復元し、解決結果を比較する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_roundtrip_keeps_saved_state(self):
+        options = {"post.repair": FeatureOption("post.repair", global_value=True)}
+        data = serialize_feature_options(options)
+        restored = deserialize_feature_options(data, {"post.repair": False, "meta.keep": True})
+        self.assertEqual(
+            resolve_feature_options(restored), {"post.repair": True, "meta.keep": True}
+        )
+
+    # {
+    #   責務: [test_unknown_feature_is_ignored: 現行に無いfeature_idを無視することを検証する]
+    #   処理: [未知IDを含むdataを復元し、結果に現れないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_unknown_feature_is_ignored(self):
+        data = [{"feature_id": "future.x", "global_value": True}]
+        restored = deserialize_feature_options(data, {"post.repair": False})
+        self.assertEqual(set(restored), {"post.repair"})
+
+    # {
+    #   責務: [test_rejects_non_list: 機能オプションがlist以外なら拒否することを検証する]
+    #   処理: [dictを渡しValueErrorになることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_rejects_non_list(self):
+        with self.assertRaises(ValueError):
+            deserialize_feature_options({"feature_id": "x"}, {"x": False})

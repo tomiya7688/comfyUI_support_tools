@@ -86,3 +86,54 @@ class FeatureOption:
             per_run_override=None,
             schema_version=FEATURE_OPTION_SCHEMA_VERSION,
         )
+
+
+# {
+#   責務: [serialize_feature_options: 機能オプション群をpreset保存用のJSON互換listへ変換する]
+#   処理: [feature_id順に並べ、各FeatureOptionをto_dictで辞書化する]
+#   引数: [options: feature_idからFeatureOptionへのmapping]
+#   戻り値: [list[dict]: 保存用の機能オプションlist]
+#   補足: [per-run上書きはFeatureOption.to_dictで除外される]
+# }
+def serialize_feature_options(options: Mapping[str, FeatureOption]) -> list[dict[str, object]]:
+    return [options[feature_id].to_dict() for feature_id in sorted(options)]
+
+
+# {
+#   責務: [deserialize_feature_options: 保存済みの機能オプションを現行の既定値と合わせて復元する]
+#   処理: [1: 現行の全機能を既定値で用意する, 2: 保存済みentryがあれば既定値を補って上書きする, 3: 現行に無いfeature_idは無視する]
+#   引数: [data: 保存済みlist(欠損・旧presetでは未指定), defaults: feature_idから現行の既定有効値へのmapping]
+#   戻り値: [dict[str, FeatureOption]: 現行の全機能を含む復元結果]
+#   エラー: [ValueError: 保存済みentryがmappingでない、またはfeature_idや値が不正な場合]
+#   補足: [旧presetで機能が未保存の時は既定値になる。未知の機能は将来version由来の可能性があるため無視する]
+# }
+def deserialize_feature_options(
+    data: object, defaults: Mapping[str, bool]
+) -> dict[str, FeatureOption]:
+    result = {
+        feature_id: FeatureOption(feature_id, default_enabled=default)
+        for feature_id, default in defaults.items()
+    }
+    if data is None:
+        return result
+    if not isinstance(data, list):
+        raise ValueError("feature options must be a list")
+    for entry in data:
+        if not isinstance(entry, Mapping):
+            raise ValueError("feature option entry must be a mapping")
+        feature_id = entry.get("feature_id")
+        if feature_id not in defaults:
+            continue
+        result[feature_id] = FeatureOption.from_dict(entry, default_enabled=defaults[feature_id])
+    return result
+
+
+# {
+#   責務: [resolve_feature_options: 機能オプション群の有効/無効を1つのmappingに解決する]
+#   処理: [各FeatureOptionのresolveを呼び、feature_idごとの結果を返す]
+#   引数: [options: feature_idからFeatureOptionへのmapping]
+#   戻り値: [dict[str, bool]: feature_idから有効フラグへのmapping]
+#   補足: [GUIとCLIは同じ解決結果を使う。Tk変数は参照しない]
+# }
+def resolve_feature_options(options: Mapping[str, FeatureOption]) -> dict[str, bool]:
+    return {feature_id: option.resolve() for feature_id, option in options.items()}

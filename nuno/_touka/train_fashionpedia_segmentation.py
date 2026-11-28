@@ -16,6 +16,7 @@ from torch.utils.data import DataLoader, Subset
 
 from fashionpedia_segmentation_model import MODEL_NAME, default_model_dir, save_model, create_model
 from fashionpedia_training_dataset import FashionpediaTrainingDataset
+from touka_training_runtime import RuntimeConfig, loader_kwargs, resolve_runtime, should_step
 
 
 def parse_args() -> argparse.Namespace:
@@ -29,12 +30,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--validation-ratio", type=float, default=0.1)
     parser.add_argument("--no-pretrained", action="store_true")
+    parser.add_argument("--amp", choices=("auto", "on", "off"), default="auto", help="fp16混合精度。autoはCUDAのとき有効")
+    parser.add_argument("--grad-accum-steps", type=int, default=1, help="勾配累積回数。実効バッチ=batch-size×この値")
+    parser.add_argument("--gradient-checkpointing", action="store_true", help="バックボーンの勾配チェックポイントでVRAMを節約する")
+    parser.add_argument("--num-workers", type=int, default=-1, help="-1なら自動(CUDA時のみ最大2)")
     return parser.parse_args()
 
 
 def validate_args(args: argparse.Namespace) -> None:
     if args.epochs <= 0 or args.batch_size <= 0 or args.image_size < 128:
         raise ValueError("epochs、batch-sizeは1以上、image-sizeは128以上で指定してください")
+    if args.grad_accum_steps <= 0:
+        raise ValueError("grad-accum-stepsは1以上で指定してください")
     if not 0.0 < args.validation_ratio < 0.5:
         raise ValueError("validation-ratioは0より大きく0.5未満で指定してください")
 
@@ -48,15 +55,53 @@ def split_indices(count: int, ratio: float) -> tuple[list[int], list[int]]:
     return indices[validation_count:], indices[:validation_count]
 
 
-def loader(dataset, indices: list[int], batch_size: int, shuffle: bool) -> DataLoader:
-    return DataLoader(Subset(dataset, indices), batch_size=batch_size, shuffle=shuffle, num_workers=0, pin_memory=torch.cuda.is_available())
+# {
+#   "責務": {"loader": "データセットの一部からDataLoaderを作る"},
+#   "処理": ["Subsetを作る", "RuntimeConfigのworker数・pin_memoryを付けてDataLoader化する"],
+#   "引数": {"dataset": "元データセット", "indices": "使う添字", "batch_size": "バッチ数", "shuffle": "並べ替えるか", "runtime": "RuntimeConfig"},
+#   "戻り値": {"loader": "DataLoader"}
+# }
+def loader(dataset, indices: list[int], batch_size: int, shuffle: bool, runtime: RuntimeConfig) -> DataLoader:
+    return DataLoader(Subset(dataset, indices), batch_size=batch_size, shuffle=shuffle, **loader_kwargs(runtime))
 
 
-def batch_loss(model, batch: dict, criterion, device) -> torch.Tensor:
-    pixels = batch["pixel_values"].to(device, non_blocking=True)
-    labels = batch["labels"].to(device, non_blocking=True)
-    logits = model(pixels)["out"]
-    return criterion(logits, labels)
+# {
+#   "責務": {"batch_loss": "1バッチの損失を(有効ならfp16 autocastで)計算する"},
+#   "処理": ["non_blockingでデバイスへ転送", "autocast内で順伝播", "損失はfloat32で計算"],
+#   "引数": {"model": "セグメンテーションモデル", "batch": "pixel_valuesとlabels", "criterion": "損失関数", "device": "torch.device", "runtime": "RuntimeConfig"},
+#   "戻り値": {"loss": "スカラー損失"}
+# }
+def batch_loss(model, batch: dict, criterion, device, runtime: RuntimeConfig) -> torch.Tensor:
+    pixels = batch["pixel_values"].to(device, non_blocking=runtime.non_blocking)
+    labels = batch["labels"].to(device, non_blocking=runtime.non_blocking)
+    with torch.autocast(device_type=runtime.device_type, dtype=torch.float16, enabled=runtime.use_amp):
+        logits = model(pixels)["out"]
+    return criterion(logits.float(), labels)
+
+
+# {
+#   "責務": {"enable_backbone_checkpointing": "バックボーンの順伝播を勾配チェックポイント化してVRAMを節約する"},
+#   "処理": ["backboneが無ければFalseを返す", "backbone.forwardを学習中だけtorch.utils.checkpoint経由にする"],
+#   "引数": {"model": "backboneを持つモデル"},
+#   "戻り値": {"enabled": "対応していて有効化したか"},
+#   "副作用": {"model.backbone.forward": "チェックポイント付きに差し替える"},
+#   "補足": ["BatchNormは固定(eval)のため再計算しても統計が変わらない"]
+# }
+def enable_backbone_checkpointing(model) -> bool:
+    backbone = getattr(model, "backbone", None)
+    if backbone is None:
+        return False
+    from torch.utils.checkpoint import checkpoint
+
+    original = backbone.forward
+
+    def wrapped(x):
+        if torch.is_grad_enabled() and backbone.training:
+            return checkpoint(original, x, use_reentrant=False)
+        return original(x)
+
+    backbone.forward = wrapped
+    return True
 
 
 def freeze_batch_norm(model) -> None:
@@ -65,47 +110,77 @@ def freeze_batch_norm(model) -> None:
             module.eval()
 
 
-def train_epoch(model, batches, optimizer, criterion, device) -> float:
+# {
+#   "責務": {"train_epoch": "1エポック学習する。fp16 AMPと勾配累積に対応"},
+#   "処理": ["BN固定でtrainモードにする", "損失を累積回数で割りscaler経由でbackward", "累積回数または最終バッチでstep/update", "平均損失を返す"],
+#   "引数": {"model": "モデル", "batches": "DataLoader", "optimizer": "最適化器", "criterion": "損失関数", "device": "torch.device", "runtime": "RuntimeConfig", "scaler": "GradScaler(AMP無効時は素通し)", "accum_steps": "勾配累積回数"},
+#   "戻り値": {"mean_loss": "累積で割る前の平均損失"},
+#   "副作用": {"model": "重みを更新", "optimizer": "状態を更新"}
+# }
+def train_epoch(model, batches, optimizer, criterion, device, runtime: RuntimeConfig, scaler, accum_steps: int = 1) -> float:
     model.train()
     freeze_batch_norm(model)
     total = 0.0
-    for batch in batches:
-        optimizer.zero_grad(set_to_none=True)
-        loss = batch_loss(model, batch, criterion, device)
-        loss.backward()
-        optimizer.step()
+    count = len(batches)
+    optimizer.zero_grad(set_to_none=True)
+    for index, batch in enumerate(batches):
+        loss = batch_loss(model, batch, criterion, device, runtime)
+        scaler.scale(loss / accum_steps).backward()
+        if should_step(index, count, accum_steps):
+            scaler.step(optimizer)
+            scaler.update()
+            optimizer.zero_grad(set_to_none=True)
         total += float(loss.detach().cpu())
-    return total / max(1, len(batches))
+    return total / max(1, count)
 
 
-def validation_loss(model, batches, criterion, device) -> float:
+# {
+#   "責務": {"validation_loss": "検証損失の平均を勾配なしで計算する"},
+#   "処理": ["evalモードでno_gradにする", "batch_lossを平均する"],
+#   "引数": {"model": "モデル", "batches": "DataLoader", "criterion": "損失関数", "device": "torch.device", "runtime": "RuntimeConfig"},
+#   "戻り値": {"mean_loss": "平均検証損失"}
+# }
+def validation_loss(model, batches, criterion, device, runtime: RuntimeConfig) -> float:
     model.eval()
     total = 0.0
     with torch.no_grad():
         for batch in batches:
-            total += float(batch_loss(model, batch, criterion, device).detach().cpu())
+            total += float(batch_loss(model, batch, criterion, device, runtime).detach().cpu())
     return total / max(1, len(batches))
 
 
+# {
+#   "責務": {"main": "引数を解釈し、GPU優先で学習してモデルとmetadataを保存する"},
+#   "処理": ["RuntimeConfigを決めcuDNN benchmarkを有効化", "データ分割とDataLoader作成", "モデル・GradScaler・最適化器を用意", "エポックごとに学習と検証", "モデルとmetadata(実効バッチ・AMP・チェックポイント)を保存"],
+#   "引数": {},
+#   "戻り値": [],
+#   "副作用": {"model_dir": "model.ptとmetadata.jsonを書き込む", "stdout": "エポックごとの損失を出力"},
+#   "補足": ["実行は共通キュー(gpu-training)経由で行う"]
+# }
 def main() -> None:
     args = parse_args()
     validate_args(args)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    runtime = resolve_runtime(torch.cuda.is_available(), args.amp, args.num_workers)
+    device = torch.device(runtime.device_type)
+    if runtime.device_type == "cuda":
+        torch.backends.cudnn.benchmark = True
     dataset = FashionpediaTrainingDataset(args.dataset_root, image_size=args.image_size, max_samples=args.max_samples)
     train_indices, validation_indices = split_indices(len(dataset), args.validation_ratio)
-    train_batches = loader(dataset, train_indices, args.batch_size, True)
-    validation_batches = loader(dataset, validation_indices, args.batch_size, False)
+    train_batches = loader(dataset, train_indices, args.batch_size, True, runtime)
+    validation_batches = loader(dataset, validation_indices, args.batch_size, False, runtime)
     model = create_model(pretrained=not args.no_pretrained).to(device)
+    checkpointing = args.gradient_checkpointing and enable_backbone_checkpointing(model)
+    scaler = torch.amp.GradScaler(runtime.device_type, enabled=runtime.use_amp)
     optimizer = AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-4)
     criterion = nn.CrossEntropyLoss()
     history = []
     for epoch in range(1, args.epochs + 1):
         dataset.seed = 20260830 + epoch * max(1, len(dataset))
-        train_loss = train_epoch(model, train_batches, optimizer, criterion, device)
-        validation = validation_loss(model, validation_batches, criterion, device)
+        train_loss = train_epoch(model, train_batches, optimizer, criterion, device, runtime, scaler, args.grad_accum_steps)
+        validation = validation_loss(model, validation_batches, criterion, device, runtime)
         history.append({"epoch": epoch, "train_loss": train_loss, "validation_loss": validation})
         print(f"epoch={epoch} train_loss={train_loss:.5f} validation_loss={validation:.5f}", flush=True)
-    metadata = {"name": MODEL_NAME, "architecture": "DeepLabV3 MobileNetV3 Large", "dataset": "Fashionpedia 46 classes + background", "device": str(device), "image_size": args.image_size, "batch_size": args.batch_size, "epochs": args.epochs, "pretrained": not args.no_pretrained, "created_at": datetime.now(timezone.utc).isoformat(), "history": history}
+    metadata = {"name": MODEL_NAME, "architecture": "DeepLabV3 MobileNetV3 Large", "dataset": "Fashionpedia 46 classes + background", "device": str(device), "image_size": args.image_size, "batch_size": args.batch_size, "grad_accum_steps": args.grad_accum_steps, "effective_batch_size": args.batch_size * args.grad_accum_steps, "amp_fp16": runtime.use_amp, "gradient_checkpointing": checkpointing, "num_workers": runtime.num_workers, "epochs": args.epochs, "pretrained": not args.no_pretrained, "created_at": datetime.now(timezone.utc).isoformat(), "history": history}
     model_path = save_model(model, args.model_dir, metadata)
     print(json.dumps({"model": str(model_path), "metadata": str(args.model_dir / 'metadata.json')}, ensure_ascii=False), flush=True)
 

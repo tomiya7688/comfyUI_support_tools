@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from ..context import *
 from ..services import *
 from ..widgets.preset_store import PresetStore
+from ..backend.tag_prompt_formatter import compose_prompt, normalize_tags
+from comfyui_support_tools.shared.contracts.tag_to_prompt_settings import TagToPromptSettings
 
 
 class TagToPromptTab(ttk.Frame):
@@ -56,17 +57,14 @@ class TagToPromptTab(ttk.Frame):
         widget.delete("1.0", "end")
         widget.insert("1.0", value)
 
-    @staticmethod
-    def normalize_tags(text):
-        tokens = [token.strip() for token in re.split(r"[,\n\r]+", text) if token.strip()]
-        unique = []
-        seen = set()
-        for token in tokens:
-            key = re.sub(r"\s+", " ", token.replace("_", " ")).casefold()
-            if key not in seen:
-                seen.add(key)
-                unique.append(token)
-        return unique
+    # {
+    #   責務: [settings: 画面のTk変数と入力欄の本文をTagToPromptSettingsへ変換する]
+    #   処理: [現在のTk変数の値とタグ入力欄の本文を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [TagToPromptSettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return TagToPromptSettings(input_file=self.input_file.get(), output_file=self.output_file.get(), prefix=self.prefix.get(), suffix=self.suffix.get(), source=self._text(self.source))
 
     def read_file(self):
         path = Path(self.input_file.get().strip())
@@ -80,10 +78,11 @@ class TagToPromptTab(ttk.Frame):
             self.logbox.log(f"読込エラー: {error}")
 
     def process(self):
-        tags = self.normalize_tags(self._text(self.source))
-        result = ", ".join(part for part in (self.prefix.get().strip(), ", ".join(tags), self.suffix.get().strip()) if part)
+        s = self.settings()
+        tags = normalize_tags(s.source)
+        result = compose_prompt(s.prefix, tags, s.suffix)
         self._set_text(self.result, result)
-        path = Path(self.output_file.get().strip())
+        path = Path(s.output_file.strip())
         if not path.name:
             self.logbox.log("出力ファイルを指定してください")
             return
@@ -107,18 +106,16 @@ class TagToPromptTab(ttk.Frame):
 
     def save_preset(self):
         try:
-            values = {"input_file": self.input_file.get(), "output_file": self.output_file.get(), "prefix": self.prefix.get(), "suffix": self.suffix.get(), "source": self._text(self.source)}
-            path = self.preset_store.save(self.preset_name.get(), values)
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error:
             self.logbox.log(f"プリセット保存エラー: {error}")
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get())
-            for key, variable in (("input_file", self.input_file), ("output_file", self.output_file), ("prefix", self.prefix), ("suffix", self.suffix)):
-                variable.set(values.get(key, variable.get()))
-            self._set_text(self.source, values.get("source", self._text(self.source)))
+            s = TagToPromptSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            self.input_file.set(s.input_file); self.output_file.set(s.output_file); self.prefix.set(s.prefix); self.suffix.set(s.suffix)
+            self._set_text(self.source, s.source)
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")

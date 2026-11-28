@@ -16,7 +16,13 @@ from torch.utils.data import DataLoader, Subset
 
 from fashionpedia_segmentation_model import MODEL_NAME, default_model_dir, save_model, create_model
 from fashionpedia_training_dataset import FashionpediaTrainingDataset
-from touka_training_runtime import RuntimeConfig, loader_kwargs, resolve_runtime, should_step
+from touka_training_runtime import (
+    RuntimeConfig,
+    group_size,
+    loader_kwargs,
+    resolve_runtime,
+    should_step,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -160,7 +166,7 @@ def train_epoch(
     optimizer.zero_grad(set_to_none=True)
     for index, batch in enumerate(batches):
         loss = batch_loss(model, batch, criterion, device, runtime)
-        scaler.scale(loss / accum_steps).backward()
+        scaler.scale(loss / group_size(index, count, accum_steps)).backward()
         if should_step(index, count, accum_steps):
             scaler.step(optimizer)
             scaler.update()

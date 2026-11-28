@@ -5,7 +5,13 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "nuno" / "_touka"))
 
-from touka_training_runtime import MAX_AUTO_WORKERS, loader_kwargs, resolve_runtime, should_step
+from touka_training_runtime import (
+    MAX_AUTO_WORKERS,
+    group_size,
+    loader_kwargs,
+    resolve_runtime,
+    should_step,
+)
 
 
 class ResolveRuntimeTests(unittest.TestCase):
@@ -51,6 +57,10 @@ class LoaderAndAccumulationTests(unittest.TestCase):
         steps = [i for i in range(7) if should_step(i, 7, 3)]
         self.assertEqual(steps, [2, 5, 6])
         self.assertEqual([i for i in range(3) if should_step(i, 3, 1)], [0, 1, 2])
+
+    def test_group_size_handles_tail_group(self):
+        self.assertEqual([group_size(i, 7, 3) for i in range(7)], [3, 3, 3, 3, 3, 3, 1])
+        self.assertEqual(group_size(4, 5, 4), 1)
 
 
 if __name__ == "__main__":

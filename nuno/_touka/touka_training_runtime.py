@@ -74,3 +74,14 @@ def loader_kwargs(config: RuntimeConfig) -> dict:
 # }
 def should_step(batch_index: int, batch_count: int, accum_steps: int) -> bool:
     return (batch_index + 1) % accum_steps == 0 or batch_index + 1 == batch_count
+
+
+# {
+#   "責務": {"group_size": "勾配累積で、このバッチが属するグループの実バッチ数を返す(端数グループの勾配スケール補正用)"},
+#   "処理": ["グループ開始位置を求める", "総バッチ数を超えない長さを返す"],
+#   "引数": {"batch_index": "0始まりのバッチ番号", "batch_count": "総バッチ数", "accum_steps": "累積回数(1以上)"},
+#   "戻り値": {"size": "このグループの実バッチ数"}
+# }
+def group_size(batch_index: int, batch_count: int, accum_steps: int) -> int:
+    start = (batch_index // accum_steps) * accum_steps
+    return min(accum_steps, batch_count - start)

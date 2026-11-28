@@ -298,6 +298,7 @@ classDiagram
         +__init__()
         +_build()
         +_choose()
+        +settings()
         +start()
         +run()
     }
@@ -314,6 +315,7 @@ classDiagram
     class FfmpegRepairTab {
         +__init__()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +_cmd()
@@ -324,6 +326,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +run_thread()
@@ -362,6 +365,7 @@ classDiagram
     class ImagesToWebpTab {
         +__init__()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +clear_log()
@@ -377,7 +381,7 @@ classDiagram
         +start_api()
         +stop_api()
         +_refresh_preset_choices()
-        +_preset_values()
+        +settings()
         +save_preset()
         +load_preset()
         +_scores()
@@ -396,6 +400,7 @@ classDiagram
         +_refresh_models()
         +start()
         +run()
+        +settings()
         +save_preset()
         +load_preset()
     }
@@ -504,6 +509,7 @@ classDiagram
     class ScreenshotFromMovieTab {
         +__init__()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +_duration()
@@ -547,6 +553,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +select_prompt_file()
@@ -567,6 +574,7 @@ classDiagram
         +_remove_rule()
         +_rules()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +start()
@@ -589,7 +597,7 @@ classDiagram
         +_build()
         +_text()
         +_set_text()
-        +normalize_tags()
+        +settings()
         +read_file()
         +process()
         +copy_result()
@@ -655,6 +663,7 @@ classDiagram
     class VideoReencoderTab {
         +__init__()
         +_build()
+        +settings()
         +start()
         +run()
     }
@@ -663,11 +672,10 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +start()
-        +_reference_key()
-        +_index()
         +run()
     }
     ttk.Frame <|-- WildcardCheckerTab
@@ -682,6 +690,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +start()
@@ -692,6 +701,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +choose_seven_zip()
@@ -841,6 +851,8 @@ classDiagram
     }
     class CivitaiLoraVersionMetadata {
     }
+    class DocstringAuditSettings {
+    }
     class DuplicateLineDeleteSettings {
         +from_preset()
         +to_preset()
@@ -854,6 +866,18 @@ classDiagram
     class FeatureSettings {
         +__post_init__()
         +to_dict()
+    }
+    class FfmpegRepairSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class FlatFileCopySettings {
+        +from_preset()
+        +to_preset()
+    }
+    class ImagesToWebpSettings {
+        +from_preset()
+        +to_preset()
     }
     class ScoredLabel {
     }
@@ -885,6 +909,14 @@ classDiagram
     }
     class MediaPreview {
     }
+    class MovieToTextSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class OllamaPromptSettings {
+        +from_preset()
+        +to_preset()
+    }
     class PromptResolutionRequest {
     }
     class PromptValidationResult {
@@ -894,6 +926,10 @@ classDiagram
         +to_dict()
     }
     class ResolvedPrompt {
+    }
+    class ScreenshotFromMovieSettings {
+        +from_preset()
+        +to_preset()
     }
     class FailurePolicy {
     }
@@ -913,7 +949,19 @@ classDiagram
         +from_preset()
         +to_preset()
     }
+    class TagDeleterSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class TagReplacerSettings {
+        +from_preset()
+        +to_preset()
+    }
     class TagSplitterSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class TagToPromptSettings {
         +from_preset()
         +to_preset()
     }
@@ -924,4 +972,18 @@ classDiagram
         +to_preset()
     }
     class ToolEntry {
+    }
+    class VideoReencoderSettings {
+    }
+    class WildcardCheckerSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class YouTubeDownloaderSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class ZipperSettings {
+        +from_preset()
+        +to_preset()
     }

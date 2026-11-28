@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-
 # ワイルドカード参照 __name__ の名前部分を捉える正規表現
 REFERENCE_PATTERN = re.compile(r"__([^\r\n]+?)__")
 

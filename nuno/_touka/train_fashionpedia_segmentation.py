@@ -21,7 +21,16 @@ from touka_training_runtime import RuntimeConfig, loader_kwargs, resolve_runtime
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Touka Fashionpedia segmentation training")
-    parser.add_argument("--dataset-root", type=Path, default=Path(__file__).resolve().parents[2] / "user_data" / "input" / "image" / "dataset" / "fashionpedia")
+    parser.add_argument(
+        "--dataset-root",
+        type=Path,
+        default=Path(__file__).resolve().parents[2]
+        / "user_data"
+        / "input"
+        / "image"
+        / "dataset"
+        / "fashionpedia",
+    )
     parser.add_argument("--model-dir", type=Path, default=default_model_dir())
     parser.add_argument("--epochs", type=int, default=8)
     parser.add_argument("--batch-size", type=int, default=1)
@@ -30,9 +39,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--validation-ratio", type=float, default=0.1)
     parser.add_argument("--no-pretrained", action="store_true")
-    parser.add_argument("--amp", choices=("auto", "on", "off"), default="auto", help="fp16混合精度。autoはCUDAのとき有効")
-    parser.add_argument("--grad-accum-steps", type=int, default=1, help="勾配累積回数。実効バッチ=batch-size×この値")
-    parser.add_argument("--gradient-checkpointing", action="store_true", help="バックボーンの勾配チェックポイントでVRAMを節約する")
+    parser.add_argument(
+        "--amp",
+        choices=("auto", "on", "off"),
+        default="auto",
+        help="fp16混合精度。autoはCUDAのとき有効",
+    )
+    parser.add_argument(
+        "--grad-accum-steps", type=int, default=1, help="勾配累積回数。実効バッチ=batch-size×この値"
+    )
+    parser.add_argument(
+        "--gradient-checkpointing",
+        action="store_true",
+        help="バックボーンの勾配チェックポイントでVRAMを節約する",
+    )
     parser.add_argument("--num-workers", type=int, default=-1, help="-1なら自動(CUDA時のみ最大2)")
     return parser.parse_args()
 
@@ -61,8 +81,12 @@ def split_indices(count: int, ratio: float) -> tuple[list[int], list[int]]:
 #   "引数": {"dataset": "元データセット", "indices": "使う添字", "batch_size": "バッチ数", "shuffle": "並べ替えるか", "runtime": "RuntimeConfig"},
 #   "戻り値": {"loader": "DataLoader"}
 # }
-def loader(dataset, indices: list[int], batch_size: int, shuffle: bool, runtime: RuntimeConfig) -> DataLoader:
-    return DataLoader(Subset(dataset, indices), batch_size=batch_size, shuffle=shuffle, **loader_kwargs(runtime))
+def loader(
+    dataset, indices: list[int], batch_size: int, shuffle: bool, runtime: RuntimeConfig
+) -> DataLoader:
+    return DataLoader(
+        Subset(dataset, indices), batch_size=batch_size, shuffle=shuffle, **loader_kwargs(runtime)
+    )
 
 
 # {
@@ -74,7 +98,9 @@ def loader(dataset, indices: list[int], batch_size: int, shuffle: bool, runtime:
 def batch_loss(model, batch: dict, criterion, device, runtime: RuntimeConfig) -> torch.Tensor:
     pixels = batch["pixel_values"].to(device, non_blocking=runtime.non_blocking)
     labels = batch["labels"].to(device, non_blocking=runtime.non_blocking)
-    with torch.autocast(device_type=runtime.device_type, dtype=torch.float16, enabled=runtime.use_amp):
+    with torch.autocast(
+        device_type=runtime.device_type, dtype=torch.float16, enabled=runtime.use_amp
+    ):
         logits = model(pixels)["out"]
     return criterion(logits.float(), labels)
 
@@ -117,7 +143,16 @@ def freeze_batch_norm(model) -> None:
 #   "戻り値": {"mean_loss": "累積で割る前の平均損失"},
 #   "副作用": {"model": "重みを更新", "optimizer": "状態を更新"}
 # }
-def train_epoch(model, batches, optimizer, criterion, device, runtime: RuntimeConfig, scaler, accum_steps: int = 1) -> float:
+def train_epoch(
+    model,
+    batches,
+    optimizer,
+    criterion,
+    device,
+    runtime: RuntimeConfig,
+    scaler,
+    accum_steps: int = 1,
+) -> float:
     model.train()
     freeze_batch_norm(model)
     total = 0.0
@@ -164,7 +199,9 @@ def main() -> None:
     device = torch.device(runtime.device_type)
     if runtime.device_type == "cuda":
         torch.backends.cudnn.benchmark = True
-    dataset = FashionpediaTrainingDataset(args.dataset_root, image_size=args.image_size, max_samples=args.max_samples)
+    dataset = FashionpediaTrainingDataset(
+        args.dataset_root, image_size=args.image_size, max_samples=args.max_samples
+    )
     train_indices, validation_indices = split_indices(len(dataset), args.validation_ratio)
     train_batches = loader(dataset, train_indices, args.batch_size, True, runtime)
     validation_batches = loader(dataset, validation_indices, args.batch_size, False, runtime)
@@ -176,13 +213,47 @@ def main() -> None:
     history = []
     for epoch in range(1, args.epochs + 1):
         dataset.seed = 20260830 + epoch * max(1, len(dataset))
-        train_loss = train_epoch(model, train_batches, optimizer, criterion, device, runtime, scaler, args.grad_accum_steps)
+        train_loss = train_epoch(
+            model,
+            train_batches,
+            optimizer,
+            criterion,
+            device,
+            runtime,
+            scaler,
+            args.grad_accum_steps,
+        )
         validation = validation_loss(model, validation_batches, criterion, device, runtime)
         history.append({"epoch": epoch, "train_loss": train_loss, "validation_loss": validation})
-        print(f"epoch={epoch} train_loss={train_loss:.5f} validation_loss={validation:.5f}", flush=True)
-    metadata = {"name": MODEL_NAME, "architecture": "DeepLabV3 MobileNetV3 Large", "dataset": "Fashionpedia 46 classes + background", "device": str(device), "image_size": args.image_size, "batch_size": args.batch_size, "grad_accum_steps": args.grad_accum_steps, "effective_batch_size": args.batch_size * args.grad_accum_steps, "amp_fp16": runtime.use_amp, "gradient_checkpointing": checkpointing, "num_workers": runtime.num_workers, "epochs": args.epochs, "pretrained": not args.no_pretrained, "created_at": datetime.now(timezone.utc).isoformat(), "history": history}
+        print(
+            f"epoch={epoch} train_loss={train_loss:.5f} validation_loss={validation:.5f}",
+            flush=True,
+        )
+    metadata = {
+        "name": MODEL_NAME,
+        "architecture": "DeepLabV3 MobileNetV3 Large",
+        "dataset": "Fashionpedia 46 classes + background",
+        "device": str(device),
+        "image_size": args.image_size,
+        "batch_size": args.batch_size,
+        "grad_accum_steps": args.grad_accum_steps,
+        "effective_batch_size": args.batch_size * args.grad_accum_steps,
+        "amp_fp16": runtime.use_amp,
+        "gradient_checkpointing": checkpointing,
+        "num_workers": runtime.num_workers,
+        "epochs": args.epochs,
+        "pretrained": not args.no_pretrained,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "history": history,
+    }
     model_path = save_model(model, args.model_dir, metadata)
-    print(json.dumps({"model": str(model_path), "metadata": str(args.model_dir / 'metadata.json')}, ensure_ascii=False), flush=True)
+    print(
+        json.dumps(
+            {"model": str(model_path), "metadata": str(args.model_dir / "metadata.json")},
+            ensure_ascii=False,
+        ),
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

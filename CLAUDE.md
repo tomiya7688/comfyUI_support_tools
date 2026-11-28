@@ -35,4 +35,4 @@ For repository development, use `/development-workflow`. The shared skill lives 
 
 次の場合は承認・マージせず、理由をユーザーへ報告します。ゲート失敗、CI失敗、pr_safety の stop、競合、想定外の差分。テストの無効化やチェックの迂回はしません。
 
-**対象外（確認が必要）**: `main`/`master` への直接書込み、強制push、ブランchの削除。
+**対象外（確認が必要）**: `main`/`master` への直接書込み、強制push、ブランチの削除。

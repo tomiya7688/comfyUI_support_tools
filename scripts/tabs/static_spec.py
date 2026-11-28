@@ -3,6 +3,7 @@ import threading
 from pathlib import Path
 from ..context import *
 from ..backend.static_spec_generator import StaticSpecGenerator
+from comfyui_support_tools.shared.contracts.static_spec_settings import StaticSpecSettings
 from ..services import LogBox, LabeledPathRow
 from ..widgets.preset_store import PresetStore
 
@@ -18,14 +19,21 @@ class StaticSpecTab(ttk.Frame):
         path=filedialog.askdirectory() if folder else filedialog.askopenfilename(filetypes=[("Python","*.py")])
         if path:self.target.set(path)
     def _refresh(self): self.preset_combo.configure(values=self.preset_store.names())
+    # {
+    #   責務: [settings: 画面のTk変数をStaticSpecSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [StaticSpecSettings: 処理へ渡す設定値]
+    # }
+    def settings(self): return StaticSpecSettings(target=self.target.get(), output=self.output.get(), recursive=self.recursive.get())
     def save_preset(self):
-        path=self.preset_store.save(self.preset_name.get(),{"target":self.target.get(),"output":self.output.get(),"recursive":self.recursive.get()}); self.preset_name.set(path.stem); self._refresh(); self.logbox.log(f"プリセットを保存しました: {path}")
+        path=self.preset_store.save(self.preset_name.get(),self.settings().to_preset()); self.preset_name.set(path.stem); self._refresh(); self.logbox.log(f"プリセットを保存しました: {path}")
     def load_preset(self):
-        values=self.preset_store.load(self.preset_name.get()); self.target.set(values.get("target",self.target.get())); self.output.set(values.get("output",self.output.get())); self.recursive.set(values.get("recursive",self.recursive.get())); self.logbox.log("プリセットを読み込みました")
+        s=StaticSpecSettings.from_preset(self.preset_store.load(self.preset_name.get()),self.settings()); self.target.set(s.target); self.output.set(s.output); self.recursive.set(s.recursive); self.logbox.log("プリセットを読み込みました")
     def start(self): threading.Thread(target=self.run,daemon=True).start()
     def run(self):
         try:
-            target,output=Path(self.target.get().strip()),Path(self.output.get().strip())
+            s=self.settings(); target,output=Path(s.target.strip()),Path(s.output.strip())
             if not(target.is_file() or target.is_dir()): raise ValueError(f"対象がありません: {target}")
-            count=StaticSpecGenerator().generate_files(target,output,self.recursive.get()); self.logbox.log(f"生成完了: {count}ファイル / {output}")
+            count=StaticSpecGenerator().generate_files(target,output,s.recursive); self.logbox.log(f"生成完了: {count}ファイル / {output}")
         except Exception as error:self.logbox.log(f"生成エラー: {error}")

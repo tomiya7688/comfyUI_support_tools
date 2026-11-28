@@ -280,6 +280,7 @@ classDiagram
     class CheckBracesTab {
         +__init__()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +check_file()
@@ -304,6 +305,7 @@ classDiagram
     class DuplicateLineDeleteTab {
         +__init__()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +run()
@@ -534,6 +536,7 @@ classDiagram
         +_build()
         +_choose()
         +_refresh()
+        +settings()
         +save_preset()
         +load_preset()
         +start()
@@ -574,6 +577,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +start()
@@ -598,6 +602,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +run_thread()
@@ -828,9 +833,17 @@ classDiagram
     }
     class CharacterTagIntakeRequest {
     }
+    class CheckBracesSettings {
+        +from_preset()
+        +to_preset()
+    }
     class CivitaiLoraCandidate {
     }
     class CivitaiLoraVersionMetadata {
+    }
+    class DuplicateLineDeleteSettings {
+        +from_preset()
+        +to_preset()
     }
     class FeatureOption {
         +__post_init__()
@@ -896,7 +909,19 @@ classDiagram
     }
     class SequenceRunResult {
     }
+    class StaticSpecSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class TagSplitterSettings {
+        +from_preset()
+        +to_preset()
+    }
     class TaggerBackendDefinition {
+    }
+    class TextMergerSettings {
+        +from_preset()
+        +to_preset()
     }
     class ToolEntry {
     }

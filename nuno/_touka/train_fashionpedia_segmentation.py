@@ -82,10 +82,10 @@ def split_indices(count: int, ratio: float) -> tuple[list[int], list[int]]:
 
 
 # {
-#   "責務": {"loader": "データセットの一部からDataLoaderを作る"},
-#   "処理": ["Subsetを作る", "RuntimeConfigのworker数・pin_memoryを付けてDataLoader化する"],
-#   "引数": {"dataset": "元データセット", "indices": "使う添字", "batch_size": "バッチ数", "shuffle": "並べ替えるか", "runtime": "RuntimeConfig"},
-#   "戻り値": {"loader": "DataLoader"}
+# 責務: [ loader: データセットの一部からDataLoaderを作る ]
+# 処理: [ 1: Subsetを作る, 2: RuntimeConfigのworker数・pin_memoryを付けてDataLoader化する ]
+# 引数: [ dataset: 元データセット, indices: 使う添字, batch_size: バッチ数, shuffle: 並べ替えるか, runtime: RuntimeConfig ]
+# 戻り値: [ loader: DataLoader ]
 # }
 def loader(
     dataset, indices: list[int], batch_size: int, shuffle: bool, runtime: RuntimeConfig
@@ -96,10 +96,10 @@ def loader(
 
 
 # {
-#   "責務": {"batch_loss": "1バッチの損失を(有効ならfp16 autocastで)計算する"},
-#   "処理": ["non_blockingでデバイスへ転送", "autocast内で順伝播", "損失はfloat32で計算"],
-#   "引数": {"model": "セグメンテーションモデル", "batch": "pixel_valuesとlabels", "criterion": "損失関数", "device": "torch.device", "runtime": "RuntimeConfig"},
-#   "戻り値": {"loss": "スカラー損失"}
+# 責務: [ batch_loss: 1バッチの損失を(有効ならfp16 autocastで)計算する ]
+# 処理: [ 1: non_blockingでデバイスへ転送, 2: autocast内で順伝播, 3: 損失はfloat32で計算 ]
+# 引数: [ model: セグメンテーションモデル, batch: pixel_valuesとlabels, criterion: 損失関数, device: torch.device, runtime: RuntimeConfig ]
+# 戻り値: [ loss: スカラー損失 ]
 # }
 def batch_loss(model, batch: dict, criterion, device, runtime: RuntimeConfig) -> torch.Tensor:
     pixels = batch["pixel_values"].to(device, non_blocking=runtime.non_blocking)
@@ -112,12 +112,12 @@ def batch_loss(model, batch: dict, criterion, device, runtime: RuntimeConfig) ->
 
 
 # {
-#   "責務": {"enable_backbone_checkpointing": "バックボーンの順伝播を勾配チェックポイント化してVRAMを節約する"},
-#   "処理": ["backboneが無ければFalseを返す", "backbone.forwardを学習中だけtorch.utils.checkpoint経由にする"],
-#   "引数": {"model": "backboneを持つモデル"},
-#   "戻り値": {"enabled": "対応していて有効化したか"},
-#   "副作用": {"model.backbone.forward": "チェックポイント付きに差し替える"},
-#   "補足": ["BatchNormは固定(eval)のため再計算しても統計が変わらない"]
+# 責務: [ enable_backbone_checkpointing: バックボーンの順伝播を勾配チェックポイント化してVRAMを節約する ]
+# 処理: [ 1: backboneが無ければFalseを返す, 2: backbone.forwardを学習中だけtorch.utils.checkpoint経由にする ]
+# 引数: [ model: backboneを持つモデル ]
+# 戻り値: [ enabled: 対応していて有効化したか ]
+# 副作用: [ model.backbone.forward: チェックポイント付きに差し替える ]
+# 補足: [ 1: BatchNormは固定(eval)のため再計算しても統計が変わらない ]
 # }
 def enable_backbone_checkpointing(model) -> bool:
     backbone = getattr(model, "backbone", None)
@@ -143,11 +143,11 @@ def freeze_batch_norm(model) -> None:
 
 
 # {
-#   "責務": {"train_epoch": "1エポック学習する。fp16 AMPと勾配累積に対応"},
-#   "処理": ["BN固定でtrainモードにする", "損失を累積回数で割りscaler経由でbackward", "累積回数または最終バッチでstep/update", "平均損失を返す"],
-#   "引数": {"model": "モデル", "batches": "DataLoader", "optimizer": "最適化器", "criterion": "損失関数", "device": "torch.device", "runtime": "RuntimeConfig", "scaler": "GradScaler(AMP無効時は素通し)", "accum_steps": "勾配累積回数"},
-#   "戻り値": {"mean_loss": "累積で割る前の平均損失"},
-#   "副作用": {"model": "重みを更新", "optimizer": "状態を更新"}
+# 責務: [ train_epoch: 1エポック学習する。fp16 AMPと勾配累積に対応 ]
+# 処理: [ 1: BN固定でtrainモードにする, 2: 損失を累積回数で割りscaler経由でbackward, 3: 累積回数または最終バッチでstep/update, 4: 平均損失を返す ]
+# 引数: [ model: モデル, batches: DataLoader, optimizer: 最適化器, criterion: 損失関数, device: torch.device, runtime: RuntimeConfig, scaler: GradScaler(AMP無効時は素通し), accum_steps: 勾配累積回数 ]
+# 戻り値: [ mean_loss: 累積で割る前の平均損失 ]
+# 副作用: [ model: 重みを更新, optimizer: 状態を更新 ]
 # }
 def train_epoch(
     model,
@@ -176,10 +176,10 @@ def train_epoch(
 
 
 # {
-#   "責務": {"validation_loss": "検証損失の平均を勾配なしで計算する"},
-#   "処理": ["evalモードでno_gradにする", "batch_lossを平均する"],
-#   "引数": {"model": "モデル", "batches": "DataLoader", "criterion": "損失関数", "device": "torch.device", "runtime": "RuntimeConfig"},
-#   "戻り値": {"mean_loss": "平均検証損失"}
+# 責務: [ validation_loss: 検証損失の平均を勾配なしで計算する ]
+# 処理: [ 1: evalモードでno_gradにする, 2: batch_lossを平均する ]
+# 引数: [ model: モデル, batches: DataLoader, criterion: 損失関数, device: torch.device, runtime: RuntimeConfig ]
+# 戻り値: [ mean_loss: 平均検証損失 ]
 # }
 def validation_loss(model, batches, criterion, device, runtime: RuntimeConfig) -> float:
     model.eval()
@@ -191,12 +191,12 @@ def validation_loss(model, batches, criterion, device, runtime: RuntimeConfig) -
 
 
 # {
-#   "責務": {"main": "引数を解釈し、GPU優先で学習してモデルとmetadataを保存する"},
-#   "処理": ["RuntimeConfigを決めcuDNN benchmarkを有効化", "データ分割とDataLoader作成", "モデル・GradScaler・最適化器を用意", "エポックごとに学習と検証", "モデルとmetadata(実効バッチ・AMP・チェックポイント)を保存"],
-#   "引数": {},
-#   "戻り値": [],
-#   "副作用": {"model_dir": "model.ptとmetadata.jsonを書き込む", "stdout": "エポックごとの損失を出力"},
-#   "補足": ["実行は共通キュー(gpu-training)経由で行う"]
+# 責務: [ main: 引数を解釈し、GPU優先で学習してモデルとmetadataを保存する ]
+# 処理: [ 1: RuntimeConfigを決めcuDNN benchmarkを有効化, 2: データ分割とDataLoader作成, 3: モデル・GradScaler・最適化器を用意, 4: エポックごとに学習と検証, 5: モデルとmetadata(実効バッチ・AMP・チェックポイント)を保存 ]
+# 引数: []
+# 戻り値: []
+# 副作用: [ model_dir: model.ptとmetadata.jsonを書き込む, stdout: エポックごとの損失を出力 ]
+# 補足: [ 1: 実行は共通キュー(gpu-training)経由で行う ]
 # }
 def main() -> None:
     args = parse_args()

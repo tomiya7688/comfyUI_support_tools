@@ -10,14 +10,8 @@ MAX_AUTO_WORKERS = 2
 
 
 # {
-#   "責務": {"RuntimeConfig": "学習実行時のデバイス・AMP・DataLoader設定を1つにまとめる不変値"},
-#   "フィールド": {
-#     "device_type": "cudaまたはcpu",
-#     "use_amp": "fp16混合精度（autocast+GradScaler）を使うか",
-#     "pin_memory": "DataLoaderでピン留めメモリを使うか",
-#     "num_workers": "DataLoaderのworker数",
-#     "non_blocking": "ホストからGPUへの転送を非同期にするか"
-#   }
+# 責務: [ RuntimeConfig: 学習実行時のデバイス・AMP・DataLoader設定を1つにまとめる不変値 ]
+# フィールド: [ device_type: cudaまたはcpu, use_amp: fp16混合精度（autocast+GradScaler）を使うか, pin_memory: DataLoaderでピン留めメモリを使うか, num_workers: DataLoaderのworker数, non_blocking: ホストからGPUへの転送を非同期にするか ]
 # }
 @dataclass(frozen=True)
 class RuntimeConfig:
@@ -29,12 +23,12 @@ class RuntimeConfig:
 
 
 # {
-#   "責務": {"resolve_runtime": "GPU有無と引数からRuntimeConfigを決める。GPUがあれば最大限使い、無ければCPUで動かす"},
-#   "処理": ["CUDA有無でデバイスを決める", "amp指定(auto/on/off)をCUDAかつoff以外のときだけ有効にする", "worker数の自動決定とpin_memory/non_blockingを設定する"],
-#   "引数": {"cuda_available": "CUDAが使えるか", "amp": "auto/on/off", "num_workers": "-1なら自動、0以上なら指定値", "cpu_count": "論理CPU数(Noneなら取得)"},
-#   "戻り値": {"config": "RuntimeConfig"},
-#   "エラー": {"ValueError": "ampが不正、またはnum_workersが-1未満"},
-#   "補足": ["fp16のみ対応(GTX1080はbf16不可)", "CPUではampを常に無効にする"]
+# 責務: [ resolve_runtime: GPU有無と引数からRuntimeConfigを決める。GPUがあれば最大限使い、無ければCPUで動かす ]
+# 処理: [ 1: CUDA有無でデバイスを決める, 2: amp指定(auto/on/off)をCUDAかつoff以外のときだけ有効にする, 3: worker数の自動決定とpin_memory/non_blockingを設定する ]
+# 引数: [ cuda_available: CUDAが使えるか, amp: auto/on/off, num_workers: -1なら自動、0以上なら指定値, cpu_count: 論理CPU数(Noneなら取得) ]
+# 戻り値: [ config: RuntimeConfig ]
+# エラー: [ ValueError: ampが不正、またはnum_workersが-1未満 ]
+# 補足: [ 1: fp16のみ対応(GTX1080はbf16不可), 2: CPUではampを常に無効にする ]
 # }
 def resolve_runtime(
     cuda_available: bool, amp: str = "auto", num_workers: int = -1, cpu_count: int | None = None
@@ -53,11 +47,11 @@ def resolve_runtime(
 
 
 # {
-#   "責務": {"loader_kwargs": "RuntimeConfigからDataLoaderの追加引数を作る"},
-#   "処理": ["pin_memoryとnum_workersを入れる", "workerが1以上のときだけprefetch_factorを入れる"],
-#   "引数": {"config": "RuntimeConfig"},
-#   "戻り値": {"kwargs": "DataLoaderへ渡す辞書"},
-#   "補足": ["persistent_workersは使わない(エポックごとのdataset.seed更新をworkerへ反映するため)"]
+# 責務: [ loader_kwargs: RuntimeConfigからDataLoaderの追加引数を作る ]
+# 処理: [ 1: pin_memoryとnum_workersを入れる, 2: workerが1以上のときだけprefetch_factorを入れる ]
+# 引数: [ config: RuntimeConfig ]
+# 戻り値: [ kwargs: DataLoaderへ渡す辞書 ]
+# 補足: [ 1: persistent_workersは使わない(エポックごとのdataset.seed更新をworkerへ反映するため) ]
 # }
 def loader_kwargs(config: RuntimeConfig) -> dict:
     kwargs: dict = {"num_workers": config.num_workers, "pin_memory": config.pin_memory}
@@ -67,20 +61,20 @@ def loader_kwargs(config: RuntimeConfig) -> dict:
 
 
 # {
-#   "責務": {"should_step": "勾配累積で、このバッチの後にoptimizer.stepするかを判定する"},
-#   "処理": ["累積回数に達したか、最終バッチかを判定する"],
-#   "引数": {"batch_index": "0始まりのバッチ番号", "batch_count": "総バッチ数", "accum_steps": "累積回数(1以上)"},
-#   "戻り値": {"should_step": "stepするか"}
+# 責務: [ should_step: 勾配累積で、このバッチの後にoptimizer.stepするかを判定する ]
+# 処理: [ 1: 累積回数に達したか、最終バッチかを判定する ]
+# 引数: [ batch_index: 0始まりのバッチ番号, batch_count: 総バッチ数, accum_steps: 累積回数(1以上) ]
+# 戻り値: [ should_step: stepするか ]
 # }
 def should_step(batch_index: int, batch_count: int, accum_steps: int) -> bool:
     return (batch_index + 1) % accum_steps == 0 or batch_index + 1 == batch_count
 
 
 # {
-#   "責務": {"group_size": "勾配累積で、このバッチが属するグループの実バッチ数を返す(端数グループの勾配スケール補正用)"},
-#   "処理": ["グループ開始位置を求める", "総バッチ数を超えない長さを返す"],
-#   "引数": {"batch_index": "0始まりのバッチ番号", "batch_count": "総バッチ数", "accum_steps": "累積回数(1以上)"},
-#   "戻り値": {"size": "このグループの実バッチ数"}
+# 責務: [ group_size: 勾配累積で、このバッチが属するグループの実バッチ数を返す(端数グループの勾配スケール補正用) ]
+# 処理: [ 1: グループ開始位置を求める, 2: 総バッチ数を超えない長さを返す ]
+# 引数: [ batch_index: 0始まりのバッチ番号, batch_count: 総バッチ数, accum_steps: 累積回数(1以上) ]
+# 戻り値: [ size: このグループの実バッチ数 ]
 # }
 def group_size(batch_index: int, batch_count: int, accum_steps: int) -> int:
     start = (batch_index // accum_steps) * accum_steps

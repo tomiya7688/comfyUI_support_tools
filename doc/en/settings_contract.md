@@ -31,7 +31,8 @@ Each tab keeps its GUI state (Tk variables) apart from the settings passed to pr
 - Start WebUI has a launch settings contract; argument parsing and command assembly live in `scripts/backend/start_webui_launch.py`. Process start and stop remain in the backend as before.
 - The Touka enhancer auto object detection moved its ROI and object preset decisions to `touka_auto_object.py`. OpenCV reading and detection stay in the tab.
 - The Touka enhancer preview range calculations (initial values, confirmed values, representative window, score, ROI pixel box) moved to `touka_preview_range.py`. Video reading, Tk dialogs and display stay in the tab.
-- Not yet done: the manual ROI selection canvas and the duplicated video lookup in the Touka enhancer (they involve OpenCV and Tk canvas interaction, separate work).
+- The Touka enhancer video lookup is now a single helper, `find_input_video`.
+- Not yet done: the manual ROI selection canvas in the Touka enhancer (it involves OpenCV and Tk canvas interaction, separate work).
 - The `FeatureOption` resolution helpers exist, but no GUI or CLI processing uses them yet. The four optional Random Image features (hires fix, prompt correction, NudeNet mosaic, failure isolation) still work through the screen, presets and generator defaults only. Wiring is deferred until an override level (per run, application or global) has a real consumer. When it is wired, keep the flat preset keys and first add tests that the defaults (all off) match the generator defaults.
 - The Random Image prompt correction checkbox now reads its initial value from the generator settings at startup.
 

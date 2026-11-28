@@ -42,6 +42,22 @@ import json
 
 TOUKA_SETTINGS_FILE = USER_INPUT_DIR / "config" / "touka" / "settings.json"
 
+
+# {
+#   責務: [find_input_video: 入力がファイルならそれを、フォルダなら最初に見つかった動画を返す]
+#   処理: [1: 入力がファイルならそのまま返す, 2: フォルダなら配下を走査して動画拡張子の最初のものを返す, 3: 無ければNoneを返す]
+#   引数: [source: 入力のパス（ファイルまたはフォルダ）]
+#   戻り値: [Path | None: 動画のパス。見つからない場合はNone]
+#   補足: [フォルダ走査はファイル探索のためI/Oを行う。画面やOpenCVには触れない]
+# }
+def find_input_video(source: Path) -> Path | None:
+    if source.is_file():
+        return source
+    return next(
+        (path for path in source.rglob("*") if path.suffix.lower() in VIDEO_SUFFIXES),
+        None,
+    )
+
 class ToukaEnhancerTab(ttk.Frame):
     def __init__(self, master):
         super().__init__(master, padding=10)
@@ -418,18 +434,7 @@ class ToukaEnhancerTab(ttk.Frame):
             from PIL import Image, ImageTk
 
             source = Path(self.input_path.get())
-            video = (
-                source
-                if source.is_file()
-                else next(
-                    (
-                        path
-                        for path in source.rglob("*")
-                        if path.suffix.lower() in VIDEO_SUFFIXES
-                    ),
-                    None,
-                )
-            )
+            video = find_input_video(source)
             if video is None:
                 raise ValueError("入力動画が見つかりません")
             capture = cv2.VideoCapture(str(video))
@@ -499,18 +504,7 @@ class ToukaEnhancerTab(ttk.Frame):
             from PIL import Image, ImageTk
 
             source = Path(self.input_path.get())
-            video = (
-                source
-                if source.is_file()
-                else next(
-                    (
-                        path
-                        for path in source.rglob("*")
-                        if path.suffix.lower() in VIDEO_SUFFIXES
-                    ),
-                    None,
-                )
-            )
+            video = find_input_video(source)
             if video is None:
                 raise ValueError("入力動画が見つかりません")
             capture = cv2.VideoCapture(str(video))
@@ -579,18 +573,7 @@ class ToukaEnhancerTab(ttk.Frame):
             import cv2
 
             source = Path(self.input_path.get())
-            video = (
-                source
-                if source.is_file()
-                else next(
-                    (
-                        path
-                        for path in source.rglob("*")
-                        if path.suffix.lower() in VIDEO_SUFFIXES
-                    ),
-                    None,
-                )
-            )
+            video = find_input_video(source)
             if video is None:
                 raise ValueError("入力動画が見つかりません")
             capture = cv2.VideoCapture(str(video))
@@ -657,18 +640,7 @@ class ToukaEnhancerTab(ttk.Frame):
             import numpy as np
 
             source = Path(self.input_path.get())
-            video = (
-                source
-                if source.is_file()
-                else next(
-                    (
-                        path
-                        for path in source.rglob("*")
-                        if path.suffix.lower() in VIDEO_SUFFIXES
-                    ),
-                    None,
-                )
-            )
+            video = find_input_video(source)
             if video is None:
                 raise ValueError("入力動画が見つかりません")
             capture = cv2.VideoCapture(str(video))

@@ -263,17 +263,10 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +_write_output()
-        +_parse_float()
-        +_parse_int()
-        +get_input_data()
-        +estimate_underbust()
-        +estimate_cup()
-        +calculate_bmi()
-        +generate_body_tags()
-        +generate_prompt()
         +process_safe()
     }
     ttk.Frame <|-- BodyPromptTab
@@ -336,11 +329,10 @@ classDiagram
     class FolderTaggerTab {
         +__init__()
         +_build()
-        +_preset_values()
+        +settings()
         +_refresh_preset_choices()
         +save_preset()
         +load_preset()
-        +_split_tags()
         +_apply_tagger_preset()
         +start_pixai_api()
         +start_taggui()
@@ -352,7 +344,6 @@ classDiagram
         +stop()
         +run_safe()
         +_tag_scores()
-        +_average_gif_scores()
         +_interrogate_bytes()
         +_interrogate()
         +_crop_character_image()
@@ -470,7 +461,8 @@ classDiagram
     ttk.Frame <|-- RandomImageTab
     class RandomImg2ImgTab {
         +__init__()
-        +_preset_values()
+        +_setting_variables()
+        +settings()
         +_refresh_preset_choices()
         +save_preset()
         +load_preset()
@@ -493,6 +485,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +select_root_dir()
@@ -501,7 +494,6 @@ classDiagram
         +stop()
         +run_safe()
         +_resolve_output_path()
-        +_expand_choices()
         +process_file()
         +run()
     }
@@ -827,6 +819,10 @@ classDiagram
     }
     class ApplicationStatus {
     }
+    class BodyPromptSettings {
+        +from_preset()
+        +to_preset()
+    }
     class CharacterOutfitProfile {
         +__post_init__()
     }
@@ -872,6 +868,10 @@ classDiagram
         +to_preset()
     }
     class FlatFileCopySettings {
+        +from_preset()
+        +to_preset()
+    }
+    class FolderTaggerSettings {
         +from_preset()
         +to_preset()
     }
@@ -921,6 +921,10 @@ classDiagram
     }
     class PromptValidationResult {
         +is_valid()
+    }
+    class RandomLinePickerSettings {
+        +from_preset()
+        +to_preset()
     }
     class ResolvedGenerationParameters {
         +to_dict()

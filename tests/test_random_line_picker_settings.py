@@ -112,6 +112,12 @@ class RandomLinePickerSettingsTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_expand_choices_uses_chooser(self):
+        # {
+        #   責務: [first: 選択肢の先頭を返す選択関数]
+        #   処理: [options[0]を返す]
+        #   引数: [options: 選択肢のlist]
+        #   戻り値: [str: 先頭の選択肢]
+        # }
         def first(options):
             return options[0]
 

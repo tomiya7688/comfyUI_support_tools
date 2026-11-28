@@ -186,7 +186,7 @@ class RandomLinePickerTab(ttk.Frame):
                 lines = [line.strip() for line in f if line.strip()]
         except FileNotFoundError:
             ref_from = parent if parent else "(top-level)"
-            raise FileNotFoundError(f"No such file or directory: '{filepath}' (referenced in '{ref_from}')")
+            raise FileNotFoundError(f"No such file or directory: '{filepath}' (referenced in '{ref_from}')") from None
 
         if not lines:
             return ""

@@ -39,6 +39,12 @@ def build_excluded_tags(exclude_text: str) -> set[str]:
 #   戻り値: [dict[str, float]: タグ名と信頼度の対応。取り出せない場合は空dict]
 # }
 def parse_tag_scores(result: object) -> dict[str, float]:
+    # {
+    #   責務: [from_value: 1つの応答値からタグと信頼度の対応を取り出す]
+    #   処理: [dictなら直接読み、listなら先頭の要素を再帰的に読む]
+    #   引数: [value: 応答の一部]
+    #   戻り値: [dict[str, float]: 取り出せた対応。なければ空dict]
+    # }
     def from_value(value: object) -> dict[str, float]:
         if isinstance(value, dict):
             direct = {

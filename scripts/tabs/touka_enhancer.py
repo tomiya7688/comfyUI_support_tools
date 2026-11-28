@@ -4,6 +4,13 @@ from ..services import LogBox, LabeledPathRow
 from ..backend.process_cpu_limiter import ProcessCpuLimiter
 from ..backend.touka_dataset_preset_builder import ToukaDatasetPresetBuilder
 from ..backend.touka_evaluator import ToukaEvaluator
+from ..backend.touka_auto_object import (
+    VIDEO_SUFFIXES,
+    choose_object_preset,
+    grabcut_rect,
+    padded_box,
+    roi_text,
+)
 from ..backend.touka_ranking import parse_ranking_rows, ranking_file_name, ranking_row_values
 from ..backend.touka_reference_suggestion import (
     build_analysis_command,
@@ -409,7 +416,7 @@ class ToukaEnhancerTab(ttk.Frame):
                     (
                         path
                         for path in source.rglob("*")
-                        if path.suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
+                        if path.suffix.lower() in VIDEO_SUFFIXES
                     ),
                     None,
                 )
@@ -490,7 +497,7 @@ class ToukaEnhancerTab(ttk.Frame):
                     (
                         path
                         for path in source.rglob("*")
-                        if path.suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
+                        if path.suffix.lower() in VIDEO_SUFFIXES
                     ),
                     None,
                 )
@@ -506,14 +513,13 @@ class ToukaEnhancerTab(ttk.Frame):
                 raise ValueError(f"動画を読めません: {video}")
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             height, width = rgb.shape[:2]
-            margin = max(2, min(width, height) * 8 // 100)
             segmentation = np.zeros((height, width), np.uint8)
             background = np.zeros((1, 65), np.float64)
             foreground = np.zeros((1, 65), np.float64)
             cv2.grabCut(
                 rgb,
                 segmentation,
-                (margin, margin, width - margin * 2, height - margin * 2),
+                grabcut_rect(width, height),
                 background,
                 foreground,
                 2,
@@ -525,27 +531,16 @@ class ToukaEnhancerTab(ttk.Frame):
                 raise ValueError(
                     "自動対象を検出できませんでした。動画対象を選択で範囲を指定してください"
                 )
-            x, y, object_width, object_height = cv2.boundingRect(max(contours, key=cv2.contourArea))
-            padding = max(2, min(width, height) // 50)
-            left = max(0, x - padding)
-            top = max(0, y - padding)
-            right = min(width, x + object_width + padding)
-            bottom = min(height, y + object_height + padding)
-            aspect = max(right - left, bottom - top) / max(1, min(right - left, bottom - top))
-            area = cv2.contourArea(max(contours, key=cv2.contourArea)) / max(1, width * height)
-            preset = (
-                "ribbon"
-                if aspect >= 3.0
-                else "solid"
-                if area >= 0.45
-                else "cloth"
-                if aspect <= 1.8
-                else "regular"
+            largest = max(contours, key=cv2.contourArea)
+            x, y, object_width, object_height = cv2.boundingRect(largest)
+            left, top, right, bottom = padded_box(
+                x, y, object_width, object_height, width, height
+            )
+            preset = choose_object_preset(
+                (left, top, right, bottom), cv2.contourArea(largest), width, height
             )
             label = next(label for label, value in OBJECT_PRESET_LABELS.items() if value == preset)
-            self.roi.set(
-                f"{left / width:.6f},{top / height:.6f},{(right - left) / width:.6f},{(bottom - top) / height:.6f}"
-            )
+            self.roi.set(roi_text((left, top, right, bottom), width, height))
             self.object_preset.set(label)
             preview = rgb.copy()
             preview[mask == 0] = (preview[mask == 0] * 0.22).astype("uint8")
@@ -582,7 +577,7 @@ class ToukaEnhancerTab(ttk.Frame):
                     (
                         path
                         for path in source.rglob("*")
-                        if path.suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
+                        if path.suffix.lower() in VIDEO_SUFFIXES
                     ),
                     None,
                 )
@@ -658,7 +653,7 @@ class ToukaEnhancerTab(ttk.Frame):
                     (
                         path
                         for path in source.rglob("*")
-                        if path.suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
+                        if path.suffix.lower() in VIDEO_SUFFIXES
                     ),
                     None,
                 )

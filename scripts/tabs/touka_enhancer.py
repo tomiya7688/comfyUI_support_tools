@@ -7,6 +7,7 @@ from ..backend.touka_evaluator import ToukaEvaluator
 from ..widgets.preset_store import PresetStore
 from ..widgets.responsive_button_row import ResponsiveButtonRow
 from ..subapp_runtime import launch_packaged_executable, packaged_executable
+from comfyui_support_tools.shared.contracts.touka_enhancer_settings import PRESET_KEYS, ToukaEnhancerSettings
 import json
 
 TOUKA_SETTINGS_FILE = USER_INPUT_DIR / "config" / "touka" / "settings.json"
@@ -66,45 +67,39 @@ class ToukaEnhancerTab(ttk.Frame):
                 return
         except (OSError, ValueError):
             return
-        for key, variable in (
-            ("mode", self.mode),
-            ("profile", self.profile),
-            ("object_preset", self.object_preset),
-            ("surface_preset", self.surface_preset),
-            ("cpu_cores", self.cpu_cores),
-            ("preview_seconds", self.preview_seconds),
-            ("preview_start_seconds", self.preview_start_seconds),
-            ("roi", self.roi),
-            ("input_path", self.input_path),
-            ("output_path", self.output_path),
-            ("reference_path", self.reference_path),
-            ("surface_reference_path", self.surface_reference_path),
-            ("evaluation_path", self.evaluation_path),
-            ("dataset_preset_name", self.dataset_preset_name),
-            ("denoise_references", self.denoise_references),
-        ):
-            value = values.get(key)
-            if isinstance(value, (str, bool)):
-                variable.set(value)
+        self._apply_settings(ToukaEnhancerSettings.from_preset(values, self.settings()))
 
+    # {
+    #   責務: [settings: 画面のTk変数を保存・処理用の設定値へ変換する]
+    #   処理: [1: 各入力欄のTk変数の現在値を読む, 2: ToukaEnhancerSettingsへまとめる]
+    #   引数: [self: タブ]
+    #   戻り値: [ToukaEnhancerSettings: 現在の画面の設定値]
+    #   副作用: [なし: Tk変数は読むだけで変更しない]
+    # }
+    def settings(self):
+        return ToukaEnhancerSettings(**{key: getattr(self, key).get() for key in PRESET_KEYS})
+
+    # {
+    #   責務: [_apply_settings: 設定値を各入力欄のTk変数へ反映する]
+    #   処理: [保存キーごとに対応するTk変数へ値をsetする]
+    #   引数: [self: タブ, settings: 反映する設定値]
+    #   戻り値: []
+    #   副作用: [各Tk変数の表示値を書き換える]
+    # }
+    def _apply_settings(self, settings):
+        for key in PRESET_KEYS:
+            getattr(self, key).set(getattr(settings, key))
+
+    # {
+    #   責務: [save_settings: 現在の設定を設定ファイルへ保存する]
+    #   処理: [1: 設定をプリセット形式のdictへ変換する, 2: 設定ファイルへJSONで書き出す]
+    #   引数: [self: タブ]
+    #   戻り値: []
+    #   副作用: [設定ファイルを書き込み、ログへ結果を出力する]
+    #   エラー: [OSErrorはログへ出力して握りつぶす]
+    # }
     def save_settings(self):
-        values = {
-            "mode": self.mode.get(),
-            "profile": self.profile.get(),
-            "object_preset": self.object_preset.get(),
-            "surface_preset": self.surface_preset.get(),
-            "cpu_cores": self.cpu_cores.get(),
-            "preview_seconds": self.preview_seconds.get(),
-            "preview_start_seconds": self.preview_start_seconds.get(),
-            "roi": self.roi.get(),
-            "input_path": self.input_path.get(),
-            "output_path": self.output_path.get(),
-            "reference_path": self.reference_path.get(),
-            "surface_reference_path": self.surface_reference_path.get(),
-            "evaluation_path": self.evaluation_path.get(),
-            "dataset_preset_name": self.dataset_preset_name.get(),
-            "denoise_references": self.denoise_references.get(),
-        }
+        values = self.settings().to_preset()
         try:
             TOUKA_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
             TOUKA_SETTINGS_FILE.write_text(
@@ -114,31 +109,12 @@ class ToukaEnhancerTab(ttk.Frame):
         except OSError as exc:
             self.logbox.log(f"設定保存エラー: {exc}")
 
-    def _preset_values(self):
-        return {
-            "mode": self.mode.get(),
-            "profile": self.profile.get(),
-            "object_preset": self.object_preset.get(),
-            "surface_preset": self.surface_preset.get(),
-            "cpu_cores": self.cpu_cores.get(),
-            "preview_seconds": self.preview_seconds.get(),
-            "preview_start_seconds": self.preview_start_seconds.get(),
-            "roi": self.roi.get(),
-            "input_path": self.input_path.get(),
-            "output_path": self.output_path.get(),
-            "reference_path": self.reference_path.get(),
-            "surface_reference_path": self.surface_reference_path.get(),
-            "evaluation_path": self.evaluation_path.get(),
-            "dataset_preset_name": self.dataset_preset_name.get(),
-            "denoise_references": self.denoise_references.get(),
-        }
-
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), self._preset_values())
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem)
             self._refresh_preset_choices()
             self.logbox.log(f"プリセットを保存しました: {path}")
@@ -148,25 +124,7 @@ class ToukaEnhancerTab(ttk.Frame):
     def load_preset(self):
         try:
             values = self.preset_store.load(self.preset_name.get())
-            for key, variable in (
-                ("mode", self.mode),
-                ("profile", self.profile),
-                ("object_preset", self.object_preset),
-                ("surface_preset", self.surface_preset),
-                ("cpu_cores", self.cpu_cores),
-                ("preview_seconds", self.preview_seconds),
-                ("preview_start_seconds", self.preview_start_seconds),
-                ("roi", self.roi),
-                ("input_path", self.input_path),
-                ("output_path", self.output_path),
-                ("reference_path", self.reference_path),
-                ("surface_reference_path", self.surface_reference_path),
-                ("evaluation_path", self.evaluation_path),
-                ("dataset_preset_name", self.dataset_preset_name),
-                ("denoise_references", self.denoise_references),
-            ):
-                if key in values:
-                    variable.set(values[key])
+            self._apply_settings(ToukaEnhancerSettings.from_preset(values, self.settings()))
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")

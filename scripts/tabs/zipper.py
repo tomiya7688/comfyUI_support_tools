@@ -2,6 +2,8 @@ from ..context import *
 from ..context import _safe_thread
 from ..services import *
 from ..widgets.preset_store import PresetStore
+from ..backend.zipper_priority import priority_creation_flags
+from comfyui_support_tools.shared.contracts.zipper_settings import ZipperSettings
 
 # ``from ..context import *`` intentionally omits private names such as
 # ``_HAS_PSUTIL``.  Import the optional dependency explicitly so the worker
@@ -70,13 +72,21 @@ class ZipperTab(ttk.Frame):
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面のTk変数をZipperSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [ZipperSettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return ZipperSettings(
+            input_dir=self.input_dir.get(), output_dir=self.output_dir.get(), seven_zip=self.seven_zip.get(),
+            split_size=self.split_size.get(), max_cpu_percent=self.max_cpu_percent.get(), priority_mode=self.priority_mode.get(),
+        )
+
     def save_preset(self):
         try:
-            values = {
-                "input_dir": self.input_dir.get(), "output_dir": self.output_dir.get(), "seven_zip": self.seven_zip.get(),
-                "split_size": self.split_size.get(), "max_cpu_percent": self.max_cpu_percent.get(), "priority_mode": self.priority_mode.get(),
-            }
-            path = self.preset_store.save(self.preset_name.get(), values)
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem)
             self._refresh_preset_choices()
             self.logbox.log(f"プリセットを保存しました: {path}")
@@ -85,13 +95,13 @@ class ZipperTab(ttk.Frame):
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get())
-            self.input_dir.set(values.get("input_dir", self.input_dir.get()))
-            self.output_dir.set(values.get("output_dir", self.output_dir.get()))
-            self.seven_zip.set(values.get("seven_zip", self.seven_zip.get()))
-            self.split_size.set(str(values.get("split_size", self.split_size.get())))
-            self.max_cpu_percent.set(int(values.get("max_cpu_percent", self.max_cpu_percent.get())))
-            self.priority_mode.set(values.get("priority_mode", self.priority_mode.get()))
+            s = ZipperSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            self.input_dir.set(s.input_dir)
+            self.output_dir.set(s.output_dir)
+            self.seven_zip.set(s.seven_zip)
+            self.split_size.set(str(s.split_size))
+            self.max_cpu_percent.set(int(s.max_cpu_percent))
+            self.priority_mode.set(s.priority_mode)
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
@@ -105,12 +115,13 @@ class ZipperTab(ttk.Frame):
         threading.Thread(target=self.start, daemon=True).start()
 
     def start(self):
-        src = self.input_dir.get().strip()
-        dst = self.output_dir.get().strip()
-        seven_zip_path = self.seven_zip.get().strip()
-        split_size_val = self.split_size.get().strip()
-        max_cpu = self.max_cpu_percent.get()
-        priority = self.priority_mode.get().strip()
+        s = self.settings()
+        src = s.input_dir.strip()
+        dst = s.output_dir.strip()
+        seven_zip_path = s.seven_zip.strip()
+        split_size_val = s.split_size.strip()
+        max_cpu = s.max_cpu_percent
+        priority = s.priority_mode.strip()
 
         if not src or not dst:
             self.logbox.log("エラー: 入力・出力フォルダを指定してください")
@@ -162,13 +173,7 @@ class ZipperTab(ttk.Frame):
 
             creationflags = 0
             if os.name == "nt":
-                mode = (priority_mode or "below_normal").lower()
-                if mode == "idle":
-                    creationflags = 0x00000040
-                elif mode == "normal":
-                    creationflags = 0
-                else:
-                    creationflags = 0x00004000
+                creationflags = priority_creation_flags(priority_mode)
 
             proc = subprocess.Popen(
                 cmd,

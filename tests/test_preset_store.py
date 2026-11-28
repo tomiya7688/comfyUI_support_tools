@@ -80,6 +80,38 @@ class PresetStoreTests(unittest.TestCase):
             self.store.load("new")
 
     # {
+    #   責務: [test_rejects_invalid_versions: bool・非整数・0・負数・範囲外のschema_versionを拒否することを検証する]
+    #   処理: [代表的な不正値を書き、loadがValueErrorになることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   エラー: [AssertionError: 拒否されなかった場合]
+    # }
+    def test_rejects_invalid_versions(self):
+        for bad in (True, 1.0, "1", None, 0, -5, 2):
+            with self.subTest(version=bad):
+                (self.store.directory / "bad.json").write_text(
+                    json.dumps({"schema_version": bad, "width": 1}), encoding="utf-8"
+                )
+                with self.assertRaises(ValueError):
+                    self.store.load("bad")
+
+    # {
+    #   責務: [test_rejects_path_escape: 名前によるフォルダ外の読込を拒否または閉じ込めることを検証する]
+    #   処理: [フォルダ外のJSONを用意し、名前に../を含めても読めないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   エラー: [AssertionError: フォルダ外の値が読めた場合]
+    # }
+    def test_rejects_path_escape(self):
+        outside = self.store.directory.parent / "outside.json"
+        outside.write_text(json.dumps({"width": 9}), encoding="utf-8")
+        try:
+            with self.assertRaises((ValueError, FileNotFoundError)):
+                self.store.load("../outside")
+        finally:
+            outside.unlink(missing_ok=True)
+
+    # {
     #   責務: [test_rejects_reserved_key: 保存値にschema_versionを含めると拒否することを検証する]
     #   処理: [schema_versionキー付きvaluesでsaveがValueErrorになることを確認する]
     #   引数: [self: テストcase]

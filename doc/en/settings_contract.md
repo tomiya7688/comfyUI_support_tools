@@ -27,8 +27,9 @@ Each tab keeps its GUI state (Tk variables) apart from the settings passed to pr
 
 ## Status
 
-- Tabs with a processing settings contract: static spec, duplicate line delete, tag delete, zipper, tag replacer, tag splitter, tag to prompt, wildcard checker, brace checker, YouTube downloader, WebP conversion, Ollama prompt, FFmpeg repair, screenshot from movie, movie to text, text merger, flat file copy, video re-encoder, docstring audit, random line picker, body prompt, folder tagger, Touka enhancer (settings, validation and command assembly), random image, random image (img2img), prompt generate.
-- Not yet done: `start_webui` (command assembly not yet extracted); the candidate selection and preview range processing of the Touka enhancer (OpenCV-dependent, separate work).
+- Tabs with a processing settings contract: static spec, duplicate line delete, tag delete, zipper, tag replacer, tag splitter, tag to prompt, wildcard checker, brace checker, YouTube downloader, WebP conversion, Ollama prompt, FFmpeg repair, screenshot from movie, movie to text, text merger, flat file copy, video re-encoder, docstring audit, random line picker, body prompt, folder tagger, Touka enhancer (settings, validation and command assembly), random image, random image (img2img), prompt generate, start WebUI.
+- Start WebUI has a launch settings contract; argument parsing and command assembly live in `scripts/backend/start_webui_launch.py`. Process start and stop remain in the backend as before.
+- Not yet done: the candidate selection and preview range processing of the Touka enhancer (OpenCV-dependent, separate work).
 - The `FeatureOption` resolution helpers exist, but no GUI or CLI processing uses them yet.
 
 ## Notes

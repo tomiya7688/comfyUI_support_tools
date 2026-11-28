@@ -8,14 +8,14 @@ from dataclasses import dataclass, field
 from scripts.backend.touka_run_plan import OBJECT_PRESET_LABELS
 
 
+# {
+#   責務: [ReferenceSuggestion: 参考画像解析から提案された対象物プリセットと集計値を表す]
+#   フィールド: [label: 提案する対象物プリセットの表示名, image_count: 解析画像数, confidence: 確信度, common_count: 共通候補数, shape_consistency: 形状一致率, outlier_count: 除外候補数, distribution: 形状ごとの内訳]
+#   処理: [読み取った提案値を画面へ反映する前の値として保持する]
+#   補足: [表示用の文字列化は呼び出し側が行う]
+# }
 @dataclass(frozen=True)
 class ReferenceSuggestion:
-    # {
-    #   責務: [ReferenceSuggestion: 参考画像解析から提案された対象物プリセットと集計値を表す]
-    #   フィールド: [label: 提案する対象物プリセットの表示名, image_count: 解析画像数, confidence: 確信度, common_count: 共通候補数, shape_consistency: 形状一致率, outlier_count: 除外候補数, distribution: 形状ごとの内訳]
-    #   処理: [読み取った提案値を画面へ反映する前の値として保持する]
-    #   補足: [表示用の文字列化は呼び出し側が行う]
-    # }
     label: str
     image_count: int
     confidence: float

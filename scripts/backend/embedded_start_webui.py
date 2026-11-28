@@ -1,5 +1,6 @@
 from ..context import *
 from ..runtime_python import venv_python
+from .start_webui_launch import build_launch_command
 
 
 # {
@@ -153,7 +154,7 @@ class EmbeddedStartWebUI:
                 self._log_msg(f"❌ 起動スクリプトが見つかりません: {launch_py}")
                 return
             creationflags = 0x00000200 if os.name == "nt" else 0
-            cmd = [str(python_path), str(launch_py)] + flags
+            cmd = build_launch_command(str(python_path), str(launch_py), flags)
             self._log_msg(f"🚀 起動中: {' '.join(cmd)}")
             with self._lifecycle_lock:
                 if _generation != self._lifecycle_generation or not self._desired_running:

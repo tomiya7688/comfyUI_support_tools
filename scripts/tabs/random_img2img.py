@@ -8,6 +8,26 @@ from ..backend.model_choice_classification import (
     describe_model_classification,
 )
 from ..backend.prompt_lora_compatibility import validate_prompt_loras
+from src.comfyui_support_tools.shared.contracts.feature_settings import FeatureSettings
+
+FEATURE_ID = "generation.random_img2img"
+PRESET_KEYS = (
+    "input_dir", "output_dir", "tagger_kind", "api_interrogate", "api_img2img",
+    "threshold", "character_threshold", "additional", "manual_prompt", "exclude",
+    "negative", "steps", "cfg", "width", "height", "denoise", "sampler",
+    "checkpoint", "vae_name", "loops",
+)
+
+# {
+#   責務: [settings_from_preset: 保存済みpresetの平坦なkeyから次のFeatureSettingsを作る]
+#   処理: [各設定keyを保存値で置き換え, 欠けたkeyは現在値を残し, use_taggerは欠けた場合にTrueとする]
+#   引数: [preset_values: presetから読み込んだ平坦なmapping, current: 現在のFeatureSettings値mapping]
+#   戻り値: [FeatureSettings: 読込後の設定値]
+# }
+def settings_from_preset(preset_values, current):
+    values = {key: preset_values[key] if key in preset_values else current[key] for key in PRESET_KEYS}
+    values["use_tagger"] = preset_values.get("use_tagger", True)
+    return FeatureSettings(FEATURE_ID, values)
 
 class RandomImg2ImgTab(ttk.Frame):
     DEFAULT_INPUT_DIR = USER_PATHS["random_img2img_input_dir"]
@@ -61,24 +81,48 @@ class RandomImg2ImgTab(ttk.Frame):
         self._load_local_backend_choices()
         self._refresh_preset_choices()
 
-    def _preset_values(self):
-        values = {key: variable.get() for key, variable in (("input_dir",self.input_dir),("output_dir",self.output_dir),("tagger_kind",self.tagger_kind),("api_interrogate",self.api_interrogate),("api_img2img",self.api_img2img),("threshold",self.threshold),("character_threshold",self.character_threshold),("additional",self.additional),("manual_prompt",self.manual_prompt),("exclude",self.exclude),("negative",self.negative),("steps",self.steps),("cfg",self.cfg),("width",self.width),("height",self.height),("denoise",self.denoise),("sampler",self.sampler),("checkpoint",self.checkpoint),("vae_name",self.vae_name),("loops",self.loops))}
-        values["use_tagger"] = self.use_tagger.get()
-        return values
+    # {
+    #   責務: [_setting_variables: 設定keyとTk variableの対応をpreset順に返す]
+    #   処理: [PRESET_KEYSと同じ順にTk variableを並べ, 最後にuse_tagger variableを加える]
+    #   引数: [self: RandomImg2ImgTab instance]
+    #   戻り値: [dict: 設定keyからTk variableへの対応]
+    # }
+    def _setting_variables(self):
+        return {
+            "input_dir": self.input_dir, "output_dir": self.output_dir,
+            "tagger_kind": self.tagger_kind, "api_interrogate": self.api_interrogate,
+            "api_img2img": self.api_img2img, "threshold": self.threshold,
+            "character_threshold": self.character_threshold, "additional": self.additional,
+            "manual_prompt": self.manual_prompt, "exclude": self.exclude,
+            "negative": self.negative, "steps": self.steps, "cfg": self.cfg,
+            "width": self.width, "height": self.height, "denoise": self.denoise,
+            "sampler": self.sampler, "checkpoint": self.checkpoint,
+            "vae_name": self.vae_name, "loops": self.loops,
+            "use_tagger": self.use_tagger,
+        }
+
+    # {
+    #   責務: [settings: 現在のTk variable値からGUI非依存のFeatureSettingsを作る]
+    #   処理: [設定variableを読み取り, feature ID付きの平坦な値mappingへまとめる]
+    #   引数: [self: RandomImg2ImgTab instance]
+    #   戻り値: [FeatureSettings: 現在のGUI設定snapshot]
+    # }
+    def settings(self):
+        return FeatureSettings(FEATURE_ID, {key: variable.get() for key, variable in self._setting_variables().items()})
 
     def _refresh_preset_choices(self): self.preset_combo.configure(values=self.preset_store.names())
 
     def save_preset(self):
         try:
-            path=self.preset_store.save(self.preset_name.get(),self._preset_values()); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
+            path=self.preset_store.save(self.preset_name.get(),self.settings().to_dict()["values"]); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
 
     def load_preset(self):
         try:
             values=self.preset_store.load(self.preset_name.get())
-            for key,variable in (("input_dir",self.input_dir),("output_dir",self.output_dir),("tagger_kind",self.tagger_kind),("api_interrogate",self.api_interrogate),("api_img2img",self.api_img2img),("threshold",self.threshold),("character_threshold",self.character_threshold),("additional",self.additional),("manual_prompt",self.manual_prompt),("exclude",self.exclude),("negative",self.negative),("steps",self.steps),("cfg",self.cfg),("width",self.width),("height",self.height),("denoise",self.denoise),("sampler",self.sampler),("checkpoint",self.checkpoint),("vae_name",self.vae_name),("loops",self.loops)):
-                if key in values: variable.set(values[key])
-            self.use_tagger.set(values.get("use_tagger", True))
+            loaded=settings_from_preset(values, self.settings().values)
+            for key,variable in self._setting_variables().items():
+                variable.set(loaded.values[key])
             self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
 
@@ -142,7 +186,7 @@ class RandomImg2ImgTab(ttk.Frame):
     @staticmethod
     def _compose_prompt(additional, manual_prompt, tags):
         return ", ".join([*additional, *( [manual_prompt.strip()] if manual_prompt.strip() else []), *tags])
-    def start(self): self.stop_event.clear(); _safe_thread(self.logbox,self.run)
+    def start(self): self.stop_event.clear(); _safe_thread(self.logbox,self.run,self.settings())
     def stop(self):
         self.stop_event.set()
         backend=self._active_backend
@@ -151,43 +195,44 @@ class RandomImg2ImgTab(ttk.Frame):
         self.logbox.log("停止要求を送信しました")
     # {
     #   責務: [run: 画像を選び, Tagger結果と設定からImg2Img要求を実行する]
-    #   処理: [入力画像ごとに共通adapterを生成し, backend非依存requestを渡す]
-    #   引数: [self: RandomImg2ImgTab instance]
+    #   処理: [開始時に取得したsettings snapshotを使い, 入力画像ごとに共通adapterを生成し, backend非依存requestを渡す]
+    #   引数: [self: RandomImg2ImgTab instance, settings: 開始時に作成したFeatureSettings snapshot]
     #   戻り値: []
     # }
-    def run(self):
+    def run(self, settings):
         import base64, secrets, requests
-        root=Path(self.input_dir.get().strip()); out=Path(self.output_dir.get().strip()); out.mkdir(parents=True,exist_ok=True)
+        v = settings.values
+        root=Path(v["input_dir"].strip()); out=Path(v["output_dir"].strip()); out.mkdir(parents=True,exist_ok=True)
         images=[p for p in root.rglob("*") if p.suffix.lower() in [".png",".jpg",".jpeg",".webp"]]
         if not images: self.logbox.log(f"画像が見つかりません: {root}"); return
-        add=self._split(self.additional.get()); exc=set(self._split(self.exclude.get()))
+        add=self._split(v["additional"]); exc=set(self._split(v["exclude"]))
         self.logbox.log(f"Found {len(images)} image(s)")
         try:
             backend = create_configured_image_generation_backend(
-                self.api_img2img.get(),
+                v["api_img2img"],
                 10000,
             )
             backend.capabilities.require("img2img")
         except Exception as error:
             self.logbox.log(f"❌ 画像生成バックエンドを利用できません: {error}")
             return
-        for i in range(int(self.loops.get())):
+        for i in range(int(v["loops"])):
             if self.stop_event.is_set(): break
             try:
                 img=secrets.choice(images); self.logbox.log(f"[{i+1}] {img.name}")
                 b64=base64.b64encode(img.read_bytes()).decode("utf-8")
                 tags=[]
-                if self.use_tagger.get():
-                    tagger_url=self.api_interrogate.get().rstrip("/"); tagger_payload={"image":b64,"threshold":float(self.threshold.get())}
-                    if "/pixai/v1/" in tagger_url: tagger_payload.update({"model":PIXAI_TAGGER_MODEL,"character_threshold":float(self.character_threshold.get())})
+                if v["use_tagger"]:
+                    tagger_url=v["api_interrogate"].rstrip("/"); tagger_payload={"image":b64,"threshold":float(v["threshold"])}
+                    if "/pixai/v1/" in tagger_url: tagger_payload.update({"model":PIXAI_TAGGER_MODEL,"character_threshold":float(v["character_threshold"])})
                     res=requests.post(tagger_url,json=tagger_payload,timeout=300); res.raise_for_status()
                     tags=[t for t in extract_tagger_tags(res.json()) if t not in exc and t.replace(" ","_") not in exc]
-                prompt=self._compose_prompt(add, self.manual_prompt.get(), tags)
+                prompt=self._compose_prompt(add, v["manual_prompt"], tags)
                 if not prompt: raise ValueError("Taggerをオフにする場合は手動プロンプトまたは追加タグを入力してください")
                 self.logbox.log(f"Prompt: {prompt}")
-                validate_prompt_loras(prompt, self.checkpoint.get(), self.model_choices, self.logbox.log)
+                validate_prompt_loras(prompt, v["checkpoint"], self.model_choices, self.logbox.log)
                 backend = create_configured_image_generation_backend(
-                    self.api_img2img.get(),
+                    v["api_img2img"],
                     10000,
                 )
                 backend.capabilities.require("img2img")
@@ -197,15 +242,15 @@ class RandomImg2ImgTab(ttk.Frame):
                         ImageToImageRequest(
                         image_path=img,
                         prompt=prompt,
-                        negative=self.negative.get(),
-                        checkpoint=self.checkpoint.get(),
-                        steps=int(self.steps.get()),
-                        cfg=float(self.cfg.get()),
-                        sampler=self.sampler.get(),
-                        denoise=float(self.denoise.get()),
-                        width=int(self.width.get()),
-                        height=int(self.height.get()),
-                        vae_name=self.vae_name.get(),
+                        negative=v["negative"],
+                        checkpoint=v["checkpoint"],
+                        steps=int(v["steps"]),
+                        cfg=float(v["cfg"]),
+                        sampler=v["sampler"],
+                        denoise=float(v["denoise"]),
+                        width=int(v["width"]),
+                        height=int(v["height"]),
+                        vae_name=v["vae_name"],
                         ),
                         stop_event=self.stop_event,
                     )

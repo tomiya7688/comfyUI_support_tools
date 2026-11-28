@@ -18,7 +18,9 @@ class TextToolBackendTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_keeps_first_occurrence_in_order(self):
-        self.assertEqual(remove_duplicate_lines(["b\n", "a\n", "b\n", "c\n", "a\n"]), ["b\n", "a\n", "c\n"])
+        self.assertEqual(
+            remove_duplicate_lines(["b\n", "a\n", "b\n", "c\n", "a\n"]), ["b\n", "a\n", "c\n"]
+        )
 
     # {
     #   責務: [test_newline_is_part_of_line: 改行の有無が別の行として扱われることを検証する]

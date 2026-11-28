@@ -23,7 +23,9 @@ class TextMergerSettings:
     #   補足: [旧実装のdeduplicate既定値Trueを維持する]
     # }
     @classmethod
-    def from_preset(cls, values: Mapping[str, object], current: TextMergerSettings) -> TextMergerSettings:
+    def from_preset(
+        cls, values: Mapping[str, object], current: TextMergerSettings
+    ) -> TextMergerSettings:
         return cls(
             folder=values.get("folder", current.folder),
             output=values.get("output", current.output),

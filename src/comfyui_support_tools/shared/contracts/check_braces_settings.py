@@ -20,7 +20,9 @@ class CheckBracesSettings:
     #   戻り値: [CheckBracesSettings: 復元した設定値]
     # }
     @classmethod
-    def from_preset(cls, values: Mapping[str, object], current: CheckBracesSettings) -> CheckBracesSettings:
+    def from_preset(
+        cls, values: Mapping[str, object], current: CheckBracesSettings
+    ) -> CheckBracesSettings:
         return cls(input_dir=values.get("input_dir", current.input_dir))
 
     # {

@@ -22,7 +22,9 @@ class StaticSpecSettings:
     #   戻り値: [StaticSpecSettings: 復元した設定値]
     # }
     @classmethod
-    def from_preset(cls, values: Mapping[str, object], current: StaticSpecSettings) -> StaticSpecSettings:
+    def from_preset(
+        cls, values: Mapping[str, object], current: StaticSpecSettings
+    ) -> StaticSpecSettings:
         return cls(
             target=values.get("target", current.target),
             output=values.get("output", current.output),

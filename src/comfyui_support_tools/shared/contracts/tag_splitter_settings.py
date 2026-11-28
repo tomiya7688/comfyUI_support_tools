@@ -22,7 +22,9 @@ class TagSplitterSettings:
     #   戻り値: [TagSplitterSettings: 復元した設定値]
     # }
     @classmethod
-    def from_preset(cls, values: Mapping[str, object], current: TagSplitterSettings) -> TagSplitterSettings:
+    def from_preset(
+        cls, values: Mapping[str, object], current: TagSplitterSettings
+    ) -> TagSplitterSettings:
         return cls(
             input_dir=values.get("input_dir", current.input_dir),
             output_dir=values.get("output_dir", current.output_dir),
@@ -36,4 +38,8 @@ class TagSplitterSettings:
     #   戻り値: [dict: 保存用のプリセット]
     # }
     def to_preset(self) -> dict[str, object]:
-        return {"input_dir": self.input_dir, "output_dir": self.output_dir, "recursive": self.recursive}
+        return {
+            "input_dir": self.input_dir,
+            "output_dir": self.output_dir,
+            "recursive": self.recursive,
+        }

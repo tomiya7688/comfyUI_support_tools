@@ -20,7 +20,9 @@ class DuplicateLineDeleteSettings:
     #   戻り値: [DuplicateLineDeleteSettings: 復元した設定値]
     # }
     @classmethod
-    def from_preset(cls, values: Mapping[str, object], current: DuplicateLineDeleteSettings) -> DuplicateLineDeleteSettings:
+    def from_preset(
+        cls, values: Mapping[str, object], current: DuplicateLineDeleteSettings
+    ) -> DuplicateLineDeleteSettings:
         return cls(target_file=values.get("target_file", current.target_file))
 
     # {

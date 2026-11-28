@@ -3,7 +3,9 @@ from __future__ import annotations
 import unittest
 
 from comfyui_support_tools.shared.contracts.check_braces_settings import CheckBracesSettings
-from comfyui_support_tools.shared.contracts.duplicate_line_delete_settings import DuplicateLineDeleteSettings
+from comfyui_support_tools.shared.contracts.duplicate_line_delete_settings import (
+    DuplicateLineDeleteSettings,
+)
 from comfyui_support_tools.shared.contracts.static_spec_settings import StaticSpecSettings
 from comfyui_support_tools.shared.contracts.tag_splitter_settings import TagSplitterSettings
 from comfyui_support_tools.shared.contracts.text_merger_settings import TextMergerSettings
@@ -42,7 +44,9 @@ class TabSettingsContractTests(unittest.TestCase):
     # }
     def test_tag_splitter_keys_are_unchanged(self):
         settings = TagSplitterSettings(input_dir="i", output_dir="o", recursive=True)
-        self.assertEqual(settings.to_preset(), {"input_dir": "i", "output_dir": "o", "recursive": True})
+        self.assertEqual(
+            settings.to_preset(), {"input_dir": "i", "output_dir": "o", "recursive": True}
+        )
 
     # {
     #   責務: [test_missing_keys_fall_back_to_current: 欠けたキーが現在値で補われることを検証する]

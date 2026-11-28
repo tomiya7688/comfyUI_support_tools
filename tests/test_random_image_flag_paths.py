@@ -5,12 +5,13 @@ from __future__ import annotations
 import base64
 import io
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from PIL import Image
 
 from scripts.backend.embedded_random_image import EmbeddedRandomImage
-from scripts.backend.image_failure_inspector import ImageFailureInspector
+from scripts.backend.image_failure_inspector import ImageFailureInspector, failure_output_dir
 
 
 # {
@@ -100,6 +101,20 @@ class RandomImageFlagPathTests(unittest.TestCase):
         buffer = io.BytesIO()
         Image.effect_noise((64, 64), 60).convert("RGB").save(buffer, format="PNG")
         self.assertIsNone(inspector.inspect(buffer.getvalue()))
+
+    # {
+    #   責務: [test_failure_output_dir_routes_isolated_images: 隔離された画像だけが_image_failureへ保存されることを検証する]
+    #   処理: [失敗なしでは元のフォルダ、失敗ありでは_image_failure配下になることを比較する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_failure_output_dir_routes_isolated_images(self):
+        base = "out"
+        self.assertEqual(failure_output_dir(base, None), Path(base))
+        self.assertEqual(
+            failure_output_dir(base, {"reason": "extremely_low_color_variance"}),
+            Path(base) / "_image_failure",
+        )
 
 
 if __name__ == "__main__":

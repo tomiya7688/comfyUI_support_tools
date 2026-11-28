@@ -4,6 +4,7 @@ from ..context import *
 from ..backend.ollama_prompt_corrector import OllamaPromptCorrector
 from ..services import LogBox
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.ollama_prompt_settings import OllamaPromptSettings
 
 class OllamaPromptTab(ttk.Frame):
     def __init__(self,master):
@@ -27,9 +28,16 @@ class OllamaPromptTab(ttk.Frame):
     def run(self):
         try:
             if requests is None: raise RuntimeError("requests がありません")
-            result=OllamaPromptCorrector().correct(self.api_url.get(),self.model.get(),self.source.get("1.0","end"),requests); self.result.delete("1.0","end"); self.result.insert("end",result); self.logbox.log("校正完了")
+            s=self.settings(); result=OllamaPromptCorrector().correct(s.api_url,s.model,self.source.get("1.0","end"),requests); self.result.delete("1.0","end"); self.result.insert("end",result); self.logbox.log("校正完了")
         except Exception as error:self.logbox.log(f"校正エラー: {error}")
+    # {
+    #   責務: [settings: 画面のTk変数をOllamaPromptSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [OllamaPromptSettings: 処理へ渡す設定値]
+    # }
+    def settings(self): return OllamaPromptSettings(api_url=self.api_url.get(),model=self.model.get(),source=self.source.get("1.0","end-1c"))
     def save_preset(self):
-        path=self.preset_store.save(self.preset_name.get(),{"api_url":self.api_url.get(),"model":self.model.get(),"source":self.source.get("1.0","end-1c")}); self.preset_name.set(path.stem); self._refresh(); self.logbox.log(f"プリセットを保存しました: {path}")
+        path=self.preset_store.save(self.preset_name.get(),self.settings().to_preset()); self.preset_name.set(path.stem); self._refresh(); self.logbox.log(f"プリセットを保存しました: {path}")
     def load_preset(self):
-        values=self.preset_store.load(self.preset_name.get()); self.api_url.set(values.get("api_url",self.api_url.get())); self.model.set(values.get("model",self.model.get())); self.source.delete("1.0","end"); self.source.insert("end",values.get("source","")); self.logbox.log("プリセットを読み込みました")
+        s=OllamaPromptSettings.from_preset(self.preset_store.load(self.preset_name.get()),self.settings()); self.api_url.set(s.api_url); self.model.set(s.model); self.source.delete("1.0","end"); self.source.insert("end",s.source); self.logbox.log("プリセットを読み込みました")

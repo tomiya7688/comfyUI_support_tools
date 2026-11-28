@@ -11,6 +11,15 @@ from ..backend.touka_auto_object import (
     padded_box,
     roi_text,
 )
+from ..backend.touka_preview_range import (
+    confirmed_preview_range,
+    frame_score,
+    initial_preview_range,
+    parse_roi,
+    representative_window,
+    roi_pixel_box,
+    video_frame_step,
+)
 from ..backend.touka_ranking import parse_ranking_rows, ranking_file_name, ranking_row_values
 from ..backend.touka_reference_suggestion import (
     build_analysis_command,
@@ -597,10 +606,11 @@ class ToukaEnhancerTab(ttk.Frame):
             ttk.Label(dialog, text=f"{video.name}  /  {duration:.1f} 秒").pack(
                 padx=12, pady=(12, 6)
             )
-            start = tk.DoubleVar(value=min(float(self.preview_start_seconds.get() or 0), duration))
-            length = tk.DoubleVar(
-                value=min(max(0.5, float(self.preview_seconds.get() or 5)), duration)
+            initial_start, initial_length = initial_preview_range(
+                self.preview_start_seconds.get(), self.preview_seconds.get(), duration
             )
+            start = tk.DoubleVar(value=initial_start)
+            length = tk.DoubleVar(value=initial_length)
             ttk.Label(dialog, text="開始秒").pack(anchor="w", padx=12)
             ttk.Scale(
                 dialog,
@@ -621,8 +631,9 @@ class ToukaEnhancerTab(ttk.Frame):
             ).pack(padx=12)
 
             def apply_range():
-                selected_start = min(start.get(), max(0, duration - 0.1))
-                selected_length = min(length.get(), max(0.1, duration - selected_start))
+                selected_start, selected_length = confirmed_preview_range(
+                    start.get(), length.get(), duration
+                )
                 self.preview_start_seconds.set(f"{selected_start:.2f}")
                 self.preview_seconds.set(f"{selected_length:.2f}")
                 self.logbox.log(
@@ -666,15 +677,11 @@ class ToukaEnhancerTab(ttk.Frame):
                 total_frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
                 if total_frames < 1:
                     raise ValueError(f"動画を読めません: {video}")
-                roi = None
-                if self.roi.get().strip():
-                    values = tuple(float(value) for value in self.roi.get().split(","))
-                    if len(values) == 4:
-                        roi = values
+                roi = parse_roi(self.roi.get())
                 best_frame = 0
                 best_score = float("-inf")
                 previous = None
-                step = max(1, int(fps))
+                step = video_frame_step(fps)
                 for frame_index in range(0, total_frames, step):
                     capture.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
                     ok, frame = capture.read()
@@ -683,10 +690,7 @@ class ToukaEnhancerTab(ttk.Frame):
                     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                     if roi:
                         height, width = gray.shape
-                        x = int(roi[0] * width)
-                        y = int(roi[1] * height)
-                        right = min(width, x + max(2, int(roi[2] * width)))
-                        bottom = min(height, y + max(2, int(roi[3] * height)))
+                        x, y, right, bottom = roi_pixel_box(roi, width, height)
                         gray = gray[y:bottom, x:right]
                     if gray.size < 16:
                         continue
@@ -698,17 +702,14 @@ class ToukaEnhancerTab(ttk.Frame):
                             np.mean(np.abs(gray.astype(np.float32) - previous.astype(np.float32)))
                         )
                     )
-                    score = min(detail, 2000.0) * 0.02 + motion * 1.5
+                    score = frame_score(detail, motion)
                     if score > best_score:
                         best_score = score
                         best_frame = frame_index
                     previous = gray
             finally:
                 capture.release()
-            duration = total_frames / fps
-            length = min(5.0, duration)
-            center = best_frame / fps
-            start = min(max(0.0, center - length / 2), max(0.0, duration - length))
+            start, length = representative_window(best_frame, fps, total_frames)
             self.preview_start_seconds.set(f"{start:.2f}")
             self.preview_seconds.set(f"{length:.2f}")
             self.logbox.log(

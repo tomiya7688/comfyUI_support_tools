@@ -831,6 +831,12 @@ classDiagram
     }
     class CivitaiLoraVersionMetadata {
     }
+    class FeatureOption {
+        +__post_init__()
+        +resolve()
+        +to_dict()
+        +from_dict()
+    }
     class FeatureSettings {
         +__post_init__()
         +to_dict()

@@ -6,7 +6,8 @@ from comfyui_support_tools.shared.contracts.feature_option import FeatureOption
 
 
 # {
-#   責務: [TestFeatureOption: FeatureOptionの解決順序と移行を検証する]
+#   責務: [FeatureOptionTests: FeatureOptionの解決順序と旧preset移行を検証する]
+#   フィールド: [なし: unittestのcase状態は各testで作る]
 # }
 class FeatureOptionTests(unittest.TestCase):
     # {
@@ -29,7 +30,9 @@ class FeatureOptionTests(unittest.TestCase):
         self.assertIs(opt.resolve(), True)
         opt = FeatureOption("f", global_value=True, application_override=False)
         self.assertIs(opt.resolve(), False)
-        opt = FeatureOption("f", global_value=False, application_override=False, per_run_override=True)
+        opt = FeatureOption(
+            "f", global_value=False, application_override=False, per_run_override=True
+        )
         self.assertIs(opt.resolve(), True)
 
     # {
@@ -52,7 +55,9 @@ class FeatureOptionTests(unittest.TestCase):
     # }
     def test_old_preset_missing_fields(self):
         self.assertIs(FeatureOption.from_dict({"feature_id": "f"}).resolve(), False)
-        self.assertIs(FeatureOption.from_dict({"feature_id": "f"}, default_enabled=True).resolve(), True)
+        self.assertIs(
+            FeatureOption.from_dict({"feature_id": "f"}, default_enabled=True).resolve(), True
+        )
 
     # {
     #   責務: [test_rejects_invalid: 不正な値の拒否を検証する]

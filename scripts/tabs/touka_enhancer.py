@@ -4,6 +4,14 @@ from ..services import LogBox, LabeledPathRow
 from ..backend.process_cpu_limiter import ProcessCpuLimiter
 from ..backend.touka_dataset_preset_builder import ToukaDatasetPresetBuilder
 from ..backend.touka_evaluator import ToukaEvaluator
+from ..backend.touka_run_plan import (
+    OBJECT_PRESET_LABELS,
+    TRANSPARENT_TARGET_PRESET_LABELS,
+    build_enhancer_command,
+    parse_preview_range,
+    resolve_history_dir,
+    validate_run_request,
+)
 from ..widgets.preset_store import PresetStore
 from ..widgets.responsive_button_row import ResponsiveButtonRow
 from ..subapp_runtime import launch_packaged_executable, packaged_executable
@@ -11,29 +19,6 @@ from comfyui_support_tools.shared.contracts.touka_enhancer_settings import PRESE
 import json
 
 TOUKA_SETTINGS_FILE = USER_INPUT_DIR / "config" / "touka" / "settings.json"
-
-OBJECT_PRESET_LABELS = {
-    "汎用": "generic",
-    "服・衣類": "clothing",
-    "布・タオル": "cloth",
-    "シャツ・ブラウス": "shirt",
-    "ブラジャー": "bra",
-    "ショーツ・パンツ": "panties",
-    "肌（輪郭優先）": "skin",
-    "カーペット・ラグ": "carpet",
-    "リボン・紐": "ribbon",
-    "規則物体": "regular",
-    "塊状物体": "solid",
-}
-TRANSPARENT_TARGET_PRESET_LABELS = {
-    "自動推定": "auto",
-    "薄い布": "thin_cloth",
-    "Tシャツ": "t_shirt",
-    "厚い布・毛布": "thick_cloth",
-    "薄紙": "thin_paper",
-    "透明フィルム": "clear_film",
-}
-
 
 class ToukaEnhancerTab(ttk.Frame):
     def __init__(self, master):
@@ -954,76 +939,31 @@ class ToukaEnhancerTab(ttk.Frame):
         if self.process and self.process.poll() is None:
             self.logbox.log("処理中です")
             return
-        source, target = Path(self.input_path.get()), Path(self.output_path.get())
-        if not source.exists():
-            self.logbox.log(f"入力が見つかりません: {source}")
-            return
-        if not self.output_path.get().strip():
-            self.logbox.log("出力先を指定してください")
-            return
-        try:
-            preview_start = float(self.preview_start_seconds.get().strip() or "0")
-            preview_seconds = float(self.preview_seconds.get().strip() or "0")
-        except ValueError:
-            self.logbox.log("開始秒・プレビュー秒には数値を入力してください")
-            return
-        if preview_start < 0 or preview_seconds < 0:
-            self.logbox.log("開始秒・プレビュー秒は0以上で指定してください")
-            return
-        if self.profile.get() == "all" and target.suffix:
-            self.logbox.log("候補全生成（all）の出力先はフォルダを指定してください")
-            return
-        if self.mode.get() == "video" and source.is_dir() and target.suffix:
-            self.logbox.log("入力がフォルダの場合、出力先もフォルダを指定してください")
-            return
-        if self.reference_path.get().strip() and not Path(self.reference_path.get()).is_dir():
-            self.logbox.log(
-                f"強調対象参考画像フォルダが見つかりません: {self.reference_path.get()}"
-            )
-            return
-        if (
-            self.surface_reference_path.get().strip()
-            and not Path(self.surface_reference_path.get()).is_dir()
-        ):
-            self.logbox.log(
-                f"透過対象参考画像フォルダが見つかりません: {self.surface_reference_path.get()}"
-            )
+        settings = self.settings()
+        source = Path(settings.input_path)
+        reference_path = settings.reference_path
+        surface_reference_path = settings.surface_reference_path
+        error = validate_run_request(
+            settings,
+            source_exists=source.exists(),
+            source_is_dir=source.is_dir(),
+            reference_is_dir=Path(reference_path).is_dir(),
+            surface_reference_is_dir=Path(surface_reference_path).is_dir(),
+        )
+        if error:
+            self.logbox.log(error)
             return
         self.save_settings()
         executable = packaged_executable("Touka")
         if not executable.is_file():
             self.logbox.log(f"Touka が未導入です: {executable}")
             return
-        preset = OBJECT_PRESET_LABELS.get(self.object_preset.get(), "generic")
-        surface_preset = TRANSPARENT_TARGET_PRESET_LABELS.get(self.surface_preset.get(), "auto")
-        cpu_cores = self.cpu_cores.get().strip()
-        command = [
-            str(executable),
-            "--mode",
-            self.mode.get(),
-            "--profile",
-            self.profile.get(),
-            "--object-preset",
-            preset,
-            "--surface-preset",
-            surface_preset,
-            "--preview-start-seconds",
-            str(preview_start),
-            "--preview-seconds",
-            str(preview_seconds),
-            "--input",
-            str(source),
-            "--output",
-            str(target),
-        ]
-        if self.roi.get().strip():
-            command.extend(["--roi", self.roi.get().strip()])
-        if self.reference_path.get().strip():
-            command.extend(["--reference-dir", self.reference_path.get().strip()])
-        if self.surface_reference_path.get().strip():
-            command.extend(["--surface-reference-dir", self.surface_reference_path.get().strip()])
-        if self.denoise_references.get():
-            command.append("--denoise-reference")
+        preview_start, preview_seconds = parse_preview_range(settings)
+        cpu_cores = settings.cpu_cores.strip()
+        command = build_enhancer_command(
+            settings, str(executable), preview_start, preview_seconds
+        )
+        target = Path(settings.output_path)
 
         def worker():
             try:
@@ -1042,12 +982,10 @@ class ToukaEnhancerTab(ttk.Frame):
                 code = self.process.wait()
                 self.logbox.log(f"完了 (code={code})")
                 if code == 0:
-                    history_dir = self.evaluation_path.get().strip() or str(
-                        Path(self.output_path.get()) / "evaluation_history"
-                    )
+                    history_dir = resolve_history_dir(settings)
                     evaluator = ToukaEvaluator()
                     record = evaluator.evaluate(
-                        str(source), str(target), self.profile.get(), self.object_preset.get()
+                        str(source), str(target), settings.profile, settings.object_preset
                     )
                     history = evaluator.write_history(history_dir, record)
                     self.logbox.log(f"評価履歴を保存しました: {history}")

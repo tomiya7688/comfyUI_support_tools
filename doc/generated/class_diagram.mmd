@@ -404,7 +404,9 @@ classDiagram
         +_negative_text()
         +_set_text()
         +_workflow_value()
-        +_preset_values()
+        +_setting_variables()
+        +settings()
+        +_model_catalog_snapshot()
         +_refresh_preset_choices()
         +save_preset()
         +load_preset()
@@ -612,8 +614,9 @@ classDiagram
     class ToukaEnhancerTab {
         +__init__()
         +_restore_settings()
+        +settings()
+        +_apply_settings()
         +save_settings()
-        +_preset_values()
         +_refresh_preset_choices()
         +save_preset()
         +load_preset()
@@ -976,6 +979,10 @@ classDiagram
         +to_preset()
     }
     class ToolEntry {
+    }
+    class ToukaEnhancerSettings {
+        +from_preset()
+        +to_preset()
     }
     class VideoReencoderSettings {
     }

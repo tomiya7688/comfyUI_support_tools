@@ -44,3 +44,16 @@ This page describes the design of a process that takes only the outfit tags from
 - `scripts/backend/outfit_video_pipeline.py` runs: video length (ffprobe) → extraction times → frame extraction (ffmpeg) → tagging → outfit wildcard.
 - Command execution (`run`) and tagging (`tag_image`) are passed in as arguments. Tests can use fakes, so the flow runs without real ffmpeg or a tagging model.
 - Not yet implemented: a concrete `run` (a subprocess-based function), calling a real tagging model, and running from the GUI.
+
+## Stage 3: full outfit per person (implemented, pure logic)
+
+- `scripts/backend/outfit_composition.py` gathers the frames of the same person and combines the stable garments per body part into one full-outfit line.
+- Person grouping: frames whose identity tags (hair color, eye color, and so on) match are treated as the same person. Matching by face or appearance embeddings can be plugged in later.
+- Parts: garment types are split into top, bottom, outer, footwear, and other (garments not in the vocabulary).
+- Stability: only garments and modifiers that appear in at least 2 frames and at least 25% of the person's frames are used. A garment seen in only one frame is dropped as tagging noise.
+- Composition: for each part, the most frequent garment is chosen, and the stable color, pattern, and material seen in the same frames are added. Order is color, pattern, material, then garment type.
+- Known limitations:
+  - If the outfit changes within a person's frames, the changes are not split; the most frequent combination is used (splitting by change is not implemented).
+  - Garments such as `sneakers` or `cardigan` are not recognized, because the taxonomy does not classify them as outfits (extending the taxonomy is separate work).
+  - Person grouping depends only on identity tags, so different people with the same hair and eye colors are treated as one person.
+- Not yet implemented: outfit classification for real photos (human parsing and a garment classifier), dense frame extraction as the default, and running from the GUI.

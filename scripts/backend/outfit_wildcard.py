@@ -108,6 +108,12 @@ def extract_outfit_tags(tags: tuple[str, ...]) -> tuple[str, ...]:
 #   戻り値: [tuple[str, ...]: 並べ替えた服装タグ]
 # }
 def order_outfit(tags: tuple[str, ...]) -> tuple[str, ...]:
+    # {
+    #   責務: [rank: タグの並び順の値をスロット順から返す]
+    #   処理: [修飾語のスロットを求め、未該当は服の種類として順位を返す]
+    #   引数: [tag: 1つのタグ]
+    #   戻り値: [int: 並び順（小さいほど前）]
+    # }
     def rank(tag: str) -> int:
         slot = modifier_slot(tag) or "garment"
         return SLOT_ORDER[slot]

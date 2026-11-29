@@ -9,6 +9,7 @@ For repository development, use `/development-workflow`. The shared skill lives 
 - **無限応答の禁止**: 直前と実質同じ返答、判断待ちだけの返答、同じ通知への3回目以降の個別応答をしない。迷う時は既存の指示・設計書・安全側の既定値で進める。破壊的操作・課金・秘密/権限の変更・必須CIやレビューの迂回だけは確認する。
 - **「次」**: 単独の「次」は、現在の目標に沿う設計または実装を、キリのいい所（関連テスト通過・設計書更新済み・コミット可能な単位）まで確認なしで進める指示として扱う。
 - **まとめて進める**: 1回の指示は、キリのいい所まで止まらず進める。往復が増えるほどキャッシュ読み取りの使用量が増える。
+- **決定の自己責任（再発防止）**: 可逆な実装・設計・命名・Issueの扱いの選択は、ユーザーに聞かず自分で決めて、最終報告に理由を1行で書く。Issue・PRの完了判断は、本文の完了条件を1つずつ確認してから行い、未達なら未達と書く。「決めて」「自分で判断しろ」と言われた事項を再度質問しない。ユーザーに聞いてよいのは、外部への公開・削除・課金・権限変更に限る。
 - **skills活用**: コンテキスト削減と品質向上に使えるskill（`/development-workflow`、`/simplify`、`/code-review`、token-shield系など）は積極的に使う。
 - **JSON comment**: 宣言コメントは `doc/コーディング規約.md` の「JSON-like Comment Outs」に従う。正本は `tomiya7688/Json-like-comment-outs`（テンプレート: `docs/jp/TEMPLATE.md`、日本語版が正本）。必要になった時点で `add_repo` で読み取り用に追加して参照する。
 - **待機で使用量を使わない**: 5秒超の前景sleepと確認だけの繰り返しをしない。長い処理は `run_in_background` で実行し、終了通知を待つ。ログは行数を絞って読む。
@@ -37,6 +38,12 @@ For repository development, use `/development-workflow`. The shared skill lives 
 次の場合は承認・マージせず、理由をユーザーへ報告します。ゲート失敗、CI失敗、pr_safety の stop、競合、想定外の差分。テストの無効化やチェックの迂回はしません。
 
 **対象外（確認が必要）**: `main`/`master` への直接書込み、強制push、ブランチの削除。
+
+## Decision ownership (recurrence prevention) — English
+
+- **Decide reversible choices yourself**: for implementation, design, naming, and how to handle an Issue, make the call without asking the user, and state the reason in one line in the final report. Before declaring an Issue or PR complete, check each completion criterion in its body; if any is unmet, say so.
+- Do not ask again about a matter the user has already told you to decide.
+- Ask the user only before outward-facing or hard-to-reverse actions: publishing, deleting, billing, or permission changes.
 
 ## Creating, approving, and merging PRs (pre-authorized by the user; no confirmation needed) — English
 

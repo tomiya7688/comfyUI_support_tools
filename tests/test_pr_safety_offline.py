@@ -34,6 +34,27 @@ class PrSafetyOfflineTests(unittest.TestCase):
     #   引数: [self: テストcase]
     #   戻り値: []
     # }
+    # {
+    #   責務: [test_verify_heads_checks_each_run_sha: チェックランごとのhead_shaを照合することを検証する]
+    #   処理: [全ランが一致すれば通り、1つでも違えば拒否されることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_verify_heads_checks_each_run_sha(self):
+        verify_heads({"head": {"sha": SHA}}, {"sha": SHA}, {"check_runs": [{"head_sha": SHA}]})
+        with self.assertRaises(ValueError):
+            verify_heads(
+                {"head": {"sha": SHA}},
+                {"sha": SHA},
+                {"check_runs": [{"head_sha": SHA}, {"head_sha": OTHER}]},
+            )
+
+    # {
+    #   責務: [test_verify_heads_rejects_mismatch_and_missing: ステータス・チェックランのSHA不一致と欠落を拒否することを検証する]
+    #   処理: [ステータスが別SHA、チェックランのhead_shaが無い場合にそれぞれValueErrorになることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
     def test_verify_heads_rejects_mismatch_and_missing(self):
         with self.assertRaises(ValueError):
             verify_heads({"head": {"sha": SHA}}, {"sha": OTHER}, {"head_sha": SHA})

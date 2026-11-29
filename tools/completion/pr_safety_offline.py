@@ -88,9 +88,19 @@ def verify_heads(
     sha = str(head["sha"])
     if str(status.get("sha") or "") != sha:
         raise ValueError(f"ステータスのshaがPRのheadと一致しません: {status.get('sha')}")
-    check_sha = str(checks.get("head_sha") or "")
-    if check_sha != sha:
-        raise ValueError(f"チェックランのhead_shaがPRのheadと一致しません: {check_sha or '未指定'}")
+    seen: list[str] = []
+    if checks.get("head_sha") is not None:
+        seen.append(str(checks["head_sha"]))
+    runs = checks.get("check_runs")
+    if isinstance(runs, list):
+        for run in runs:
+            if isinstance(run, dict) and run.get("head_sha") is not None:
+                seen.append(str(run["head_sha"]))
+    if not seen:
+        raise ValueError("チェックランのhead_shaがありません（照合できないため判定しない）")
+    for value in seen:
+        if value != sha:
+            raise ValueError(f"チェックランのhead_shaがPRのheadと一致しません: {value}")
 
 
 # {

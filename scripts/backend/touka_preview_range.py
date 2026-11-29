@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from scripts.backend.touka_auto_object import roi_text
+
 # 候補プレビューの既定の長さ（秒）
 DEFAULT_PREVIEW_SECONDS = 5.0
 # 手動で選べる候補の長さの下限と上限（秒）
@@ -102,3 +104,17 @@ def roi_pixel_box(
 # }
 def video_frame_step(fps: float) -> int:
     return max(1, int(fps))
+
+
+# {
+#   責務: [roi_from_drag: 画面上でドラッグした矩形を、画像内の比率ROI文字列へ変換する]
+#   処理: [1: 2点を画像内に収めて左右・上下を並べる, 2: 幅か高さが4px未満なら範囲なしとしてNoneを返す, 3: 比率ROI文字列を作る]
+#   引数: [x0: 開始x, y0: 開始y, x1: 終了x, y1: 終了y, width: 表示画像の幅, height: 表示画像の高さ]
+#   戻り値: [str | None: 比率ROI文字列。小さすぎる場合はNone]
+# }
+def roi_from_drag(x0: int, y0: int, x1: int, y1: int, width: int, height: int) -> str | None:
+    left, right = sorted((max(0, min(width, x0)), max(0, min(width, x1))))
+    top, bottom = sorted((max(0, min(height, y0)), max(0, min(height, y1))))
+    if right - left < 4 or bottom - top < 4:
+        return None
+    return roi_text((left, top, right, bottom), width, height)

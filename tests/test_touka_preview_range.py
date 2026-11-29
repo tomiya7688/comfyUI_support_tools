@@ -98,3 +98,36 @@ class ToukaPreviewRangeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# {
+#   責務: [ToukaRoiDragTests: ドラッグした矩形からROI文字列を作る処理を検証する]
+#   フィールド: [なし: 各testで値を作る]
+# }
+class ToukaRoiDragTests(unittest.TestCase):
+    # {
+    #   責務: [test_drag_is_normalized_and_clamped: 逆向きのドラッグと画像外の座標を正規化することを検証する]
+    #   処理: [右下から左上へ引いた矩形と、画像外へはみ出した矩形の結果を比較する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_drag_is_normalized_and_clamped(self):
+        from scripts.backend.touka_preview_range import roi_from_drag
+
+        self.assertEqual(
+            roi_from_drag(50, 25, 10, 5, 100, 100), "0.100000,0.050000,0.400000,0.200000"
+        )
+        self.assertEqual(
+            roi_from_drag(-20, 0, 50, 50, 100, 100), "0.000000,0.000000,0.500000,0.500000"
+        )
+
+    # {
+    #   責務: [test_small_drag_is_rejected: 4px未満の小さい範囲をNoneにすることを検証する]
+    #   処理: [幅が3pxのドラッグでNoneになることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_small_drag_is_rejected(self):
+        from scripts.backend.touka_preview_range import roi_from_drag
+
+        self.assertIsNone(roi_from_drag(10, 10, 13, 50, 100, 100))

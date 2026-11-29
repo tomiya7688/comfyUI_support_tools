@@ -34,8 +34,8 @@ Each tab keeps its GUI state (Tk variables) apart from the settings passed to pr
 - The Touka enhancer video lookup is now a single helper, `find_input_video`.
 - The Touka enhancer manual ROI selection now computes the normalised ROI from the dragged rectangle in `touka_preview_range.py` (`roi_from_drag`). Canvas drawing and input stay in the tab.
 - Not yet done: checks in the real GUI (not possible in the sandbox).
-- The three optional Random Image features (NudeNet mosaic, prompt correction, failure isolation) are resolved by `resolve_random_image_options` in `scripts/backend/random_image_options.py`. The resolution order is per-run override (`feature_overrides`), then the saved value (the existing flat preset keys), then the default (all OFF). The generator uses this result when it applies settings. The saved keys are unchanged.
-- Not yet connected: hires fix goes through a different path and is out of scope. No GUI or CLI route sets a per-run override yet, so no caller sets one today. The application-level override and the CLI `--enable-*` exposure are future work.
+- The three optional Random Image features (NudeNet mosaic, prompt correction, failure isolation) are resolved by `resolve_random_image_options` in `scripts/backend/random_image_options.py`. The resolution order is per-run override (`feature_overrides`), then application override (`application_overrides`), then the saved value (the existing flat preset keys), then the default (all OFF). The generator uses this result when it applies settings. The saved keys are unchanged.
+- Not yet connected: hires fix goes through a different path and is out of scope. No GUI or CLI route sets a per-run override yet, so no caller sets one today. The GUI and CLI routes that set an override, and the CLI `--enable-*` exposure, are future work.
 - The Random Image prompt correction checkbox now reads its initial value from the generator settings at startup.
 
 ## Notes

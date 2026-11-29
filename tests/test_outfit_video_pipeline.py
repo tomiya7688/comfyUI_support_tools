@@ -57,6 +57,12 @@ class OutfitVideoPipelineTests(unittest.TestCase):
     def test_pipeline_probes_extracts_and_tags_each_frame(self):
         calls: list[list[str]] = []
 
+        # {
+        #   責務: [fake_run: コマンドの代わりに記録し、ffprobeには長さ、ffmpegには画像ファイルを作る]
+        #   処理: [呼び出しを記録し、ffprobeなら10秒を返し、それ以外は出力先に画像を書く]
+        #   引数: [command: 実行するコマンドの引数列]
+        #   戻り値: [str: 標準出力の代わりの文字列]
+        # }
         def fake_run(command):
             calls.append(list(command))
             if command[0] == "ffprobe":
@@ -69,6 +75,12 @@ class OutfitVideoPipelineTests(unittest.TestCase):
             "frame_001.png": "1girl, skirt, white",
         }
 
+        # {
+        #   責務: [fake_tag: 画像ファイル名に対応する服装のタグ付け結果を返す]
+        #   処理: [ファイル名でタグを引き、タグ付けの代わりに返す]
+        #   引数: [path: 画像のパス]
+        #   戻り値: [str: タグ付け結果テキスト]
+        # }
         def fake_tag(path: Path) -> str:
             return tags_by_name[path.name]
 

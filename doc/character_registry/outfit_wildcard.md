@@ -29,3 +29,12 @@
 - 出典（調査）: [Prompt2Fashion](https://arxiv.org/abs/2409.06442)（属性から文を作る方法）、[DeepFashion-MultiModal の属性の分け方](https://arxiv.org/pdf/1807.11674)（形状属性と素材属性に分ける）。
 - 修飾語は語彙と完全に一致するものだけを残します（`white background` や `red lips` は残しません）。アンダースコアとハイフンは空白として扱います（`polka_dot` は柄として残ります）。
 - 制限: 同じ行に複数の服がある時、色がどの服に掛かるかは判定しません。
+
+## 第2段階: 動画からのフレーム抽出
+
+- `scripts/backend/outfit_video_frames.py` は、動画から服装を取り出すための純粋な部分を持ちます。
+  - `sample_frame_times`: 動画の長さから、等間隔（各区間の中央）の抽出時刻を決めます。乱数は使いません。
+  - `frame_extract_command`: 指定時刻の1枚をPNGで書き出すffmpegの引数列を返します。実行はしません。
+  - `collect_outfit_wildcard`: フレームごとのタグ付け結果をまとめ、服装ワイルドカードにします。
+- タグ付けは呼び出し側が行い、その結果を `collect_outfit_wildcard` に渡します。
+- 未実装: ffmpegの実行、タグ付けモデルの呼び出し、GUIからの実行。

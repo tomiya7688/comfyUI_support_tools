@@ -39,6 +39,12 @@ For repository development, use `/development-workflow`. The shared skill lives 
 
 **対象外（確認が必要）**: `main`/`master` への直接書込み、強制push、ブランチの削除。
 
+## Decision ownership (recurrence prevention) — English
+
+- **Decide reversible choices yourself**: for implementation, design, naming, and how to handle an Issue, make the call without asking the user, and state the reason in one line in the final report. Before declaring an Issue or PR complete, check each completion criterion in its body; if any is unmet, say so.
+- Do not ask again about a matter the user has already told you to decide.
+- Ask the user only before outward-facing or hard-to-reverse actions: publishing, deleting, billing, or permission changes.
+
 ## Creating, approving, and merging PRs (pre-authorized by the user; no confirmation needed) — English
 
 In this repository (`tomiya7688/comfyUI_support_tools`), the user has pre-authorized the following. Do them without asking for permission.

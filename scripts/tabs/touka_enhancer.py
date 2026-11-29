@@ -4,35 +4,59 @@ from ..services import LogBox, LabeledPathRow
 from ..backend.process_cpu_limiter import ProcessCpuLimiter
 from ..backend.touka_dataset_preset_builder import ToukaDatasetPresetBuilder
 from ..backend.touka_evaluator import ToukaEvaluator
+from ..backend.touka_auto_object import (
+    VIDEO_SUFFIXES,
+    choose_object_preset,
+    grabcut_rect,
+    padded_box,
+    roi_text,
+)
+from ..backend.touka_preview_range import (
+    confirmed_preview_range,
+    frame_score,
+    initial_preview_range,
+    parse_roi,
+    representative_window,
+    roi_pixel_box,
+    video_frame_step,
+)
+from ..backend.touka_ranking import parse_ranking_rows, ranking_file_name, ranking_row_values
+from ..backend.touka_reference_suggestion import (
+    build_analysis_command,
+    format_suggestion_details,
+    parse_reference_suggestion,
+)
+from ..backend.touka_run_plan import (
+    OBJECT_PRESET_LABELS,
+    TRANSPARENT_TARGET_PRESET_LABELS,
+    build_enhancer_command,
+    parse_preview_range,
+    resolve_history_dir,
+    validate_run_request,
+)
 from ..widgets.preset_store import PresetStore
 from ..widgets.responsive_button_row import ResponsiveButtonRow
 from ..subapp_runtime import launch_packaged_executable, packaged_executable
+from comfyui_support_tools.shared.contracts.touka_enhancer_settings import PRESET_KEYS, ToukaEnhancerSettings
 import json
 
 TOUKA_SETTINGS_FILE = USER_INPUT_DIR / "config" / "touka" / "settings.json"
 
-OBJECT_PRESET_LABELS = {
-    "汎用": "generic",
-    "服・衣類": "clothing",
-    "布・タオル": "cloth",
-    "シャツ・ブラウス": "shirt",
-    "ブラジャー": "bra",
-    "ショーツ・パンツ": "panties",
-    "肌（輪郭優先）": "skin",
-    "カーペット・ラグ": "carpet",
-    "リボン・紐": "ribbon",
-    "規則物体": "regular",
-    "塊状物体": "solid",
-}
-TRANSPARENT_TARGET_PRESET_LABELS = {
-    "自動推定": "auto",
-    "薄い布": "thin_cloth",
-    "Tシャツ": "t_shirt",
-    "厚い布・毛布": "thick_cloth",
-    "薄紙": "thin_paper",
-    "透明フィルム": "clear_film",
-}
 
+# {
+#   責務: [find_input_video: 入力がファイルならそれを、フォルダなら最初に見つかった動画を返す]
+#   処理: [1: 入力がファイルならそのまま返す, 2: フォルダなら配下を走査して動画拡張子の最初のものを返す, 3: 無ければNoneを返す]
+#   引数: [source: 入力のパス（ファイルまたはフォルダ）]
+#   戻り値: [Path | None: 動画のパス。見つからない場合はNone]
+#   補足: [フォルダ走査はファイル探索のためI/Oを行う。画面やOpenCVには触れない]
+# }
+def find_input_video(source: Path) -> Path | None:
+    if source.is_file():
+        return source
+    return next(
+        (path for path in source.rglob("*") if path.suffix.lower() in VIDEO_SUFFIXES),
+        None,
+    )
 
 class ToukaEnhancerTab(ttk.Frame):
     def __init__(self, master):
@@ -66,45 +90,39 @@ class ToukaEnhancerTab(ttk.Frame):
                 return
         except (OSError, ValueError):
             return
-        for key, variable in (
-            ("mode", self.mode),
-            ("profile", self.profile),
-            ("object_preset", self.object_preset),
-            ("surface_preset", self.surface_preset),
-            ("cpu_cores", self.cpu_cores),
-            ("preview_seconds", self.preview_seconds),
-            ("preview_start_seconds", self.preview_start_seconds),
-            ("roi", self.roi),
-            ("input_path", self.input_path),
-            ("output_path", self.output_path),
-            ("reference_path", self.reference_path),
-            ("surface_reference_path", self.surface_reference_path),
-            ("evaluation_path", self.evaluation_path),
-            ("dataset_preset_name", self.dataset_preset_name),
-            ("denoise_references", self.denoise_references),
-        ):
-            value = values.get(key)
-            if isinstance(value, (str, bool)):
-                variable.set(value)
+        self._apply_settings(ToukaEnhancerSettings.from_preset(values, self.settings()))
 
+    # {
+    #   責務: [settings: 画面のTk変数を保存・処理用の設定値へ変換する]
+    #   処理: [1: 各入力欄のTk変数の現在値を読む, 2: ToukaEnhancerSettingsへまとめる]
+    #   引数: [self: タブ]
+    #   戻り値: [ToukaEnhancerSettings: 現在の画面の設定値]
+    #   副作用: [なし: Tk変数は読むだけで変更しない]
+    # }
+    def settings(self):
+        return ToukaEnhancerSettings(**{key: getattr(self, key).get() for key in PRESET_KEYS})
+
+    # {
+    #   責務: [_apply_settings: 設定値を各入力欄のTk変数へ反映する]
+    #   処理: [保存キーごとに対応するTk変数へ値をsetする]
+    #   引数: [self: タブ, settings: 反映する設定値]
+    #   戻り値: []
+    #   副作用: [各Tk変数の表示値を書き換える]
+    # }
+    def _apply_settings(self, settings):
+        for key in PRESET_KEYS:
+            getattr(self, key).set(getattr(settings, key))
+
+    # {
+    #   責務: [save_settings: 現在の設定を設定ファイルへ保存する]
+    #   処理: [1: 設定をプリセット形式のdictへ変換する, 2: 設定ファイルへJSONで書き出す]
+    #   引数: [self: タブ]
+    #   戻り値: []
+    #   副作用: [設定ファイルを書き込み、ログへ結果を出力する]
+    #   エラー: [OSErrorはログへ出力して握りつぶす]
+    # }
     def save_settings(self):
-        values = {
-            "mode": self.mode.get(),
-            "profile": self.profile.get(),
-            "object_preset": self.object_preset.get(),
-            "surface_preset": self.surface_preset.get(),
-            "cpu_cores": self.cpu_cores.get(),
-            "preview_seconds": self.preview_seconds.get(),
-            "preview_start_seconds": self.preview_start_seconds.get(),
-            "roi": self.roi.get(),
-            "input_path": self.input_path.get(),
-            "output_path": self.output_path.get(),
-            "reference_path": self.reference_path.get(),
-            "surface_reference_path": self.surface_reference_path.get(),
-            "evaluation_path": self.evaluation_path.get(),
-            "dataset_preset_name": self.dataset_preset_name.get(),
-            "denoise_references": self.denoise_references.get(),
-        }
+        values = self.settings().to_preset()
         try:
             TOUKA_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
             TOUKA_SETTINGS_FILE.write_text(
@@ -114,31 +132,12 @@ class ToukaEnhancerTab(ttk.Frame):
         except OSError as exc:
             self.logbox.log(f"設定保存エラー: {exc}")
 
-    def _preset_values(self):
-        return {
-            "mode": self.mode.get(),
-            "profile": self.profile.get(),
-            "object_preset": self.object_preset.get(),
-            "surface_preset": self.surface_preset.get(),
-            "cpu_cores": self.cpu_cores.get(),
-            "preview_seconds": self.preview_seconds.get(),
-            "preview_start_seconds": self.preview_start_seconds.get(),
-            "roi": self.roi.get(),
-            "input_path": self.input_path.get(),
-            "output_path": self.output_path.get(),
-            "reference_path": self.reference_path.get(),
-            "surface_reference_path": self.surface_reference_path.get(),
-            "evaluation_path": self.evaluation_path.get(),
-            "dataset_preset_name": self.dataset_preset_name.get(),
-            "denoise_references": self.denoise_references.get(),
-        }
-
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), self._preset_values())
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem)
             self._refresh_preset_choices()
             self.logbox.log(f"プリセットを保存しました: {path}")
@@ -148,25 +147,7 @@ class ToukaEnhancerTab(ttk.Frame):
     def load_preset(self):
         try:
             values = self.preset_store.load(self.preset_name.get())
-            for key, variable in (
-                ("mode", self.mode),
-                ("profile", self.profile),
-                ("object_preset", self.object_preset),
-                ("surface_preset", self.surface_preset),
-                ("cpu_cores", self.cpu_cores),
-                ("preview_seconds", self.preview_seconds),
-                ("preview_start_seconds", self.preview_start_seconds),
-                ("roi", self.roi),
-                ("input_path", self.input_path),
-                ("output_path", self.output_path),
-                ("reference_path", self.reference_path),
-                ("surface_reference_path", self.surface_reference_path),
-                ("evaluation_path", self.evaluation_path),
-                ("dataset_preset_name", self.dataset_preset_name),
-                ("denoise_references", self.denoise_references),
-            ):
-                if key in values:
-                    variable.set(values[key])
+            self._apply_settings(ToukaEnhancerSettings.from_preset(values, self.settings()))
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
@@ -404,9 +385,9 @@ class ToukaEnhancerTab(ttk.Frame):
         if not executable.is_file():
             self.logbox.log(f"Touka が未導入です: {executable}")
             return
-        command = [str(executable), "--analyze-reference", "--reference-dir", str(reference_dir)]
-        if self.denoise_references.get():
-            command.append("--denoise-reference")
+        command = build_analysis_command(
+            str(executable), str(reference_dir), self.denoise_references.get()
+        )
         _safe_thread(self.logbox, self._read_reference_suggestion, command)
 
     def _read_reference_suggestion(self, command):
@@ -427,50 +408,25 @@ class ToukaEnhancerTab(ttk.Frame):
             )
             return
         try:
-            suggestion = json.loads(result.stdout)
-            preset = suggestion["preset"]
-            image_count = int(suggestion["image_count"])
-            confidence = float(suggestion.get("confidence", 0.0))
-            common_count = int(suggestion.get("common_object_count", image_count))
-            shape_consistency = float(suggestion.get("common_shape_consistency", 0.0))
-            outlier_count = int(suggestion.get("outlier_count", 0))
-            distribution = suggestion.get("distribution", {})
-            if not isinstance(distribution, dict):
-                raise TypeError("形状内訳が不正です")
-            label = next(label for label, value in OBJECT_PRESET_LABELS.items() if value == preset)
-        except (KeyError, StopIteration, TypeError, ValueError, json.JSONDecodeError) as error:
+            suggestion = parse_reference_suggestion(result.stdout)
+        except ValueError as error:
             message = f"強調対象の提案解析エラー: {error}"
             self.after(0, lambda message=message: self.logbox.log(message))
             return
-        self.after(
-            0,
-            lambda: self._apply_reference_suggestion(
-                label,
-                image_count,
-                confidence,
-                distribution,
-                common_count,
-                shape_consistency,
-                outlier_count,
-            ),
-        )
+        self.after(0, lambda: self._apply_reference_suggestion(suggestion))
 
-    def _apply_reference_suggestion(
-        self,
-        label,
-        image_count,
-        confidence,
-        distribution,
-        common_count=0,
-        shape_consistency=0.0,
-        outlier_count=0,
-    ):
-        self.object_preset.set(label)
-        details = (
-            ", ".join(f"{key}: {value}" for key, value in distribution.items()) or "有効な形状なし"
-        )
+    # {
+    #   責務: [_apply_reference_suggestion: 参考画像解析の提案を対象物プリセットの選択欄とログへ反映する]
+    #   処理: [1: 提案の表示名を対象物プリセット欄へ設定する, 2: 解析件数・一致率・確信度・内訳をログへ出す]
+    #   引数: [self: タブ, suggestion: parse_reference_suggestionが返したReferenceSuggestion]
+    #   戻り値: []
+    #   副作用: [対象物プリセットのTk変数を書き換え、ログへ1行出力する]
+    # }
+    def _apply_reference_suggestion(self, suggestion):
+        self.object_preset.set(suggestion.label)
+        details = format_suggestion_details(suggestion.distribution)
         self.logbox.log(
-            f"強調対象参考画像から提案: {label}（解析画像 {image_count} 件、共通候補 {common_count} 件、形状一致 {shape_consistency:.0%}、除外候補 {outlier_count} 件、確信度 {confidence:.0%}、内訳 {details}）"
+            f"強調対象参考画像から提案: {suggestion.label}（解析画像 {suggestion.image_count} 件、共通候補 {suggestion.common_count} 件、形状一致 {suggestion.shape_consistency:.0%}、除外候補 {suggestion.outlier_count} 件、確信度 {suggestion.confidence:.0%}、内訳 {details}）"
         )
 
     # {
@@ -485,18 +441,7 @@ class ToukaEnhancerTab(ttk.Frame):
             from PIL import Image, ImageTk
 
             source = Path(self.input_path.get())
-            video = (
-                source
-                if source.is_file()
-                else next(
-                    (
-                        path
-                        for path in source.rglob("*")
-                        if path.suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
-                    ),
-                    None,
-                )
-            )
+            video = find_input_video(source)
             if video is None:
                 raise ValueError("入力動画が見つかりません")
             capture = cv2.VideoCapture(str(video))
@@ -566,18 +511,7 @@ class ToukaEnhancerTab(ttk.Frame):
             from PIL import Image, ImageTk
 
             source = Path(self.input_path.get())
-            video = (
-                source
-                if source.is_file()
-                else next(
-                    (
-                        path
-                        for path in source.rglob("*")
-                        if path.suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
-                    ),
-                    None,
-                )
-            )
+            video = find_input_video(source)
             if video is None:
                 raise ValueError("入力動画が見つかりません")
             capture = cv2.VideoCapture(str(video))
@@ -589,14 +523,13 @@ class ToukaEnhancerTab(ttk.Frame):
                 raise ValueError(f"動画を読めません: {video}")
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             height, width = rgb.shape[:2]
-            margin = max(2, min(width, height) * 8 // 100)
             segmentation = np.zeros((height, width), np.uint8)
             background = np.zeros((1, 65), np.float64)
             foreground = np.zeros((1, 65), np.float64)
             cv2.grabCut(
                 rgb,
                 segmentation,
-                (margin, margin, width - margin * 2, height - margin * 2),
+                grabcut_rect(width, height),
                 background,
                 foreground,
                 2,
@@ -608,27 +541,16 @@ class ToukaEnhancerTab(ttk.Frame):
                 raise ValueError(
                     "自動対象を検出できませんでした。動画対象を選択で範囲を指定してください"
                 )
-            x, y, object_width, object_height = cv2.boundingRect(max(contours, key=cv2.contourArea))
-            padding = max(2, min(width, height) // 50)
-            left = max(0, x - padding)
-            top = max(0, y - padding)
-            right = min(width, x + object_width + padding)
-            bottom = min(height, y + object_height + padding)
-            aspect = max(right - left, bottom - top) / max(1, min(right - left, bottom - top))
-            area = cv2.contourArea(max(contours, key=cv2.contourArea)) / max(1, width * height)
-            preset = (
-                "ribbon"
-                if aspect >= 3.0
-                else "solid"
-                if area >= 0.45
-                else "cloth"
-                if aspect <= 1.8
-                else "regular"
+            largest = max(contours, key=cv2.contourArea)
+            x, y, object_width, object_height = cv2.boundingRect(largest)
+            left, top, right, bottom = padded_box(
+                x, y, object_width, object_height, width, height
+            )
+            preset = choose_object_preset(
+                (left, top, right, bottom), cv2.contourArea(largest), width, height
             )
             label = next(label for label, value in OBJECT_PRESET_LABELS.items() if value == preset)
-            self.roi.set(
-                f"{left / width:.6f},{top / height:.6f},{(right - left) / width:.6f},{(bottom - top) / height:.6f}"
-            )
+            self.roi.set(roi_text((left, top, right, bottom), width, height))
             self.object_preset.set(label)
             preview = rgb.copy()
             preview[mask == 0] = (preview[mask == 0] * 0.22).astype("uint8")
@@ -658,18 +580,7 @@ class ToukaEnhancerTab(ttk.Frame):
             import cv2
 
             source = Path(self.input_path.get())
-            video = (
-                source
-                if source.is_file()
-                else next(
-                    (
-                        path
-                        for path in source.rglob("*")
-                        if path.suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
-                    ),
-                    None,
-                )
-            )
+            video = find_input_video(source)
             if video is None:
                 raise ValueError("入力動画が見つかりません")
             capture = cv2.VideoCapture(str(video))
@@ -685,10 +596,11 @@ class ToukaEnhancerTab(ttk.Frame):
             ttk.Label(dialog, text=f"{video.name}  /  {duration:.1f} 秒").pack(
                 padx=12, pady=(12, 6)
             )
-            start = tk.DoubleVar(value=min(float(self.preview_start_seconds.get() or 0), duration))
-            length = tk.DoubleVar(
-                value=min(max(0.5, float(self.preview_seconds.get() or 5)), duration)
+            initial_start, initial_length = initial_preview_range(
+                self.preview_start_seconds.get(), self.preview_seconds.get(), duration
             )
+            start = tk.DoubleVar(value=initial_start)
+            length = tk.DoubleVar(value=initial_length)
             ttk.Label(dialog, text="開始秒").pack(anchor="w", padx=12)
             ttk.Scale(
                 dialog,
@@ -709,8 +621,9 @@ class ToukaEnhancerTab(ttk.Frame):
             ).pack(padx=12)
 
             def apply_range():
-                selected_start = min(start.get(), max(0, duration - 0.1))
-                selected_length = min(length.get(), max(0.1, duration - selected_start))
+                selected_start, selected_length = confirmed_preview_range(
+                    start.get(), length.get(), duration
+                )
                 self.preview_start_seconds.set(f"{selected_start:.2f}")
                 self.preview_seconds.set(f"{selected_length:.2f}")
                 self.logbox.log(
@@ -734,18 +647,7 @@ class ToukaEnhancerTab(ttk.Frame):
             import numpy as np
 
             source = Path(self.input_path.get())
-            video = (
-                source
-                if source.is_file()
-                else next(
-                    (
-                        path
-                        for path in source.rglob("*")
-                        if path.suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
-                    ),
-                    None,
-                )
-            )
+            video = find_input_video(source)
             if video is None:
                 raise ValueError("入力動画が見つかりません")
             capture = cv2.VideoCapture(str(video))
@@ -754,15 +656,11 @@ class ToukaEnhancerTab(ttk.Frame):
                 total_frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
                 if total_frames < 1:
                     raise ValueError(f"動画を読めません: {video}")
-                roi = None
-                if self.roi.get().strip():
-                    values = tuple(float(value) for value in self.roi.get().split(","))
-                    if len(values) == 4:
-                        roi = values
+                roi = parse_roi(self.roi.get())
                 best_frame = 0
                 best_score = float("-inf")
                 previous = None
-                step = max(1, int(fps))
+                step = video_frame_step(fps)
                 for frame_index in range(0, total_frames, step):
                     capture.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
                     ok, frame = capture.read()
@@ -771,10 +669,7 @@ class ToukaEnhancerTab(ttk.Frame):
                     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                     if roi:
                         height, width = gray.shape
-                        x = int(roi[0] * width)
-                        y = int(roi[1] * height)
-                        right = min(width, x + max(2, int(roi[2] * width)))
-                        bottom = min(height, y + max(2, int(roi[3] * height)))
+                        x, y, right, bottom = roi_pixel_box(roi, width, height)
                         gray = gray[y:bottom, x:right]
                     if gray.size < 16:
                         continue
@@ -786,17 +681,14 @@ class ToukaEnhancerTab(ttk.Frame):
                             np.mean(np.abs(gray.astype(np.float32) - previous.astype(np.float32)))
                         )
                     )
-                    score = min(detail, 2000.0) * 0.02 + motion * 1.5
+                    score = frame_score(detail, motion)
                     if score > best_score:
                         best_score = score
                         best_frame = frame_index
                     previous = gray
             finally:
                 capture.release()
-            duration = total_frames / fps
-            length = min(5.0, duration)
-            center = best_frame / fps
-            start = min(max(0.0, center - length / 2), max(0.0, duration - length))
+            start, length = representative_window(best_frame, fps, total_frames)
             self.preview_start_seconds.set(f"{start:.2f}")
             self.preview_seconds.set(f"{length:.2f}")
             self.logbox.log(
@@ -828,14 +720,12 @@ class ToukaEnhancerTab(ttk.Frame):
             self.logbox.log(f"候補比較画像を開けません: {exc}")
 
     def load_ranking(self):
-        path = Path(self.output_path.get()) / (
-            "candidate_ranking.json" if self.profile.get() == "all" else "candidate_scores.json"
-        )
+        path = Path(self.output_path.get()) / ranking_file_name(self.profile.get())
         if not path.is_file():
             self.logbox.log(f"ランキングJSONがありません: {path}")
             return
         try:
-            rows = json.loads(path.read_text(encoding="utf-8"))
+            rows = parse_ranking_rows(path.read_text(encoding="utf-8"))
             for item in self.ranking.get_children():
                 self.ranking.delete(item)
             self.ranking_data = {}
@@ -843,15 +733,7 @@ class ToukaEnhancerTab(ttk.Frame):
                 row_id = self.ranking.insert(
                     "",
                     "end",
-                    values=(
-                        index,
-                        item.get("profile", self.profile.get()),
-                        f"{item.get('score', 0):.2f}",
-                        f"{item.get('temporal_shape_consistency', 0):.3f}",
-                        f"{item.get('tracking_confidence', 0):.2f}",
-                        item.get("output", ""),
-                        item.get("mask_preview", ""),
-                    ),
+                    values=ranking_row_values(index, item, self.profile.get()),
                 )
                 self.ranking_data[row_id] = item
             self.logbox.log(f"ランキングを読み込みました: {len(rows)}件")
@@ -992,80 +874,43 @@ class ToukaEnhancerTab(ttk.Frame):
         if value:
             variable.set(value)
 
+    # {
+    #   責務: [start: 東華エンハンサーの処理を入力検証の後に別プロセスで開始する]
+    #   処理: [1: 処理中でないことを確認する, 2: 設定のスナップショットを取り検証する, 3: 設定を保存し実行ファイルを確認する, 4: 起動コマンドとプレビュー範囲を組み立てる, 5: 別スレッドで実行しログと評価履歴を出す]
+    #   引数: [self: タブ]
+    #   戻り値: []
+    #   副作用: [設定ファイルを書き込み、子プロセスを起動し、評価履歴を書き込む。結果はログへ出力する]
+    #   エラー: [入力・実行ファイルの問題はログへ出して戻る。子プロセス中の例外はログへ出す]
+    # }
     def start(self):
         if self.process and self.process.poll() is None:
             self.logbox.log("処理中です")
             return
-        source, target = Path(self.input_path.get()), Path(self.output_path.get())
-        if not source.exists():
-            self.logbox.log(f"入力が見つかりません: {source}")
-            return
-        if not self.output_path.get().strip():
-            self.logbox.log("出力先を指定してください")
-            return
-        try:
-            preview_start = float(self.preview_start_seconds.get().strip() or "0")
-            preview_seconds = float(self.preview_seconds.get().strip() or "0")
-        except ValueError:
-            self.logbox.log("開始秒・プレビュー秒には数値を入力してください")
-            return
-        if preview_start < 0 or preview_seconds < 0:
-            self.logbox.log("開始秒・プレビュー秒は0以上で指定してください")
-            return
-        if self.profile.get() == "all" and target.suffix:
-            self.logbox.log("候補全生成（all）の出力先はフォルダを指定してください")
-            return
-        if self.mode.get() == "video" and source.is_dir() and target.suffix:
-            self.logbox.log("入力がフォルダの場合、出力先もフォルダを指定してください")
-            return
-        if self.reference_path.get().strip() and not Path(self.reference_path.get()).is_dir():
-            self.logbox.log(
-                f"強調対象参考画像フォルダが見つかりません: {self.reference_path.get()}"
-            )
-            return
-        if (
-            self.surface_reference_path.get().strip()
-            and not Path(self.surface_reference_path.get()).is_dir()
-        ):
-            self.logbox.log(
-                f"透過対象参考画像フォルダが見つかりません: {self.surface_reference_path.get()}"
-            )
+        settings = self.settings()
+        source = Path(settings.input_path)
+        reference_path = settings.reference_path
+        surface_reference_path = settings.surface_reference_path
+        error = validate_run_request(
+            settings,
+            source_exists=source.exists(),
+            source_is_dir=source.is_dir(),
+            reference_is_dir=Path(reference_path).is_dir(),
+            surface_reference_is_dir=Path(surface_reference_path).is_dir(),
+        )
+        if error:
+            self.logbox.log(error)
             return
         self.save_settings()
         executable = packaged_executable("Touka")
         if not executable.is_file():
             self.logbox.log(f"Touka が未導入です: {executable}")
             return
-        preset = OBJECT_PRESET_LABELS.get(self.object_preset.get(), "generic")
-        surface_preset = TRANSPARENT_TARGET_PRESET_LABELS.get(self.surface_preset.get(), "auto")
-        cpu_cores = self.cpu_cores.get().strip()
-        command = [
-            str(executable),
-            "--mode",
-            self.mode.get(),
-            "--profile",
-            self.profile.get(),
-            "--object-preset",
-            preset,
-            "--surface-preset",
-            surface_preset,
-            "--preview-start-seconds",
-            str(preview_start),
-            "--preview-seconds",
-            str(preview_seconds),
-            "--input",
-            str(source),
-            "--output",
-            str(target),
-        ]
-        if self.roi.get().strip():
-            command.extend(["--roi", self.roi.get().strip()])
-        if self.reference_path.get().strip():
-            command.extend(["--reference-dir", self.reference_path.get().strip()])
-        if self.surface_reference_path.get().strip():
-            command.extend(["--surface-reference-dir", self.surface_reference_path.get().strip()])
-        if self.denoise_references.get():
-            command.append("--denoise-reference")
+        preview_start, preview_seconds = parse_preview_range(settings)
+        cpu_cores = settings.cpu_cores.strip()
+        command = build_enhancer_command(
+            settings, str(executable), preview_start, preview_seconds
+        )
+        target = Path(settings.output_path)
 
         def worker():
             try:
@@ -1084,12 +929,10 @@ class ToukaEnhancerTab(ttk.Frame):
                 code = self.process.wait()
                 self.logbox.log(f"完了 (code={code})")
                 if code == 0:
-                    history_dir = self.evaluation_path.get().strip() or str(
-                        Path(self.output_path.get()) / "evaluation_history"
-                    )
+                    history_dir = resolve_history_dir(settings)
                     evaluator = ToukaEvaluator()
                     record = evaluator.evaluate(
-                        str(source), str(target), self.profile.get(), self.object_preset.get()
+                        str(source), str(target), settings.profile, settings.object_preset
                     )
                     history = evaluator.write_history(history_dir, record)
                     self.logbox.log(f"評価履歴を保存しました: {history}")

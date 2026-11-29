@@ -235,6 +235,8 @@ classDiagram
         +evaluate()
         +write_history()
     }
+    class ReferenceSuggestion {
+    }
     class VideoReencoder {
         +duration_seconds()
         +probe_video()
@@ -263,23 +265,17 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +_write_output()
-        +_parse_float()
-        +_parse_int()
-        +get_input_data()
-        +estimate_underbust()
-        +estimate_cup()
-        +calculate_bmi()
-        +generate_body_tags()
-        +generate_prompt()
         +process_safe()
     }
     ttk.Frame <|-- BodyPromptTab
     class CheckBracesTab {
         +__init__()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +check_file()
@@ -297,6 +293,7 @@ classDiagram
         +__init__()
         +_build()
         +_choose()
+        +settings()
         +start()
         +run()
     }
@@ -304,6 +301,7 @@ classDiagram
     class DuplicateLineDeleteTab {
         +__init__()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +run()
@@ -312,6 +310,7 @@ classDiagram
     class FfmpegRepairTab {
         +__init__()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +_cmd()
@@ -322,6 +321,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +run_thread()
@@ -331,11 +331,11 @@ classDiagram
     class FolderTaggerTab {
         +__init__()
         +_build()
-        +_preset_values()
+        +settings()
+        +_tolerant_settings()
         +_refresh_preset_choices()
         +save_preset()
         +load_preset()
-        +_split_tags()
         +_apply_tagger_preset()
         +start_pixai_api()
         +start_taggui()
@@ -347,7 +347,6 @@ classDiagram
         +stop()
         +run_safe()
         +_tag_scores()
-        +_average_gif_scores()
         +_interrogate_bytes()
         +_interrogate()
         +_crop_character_image()
@@ -360,6 +359,7 @@ classDiagram
     class ImagesToWebpTab {
         +__init__()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +clear_log()
@@ -375,7 +375,8 @@ classDiagram
         +start_api()
         +stop_api()
         +_refresh_preset_choices()
-        +_preset_values()
+        +settings()
+        +_tolerant_settings()
         +save_preset()
         +load_preset()
         +_scores()
@@ -394,6 +395,7 @@ classDiagram
         +_refresh_models()
         +start()
         +run()
+        +settings()
         +save_preset()
         +load_preset()
     }
@@ -406,7 +408,9 @@ classDiagram
         +_negative_text()
         +_set_text()
         +_workflow_value()
-        +_preset_values()
+        +_setting_variables()
+        +settings()
+        +_model_catalog_snapshot()
         +_refresh_preset_choices()
         +save_preset()
         +load_preset()
@@ -463,7 +467,8 @@ classDiagram
     ttk.Frame <|-- RandomImageTab
     class RandomImg2ImgTab {
         +__init__()
-        +_preset_values()
+        +_setting_variables()
+        +settings()
         +_refresh_preset_choices()
         +save_preset()
         +load_preset()
@@ -486,6 +491,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +select_root_dir()
@@ -494,7 +500,6 @@ classDiagram
         +stop()
         +run_safe()
         +_resolve_output_path()
-        +_expand_choices()
         +process_file()
         +run()
     }
@@ -502,6 +507,7 @@ classDiagram
     class ScreenshotFromMovieTab {
         +__init__()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +_duration()
@@ -515,6 +521,8 @@ classDiagram
         +_build()
         +_load_defaults()
         +_refresh_preset_choices()
+        +settings()
+        +_apply_settings()
         +save_preset()
         +load_preset()
         +_values()
@@ -534,6 +542,7 @@ classDiagram
         +_build()
         +_choose()
         +_refresh()
+        +settings()
         +save_preset()
         +load_preset()
         +start()
@@ -544,6 +553,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +select_prompt_file()
@@ -564,6 +574,7 @@ classDiagram
         +_remove_rule()
         +_rules()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +start()
@@ -574,6 +585,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +start()
@@ -585,7 +597,7 @@ classDiagram
         +_build()
         +_text()
         +_set_text()
-        +normalize_tags()
+        +settings()
         +read_file()
         +process()
         +copy_result()
@@ -598,6 +610,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +run_thread()
@@ -607,8 +620,9 @@ classDiagram
     class ToukaEnhancerTab {
         +__init__()
         +_restore_settings()
+        +settings()
+        +_apply_settings()
         +save_settings()
-        +_preset_values()
         +_refresh_preset_choices()
         +save_preset()
         +load_preset()
@@ -650,6 +664,7 @@ classDiagram
     class VideoReencoderTab {
         +__init__()
         +_build()
+        +settings()
         +start()
         +run()
     }
@@ -658,11 +673,10 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +start()
-        +_reference_key()
-        +_index()
         +run()
     }
     ttk.Frame <|-- WildcardCheckerTab
@@ -677,6 +691,7 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
         +save_preset()
         +load_preset()
         +start()
@@ -687,6 +702,8 @@ classDiagram
         +__init__()
         +_build()
         +_refresh_preset_choices()
+        +settings()
+        +_tolerant_settings()
         +save_preset()
         +load_preset()
         +choose_seven_zip()
@@ -726,6 +743,7 @@ classDiagram
         +names()
         +save()
         +load()
+        +_safe_name()
     }
     class ResponsiveButtonRow {
         +__init__()
@@ -811,6 +829,10 @@ classDiagram
     }
     class ApplicationStatus {
     }
+    class BodyPromptSettings {
+        +from_preset()
+        +to_preset()
+    }
     class CharacterOutfitProfile {
         +__post_init__()
     }
@@ -827,13 +849,45 @@ classDiagram
     }
     class CharacterTagIntakeRequest {
     }
+    class CheckBracesSettings {
+        +from_preset()
+        +to_preset()
+    }
     class CivitaiLoraCandidate {
     }
     class CivitaiLoraVersionMetadata {
     }
+    class DocstringAuditSettings {
+    }
+    class DuplicateLineDeleteSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class FeatureOption {
+        +__post_init__()
+        +resolve()
+        +to_dict()
+        +from_dict()
+    }
     class FeatureSettings {
         +__post_init__()
         +to_dict()
+    }
+    class FfmpegRepairSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class FlatFileCopySettings {
+        +from_preset()
+        +to_preset()
+    }
+    class FolderTaggerSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class ImagesToWebpSettings {
+        +from_preset()
+        +to_preset()
     }
     class ScoredLabel {
     }
@@ -865,15 +919,31 @@ classDiagram
     }
     class MediaPreview {
     }
+    class MovieToTextSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class OllamaPromptSettings {
+        +from_preset()
+        +to_preset()
+    }
     class PromptResolutionRequest {
     }
     class PromptValidationResult {
         +is_valid()
     }
+    class RandomLinePickerSettings {
+        +from_preset()
+        +to_preset()
+    }
     class ResolvedGenerationParameters {
         +to_dict()
     }
     class ResolvedPrompt {
+    }
+    class ScreenshotFromMovieSettings {
+        +from_preset()
+        +to_preset()
     }
     class FailurePolicy {
     }
@@ -889,7 +959,53 @@ classDiagram
     }
     class SequenceRunResult {
     }
+    class StartWebUISettings {
+        +from_preset()
+        +to_preset()
+    }
+    class StaticSpecSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class TagDeleterSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class TagReplacerSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class TagSplitterSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class TagToPromptSettings {
+        +from_preset()
+        +to_preset()
+    }
     class TaggerBackendDefinition {
     }
+    class TextMergerSettings {
+        +from_preset()
+        +to_preset()
+    }
     class ToolEntry {
+    }
+    class ToukaEnhancerSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class VideoReencoderSettings {
+    }
+    class WildcardCheckerSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class YouTubeDownloaderSettings {
+        +from_preset()
+        +to_preset()
+    }
+    class ZipperSettings {
+        +from_preset()
+        +to_preset()
     }

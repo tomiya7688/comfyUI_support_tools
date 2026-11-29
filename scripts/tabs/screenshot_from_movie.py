@@ -3,6 +3,8 @@ from ..context import _safe_thread
 from ..services import *
 from ..backend.process_cpu_limiter import ProcessCpuLimiter
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.screenshot_from_movie_settings import ScreenshotFromMovieSettings
+from ..backend.screenshot_frame_times import pick_frame_times
 
 class ScreenshotFromMovieTab(ttk.Frame):
     DEFAULT_INPUT_DIR = USER_PATHS["screenshot_input_dir"]
@@ -37,37 +39,44 @@ class ScreenshotFromMovieTab(ttk.Frame):
         ttk.Button(buttons, text="読込", command=self.load_preset).pack(side="left", padx=4)
         self.logbox=LogBox(self); self.logbox.pack(fill="both", expand=True); self._refresh_preset_choices()
     def _refresh_preset_choices(self): self.preset_combo.configure(values=self.preset_store.names())
+    # {
+    #   責務: [settings: 画面のTk変数をScreenshotFromMovieSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [ScreenshotFromMovieSettings: 処理へ渡す設定値]
+    # }
+    def settings(self): return ScreenshotFromMovieSettings(input_dir=self.input_dir.get(),output_dir=self.output_dir.get(),frames=self.frames.get(),image_format=self.image_format.get(),max_workers=self.max_workers.get(),cpu_cores=self.cpu_cores.get(),low_priority=self.low_priority.get())
     def save_preset(self):
         try:
-            values = {"input_dir": self.input_dir.get(), "output_dir": self.output_dir.get(), "frames": self.frames.get(), "image_format": self.image_format.get(), "max_workers": self.max_workers.get(), "cpu_cores": self.cpu_cores.get(), "low_priority": self.low_priority.get()}
+            values = self.settings().to_preset()
             path = self.preset_store.save(self.preset_name.get(), values); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get()); self.input_dir.set(values.get("input_dir", self.input_dir.get())); self.output_dir.set(values.get("output_dir", self.output_dir.get())); self.frames.set(str(values.get("frames", self.frames.get()))); self.image_format.set(values.get("image_format", self.image_format.get())); self.max_workers.set(str(values.get("max_workers", self.max_workers.get()))); self.cpu_cores.set(str(values.get("cpu_cores", self.cpu_cores.get()))); self.low_priority.set(bool(values.get("low_priority", self.low_priority.get()))); self.logbox.log("プリセットを読み込みました")
+            s = ScreenshotFromMovieSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings()); self.input_dir.set(s.input_dir); self.output_dir.set(s.output_dir); self.frames.set(s.frames); self.image_format.set(s.image_format); self.max_workers.set(s.max_workers); self.cpu_cores.set(s.cpu_cores); self.low_priority.set(s.low_priority); self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
     def _duration(self, path):
         import json
         p=subprocess.run(["ffprobe","-v","error","-print_format","json","-show_format",path],capture_output=True,text=True,encoding="utf-8",errors="ignore",check=True)
         return float(json.loads(p.stdout)["format"]["duration"])
-    def _low_kwargs(self):
-        if not self.low_priority.get(): return {}
+    def _low_kwargs(self, low_priority):
+        if not low_priority: return {}
         if os.name=="nt": return {"creationflags":0x00000040}
         return {"preexec_fn":lambda: os.nice(19)}
 
-    def _extract(self, video, ts, out, cpu_cores):
+    def _extract(self, video, ts, out, cpu_cores, low_priority):
         os.makedirs(os.path.dirname(out), exist_ok=True)
         cmd=["ffmpeg","-y","-ss",f"{ts:.6f}","-i",video,"-frames:v","1","-q:v","2",out]
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **self._low_kwargs())
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **self._low_kwargs(low_priority))
         ProcessCpuLimiter.apply(proc.pid, cpu_cores)
         proc.wait()
     def run(self):
-        import random
         from concurrent.futures import ThreadPoolExecutor, as_completed
-        inp=self.input_dir.get().strip(); outroot=self.output_dir.get().strip()
-        frames=int(self.frames.get()); fmt=self.image_format.get().strip().lower()
-        workers=max(1,int(self.max_workers.get()))
-        cpu_cores = self.cpu_cores.get().strip()
+        s=self.settings()
+        inp=s.input_dir.strip(); outroot=s.output_dir.strip()
+        frames=int(s.frames); fmt=s.image_format.strip().lower()
+        workers=max(1,int(s.max_workers))
+        cpu_cores = s.cpu_cores.strip()
         try:
             cpu_count = ProcessCpuLimiter.core_count(cpu_cores)
         except ValueError:
@@ -83,10 +92,10 @@ class ScreenshotFromMovieTab(ttk.Frame):
             try:
                 video=os.path.join(inp,f); dur=self._duration(video)
                 name=Path(video).stem[:180]; outdir=os.path.join(outroot,name); os.makedirs(outdir, exist_ok=True)
-                times=sorted(random.sample([random.uniform(0,dur) for _ in range(frames*2)], frames))
+                times=pick_frame_times(dur,frames)
                 self.logbox.log(f"Processing: {video}")
                 with ThreadPoolExecutor(max_workers=workers) as ex:
-                    futs=[ex.submit(self._extract, video, ts, os.path.join(outdir, f"frame_{i:03d}.{fmt}"), cpu_cores) for i,ts in enumerate(times)]
+                    futs=[ex.submit(self._extract, video, ts, os.path.join(outdir, f"frame_{i:03d}.{fmt}"), cpu_cores, s.low_priority) for i,ts in enumerate(times)]
                     for fu in as_completed(futs): fu.result()
                 self.logbox.log(f"完了: {f}")
             except Exception as e:

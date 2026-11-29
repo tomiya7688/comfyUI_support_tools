@@ -7,6 +7,7 @@ from ..context import *
 from ..backend.tag_replacement_engine import TagReplacementEngine
 from ..services import LogBox, LabeledPathRow
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.tag_replacer_settings import TagReplacerSettings
 
 
 class TagReplacerTab(ttk.Frame):
@@ -63,18 +64,28 @@ class TagReplacerTab(ttk.Frame):
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面のTk変数をTagReplacerSettingsへ変換する]
+    #   処理: [現在のTk変数の値と有効な置換規則を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [TagReplacerSettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return TagReplacerSettings(input_dir=self.input_dir.get(), output_dir=self.output_dir.get(), recursive=self.recursive.get(), overwrite=self.overwrite.get(), rules=tuple(self._rules()))
+
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), {"input_dir": self.input_dir.get(), "output_dir": self.output_dir.get(), "recursive": self.recursive.get(), "overwrite": self.overwrite.get(), "rules": self._rules()})
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get()); self.input_dir.set(values.get("input_dir", self.input_dir.get())); self.output_dir.set(values.get("output_dir", self.output_dir.get())); self.recursive.set(values.get("recursive", self.recursive.get())); self.overwrite.set(values.get("overwrite", self.overwrite.get()))
+            s = TagReplacerSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            self.input_dir.set(s.input_dir); self.output_dir.set(s.output_dir); self.recursive.set(s.recursive); self.overwrite.set(s.overwrite)
             for item in self.rule_rows: item["row"].destroy()
             self.rule_rows = []
-            for rule in values.get("rules", []): self._add_rule(rule)
+            for rule in s.rules: self._add_rule(rule)
             if not self.rule_rows: self._add_rule()
             self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
@@ -83,14 +94,14 @@ class TagReplacerTab(ttk.Frame):
         threading.Thread(target=self.run, daemon=True).start()
 
     def run(self):
-        input_root = Path(self.input_dir.get().strip()); output_root = Path(self.output_dir.get().strip()); rules = self._rules()
+        s = self.settings(); input_root = Path(s.input_dir.strip()); output_root = Path(s.output_dir.strip()); rules = list(s.rules)
         if not input_root.is_dir(): self.logbox.log(f"入力タグフォルダがありません: {input_root}"); return
         if not rules: self.logbox.log("置換規則を1件以上入力してください"); return
-        if not self.overwrite.get() and not output_root: self.logbox.log("上書きしない場合は出力先を指定してください"); return
-        files = input_root.rglob("*.txt") if self.recursive.get() else input_root.glob("*.txt")
+        if not s.overwrite and not output_root: self.logbox.log("上書きしない場合は出力先を指定してください"); return
+        files = input_root.rglob("*.txt") if s.recursive else input_root.glob("*.txt")
         files = sorted((path for path in files if path.is_file()), key=lambda path: path.as_posix().casefold())
         engine = TagReplacementEngine(); changed = 0; wildcard_cache = {}
         for source in files:
-            target = source if self.overwrite.get() else output_root / source.relative_to(input_root)
+            target = source if s.overwrite else output_root / source.relative_to(input_root)
             changed += engine.process_file(source, target, rules, wildcard_cache)
         self.logbox.log(f"完了: {len(files)}ファイル / 変更行 {changed}")

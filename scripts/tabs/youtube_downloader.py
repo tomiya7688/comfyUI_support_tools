@@ -4,6 +4,8 @@ from ..services import LogBox, LabeledPathRow
 from ..backend.process_cpu_limiter import ProcessCpuLimiter
 from ..widgets.preset_store import PresetStore
 from ..subapp_runtime import packaged_executable
+from ..backend.youtube_download_command import build_download_command
+from comfyui_support_tools.shared.contracts.youtube_downloader_settings import YouTubeDownloaderSettings
 
 
 class YouTubeDownloaderTab(ttk.Frame):
@@ -43,24 +45,35 @@ class YouTubeDownloaderTab(ttk.Frame):
 
     def _refresh_preset_choices(self): self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面のTk変数をYouTubeDownloaderSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [YouTubeDownloaderSettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return YouTubeDownloaderSettings(url_file=self.url_file.get(), output_dir=self.output_dir.get(), max_height=self.max_height.get(), cpu_cores=self.cpu_cores.get(), remove_downloaded=self.remove_downloaded.get())
+
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), {"url_file": self.url_file.get(), "output_dir": self.output_dir.get(), "max_height": self.max_height.get(), "cpu_cores": self.cpu_cores.get(), "remove_downloaded": self.remove_downloaded.get()}); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset()); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get()); self.url_file.set(values.get("url_file", self.url_file.get())); self.output_dir.set(values.get("output_dir", self.output_dir.get())); self.max_height.set(values.get("max_height", self.max_height.get())); self.cpu_cores.set(values.get("cpu_cores", self.cpu_cores.get())); self.remove_downloaded.set(values.get("remove_downloaded", self.remove_downloaded.get())); self.logbox.log("プリセットを読み込みました")
+            s = YouTubeDownloaderSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            self.url_file.set(s.url_file); self.output_dir.set(s.output_dir); self.max_height.set(s.max_height); self.cpu_cores.set(s.cpu_cores); self.remove_downloaded.set(s.remove_downloaded); self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
 
     def start(self):
         if self.process and self.process.poll() is None:
             self.logbox.log("実行中です。停止してから再開してください。"); return
-        url_path = Path(self.url_file.get()).expanduser()
-        out_path = Path(self.output_dir.get()).expanduser()
+        s = self.settings()
+        url_path = Path(s.url_file).expanduser()
+        out_path = Path(s.output_dir).expanduser()
         if not url_path.is_file():
             self.logbox.log(f"URLリストが見つかりません: {url_path}"); return
-        cpu_cores = self.cpu_cores.get().strip()
+        cpu_cores = s.cpu_cores.strip()
         try:
             cpu_count = ProcessCpuLimiter.core_count(cpu_cores)
         except ValueError:
@@ -68,9 +81,7 @@ class YouTubeDownloaderTab(ttk.Frame):
         executable = packaged_executable("YouTubeDownloader")
         if not executable.is_file():
             self.logbox.log(f"YouTube Downloader が未導入です: {executable}"); return
-        command = [str(executable), "-i", str(url_path), "-o", str(out_path)]
-        if self.max_height.get().strip(): command += ["--max-height", self.max_height.get().strip()]
-        if self.remove_downloaded.get(): command += ["--remove-downloaded"]
+        command = build_download_command(executable, url_path, out_path, s.max_height, s.remove_downloaded)
         self.logbox.log("CPU制限: なし" if cpu_count is None else f"CPU制限: 論理CPU 0-{cpu_count - 1}")
         def worker():
             try:

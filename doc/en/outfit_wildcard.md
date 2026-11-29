@@ -19,3 +19,12 @@ This page describes the design of a process that takes only the outfit tags from
 
 - Frame extraction from videos and tagging (stage 2).
 - Running from the GUI.
+
+## Expressiveness (color, pattern, material)
+
+- Colors, patterns, and materials that appear in the same line as a garment are kept. Example: `white`, `denim`, `skirt`.
+- A color in a line with no garment is dropped, because it cannot be tied to a garment.
+- Words used for person traits, such as eye color (`blue eyes`), are not kept as outfit.
+- Order is color → pattern → material → garment. Example: "white denim skirt".
+- Sources (survey): [Prompt2Fashion](https://arxiv.org/abs/2409.06442) (generating sentences from attributes) and [DeepFashion-MultiModal attribute grouping](https://arxiv.org/pdf/1807.11674) (shape and fabric attributes).
+- Limitation: when one line has several garments, the color is not tied to a specific garment.

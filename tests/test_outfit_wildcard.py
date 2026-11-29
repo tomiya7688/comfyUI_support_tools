@@ -72,6 +72,54 @@ class OutfitWildcardTests(unittest.TestCase):
         self.assertEqual(build_outfit_wildcard(""), "")
         self.assertEqual(build_outfit_wildcard("1girl, long hair\n"), "")
 
+    # {
+    #   責務: [test_color_and_material_kept_with_garment: 服の種類と同じ行の色・素材を残すことを検証する]
+    #   処理: [色と素材を含む行を抽出し、修飾語が残ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_color_and_material_kept_with_garment(self):
+        tags = ("1girl", "white", "denim", "skirt")
+        self.assertEqual(extract_outfit_tags(tags), ("white", "denim", "skirt"))
+
+    # {
+    #   責務: [test_color_without_garment_is_dropped: 服の種類が無い行の色を残さないことを検証する]
+    #   処理: [色だけの行を抽出し、空になることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_color_without_garment_is_dropped(self):
+        self.assertEqual(extract_outfit_tags(("1girl", "white")), ())
+
+    # {
+    #   責務: [test_identity_color_phrase_is_not_outfit: 人物の特徴に使われる色（目の色など）を服装として残さないことを検証する]
+    #   処理: [服の種類と一緒に「blue eyes」を入れ、目の色が残らないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_identity_color_phrase_is_not_outfit(self):
+        self.assertEqual(extract_outfit_tags(("blue eyes", "shirt")), ("shirt",))
+
+    # {
+    #   責務: [test_build_orders_color_pattern_material_garment: 色・柄・素材・服の種類の順に並べることを検証する]
+    #   処理: [服の種類を先頭にした行を渡し、色→素材→種類の順で出力されることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_build_orders_color_pattern_material_garment(self):
+        text = "skirt, denim, white\n"
+        self.assertEqual(build_outfit_wildcard(text), "white, denim, skirt\n")
+
+    # {
+    #   責務: [test_build_dedupes_same_outfit_with_modifiers: 修飾語つきの同じ服装を1つにまとめることを検証する]
+    #   処理: [同じ色・種類の組み合わせを順序違いで2行入れ、1行だけ出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_build_dedupes_same_outfit_with_modifiers(self):
+        text = "white, skirt\nskirt, white\n"
+        self.assertEqual(build_outfit_wildcard(text), "white, skirt\n")
+
 
 if __name__ == "__main__":
     unittest.main()

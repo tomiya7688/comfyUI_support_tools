@@ -44,7 +44,9 @@ def garment_slot(tag: str) -> str:
 #   戻り値: [dict[frozenset[str], list[tuple[str, ...]]]: identityの集合から、そのフレームのタグ列への対応]
 #   補足: [identityの一致だけで同一人物とみなす。顔や外見の埋め込みで区別する処理は別途差し込める]
 # }
-def group_frames_by_identity(frames: Sequence[tuple[str, ...]]) -> dict[frozenset[str], list[tuple[str, ...]]]:
+def group_frames_by_identity(
+    frames: Sequence[tuple[str, ...]],
+) -> dict[frozenset[str], list[tuple[str, ...]]]:
     groups: dict[frozenset[str], list[tuple[str, ...]]] = {}
     for tags in frames:
         identity = frozenset(tag for tag in tags if classify_caption_tag(tag) == "identity")

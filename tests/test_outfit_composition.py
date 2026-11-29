@@ -92,6 +92,32 @@ class OutfitCompositionTests(unittest.TestCase):
             "white, blue, shirt, skirt\njacket\n",
         )
 
+    # {
+    #   責務: [test_compound_garment_tags_keep_slot: 「white shirt」のような複合タグも服の部位に分けられることを検証する]
+    #   処理: [複合タグだけの人物を渡し、上と下がそれぞれの部位に入って両方残ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_compound_garment_tags_keep_slot(self):
+        frames = [("long hair", "white shirt", "blue skirt")] * 2
+        self.assertEqual(compose_person_outfit(frames), ("white shirt", "blue skirt"))
+        self.assertEqual(garment_slot("white shirt"), "top")
+
+    # {
+    #   責務: [test_equal_count_garment_uses_first_appearance: 同数の服が出た時、先に出た服を選ぶことを検証する]
+    #   処理: [shirtとblouseを同数にした人物を渡し、先に出たshirtが選ばれることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_equal_count_garment_uses_first_appearance(self):
+        frames = [
+            ("long hair", "shirt"),
+            ("long hair", "blouse"),
+            ("long hair", "shirt"),
+            ("long hair", "blouse"),
+        ]
+        self.assertEqual(compose_person_outfit(frames), ("shirt",))
+
 
 if __name__ == "__main__":
     unittest.main()

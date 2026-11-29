@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Sequence
 
 from scripts.backend.outfit_wildcard import (
     extract_outfit_tags,
     modifier_slot,
+    normalize_modifier,
     order_outfit,
     parse_tag_line,
 )
@@ -30,10 +32,11 @@ GARMENT_SLOTS = {
 #   補足: [語彙に無い服もotherとして全身の組み立てに使う。部位の語彙は分類表とは別に持つ]
 # }
 def garment_slot(tag: str) -> str:
-    normalized = tag.strip().lower()
+    normalized = normalize_modifier(tag)
     for slot, words in GARMENT_SLOTS.items():
-        if normalized in words:
-            return slot
+        for word in words:
+            if re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", normalized):
+                return slot
     return "other"
 
 
@@ -85,7 +88,15 @@ def compose_person_outfit(
     for outfit in outfits:
         counts.update(set(outfit))
     stable = {tag for tag, count in counts.items() if is_stable(count, total, min_count, min_share)}
-    garments = [tag for tag in stable if classify_caption_tag(tag) == "outfit"]
+    # 出現順で並べ、同数の服は先に出た方を選ぶ（実行ごとに結果が変わらないようにする）
+    first_seen: list[str] = []
+    for outfit in outfits:
+        for tag in outfit:
+            if tag not in first_seen:
+                first_seen.append(tag)
+    garments = [
+        tag for tag in first_seen if tag in stable and classify_caption_tag(tag) == "outfit"
+    ]
     if not garments:
         return None
 

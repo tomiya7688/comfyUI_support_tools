@@ -120,6 +120,25 @@ class OutfitWildcardTests(unittest.TestCase):
         text = "white, skirt\nskirt, white\n"
         self.assertEqual(build_outfit_wildcard(text), "white, skirt\n")
 
+    # {
+    #   責務: [test_scene_and_appearance_color_phrases_are_dropped: 背景や外見の色つき語句を服装として残さないことを検証する]
+    #   処理: [服の種類と一緒に background・sky・lips の色つき語句を入れ、残らないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_scene_and_appearance_color_phrases_are_dropped(self):
+        tags = ("shirt", "white background", "blue sky", "red lips")
+        self.assertEqual(extract_outfit_tags(tags), ("shirt",))
+
+    # {
+    #   責務: [test_underscore_modifier_is_normalized: アンダースコア区切りの柄を正規化して残すことを検証する]
+    #   処理: [polka_dot を含む行を抽出し、柄が元の表記のまま残ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_underscore_modifier_is_normalized(self):
+        self.assertEqual(extract_outfit_tags(("skirt", "polka_dot")), ("skirt", "polka_dot"))
+
 
 if __name__ == "__main__":
     unittest.main()

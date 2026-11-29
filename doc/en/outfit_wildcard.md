@@ -27,4 +27,5 @@ This page describes the design of a process that takes only the outfit tags from
 - Words used for person traits, such as eye color (`blue eyes`), are not kept as outfit.
 - Order is color → pattern → material → garment. Example: "white denim skirt".
 - Sources (survey): [Prompt2Fashion](https://arxiv.org/abs/2409.06442) (generating sentences from attributes) and [DeepFashion-MultiModal attribute grouping](https://arxiv.org/pdf/1807.11674) (shape and fabric attributes).
+- Modifiers are kept only on an exact match with the vocabulary (`white background` and `red lips` are not kept). Underscores and hyphens are treated as spaces (`polka_dot` is kept as a pattern).
 - Limitation: when one line has several garments, the color is not tied to a specific garment.

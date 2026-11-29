@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from src.comfyui_support_tools.applications.character_registry.api import classify_caption_tag
 
 # 服装の表現に使う修飾語。色・素材・柄は、服の種類（outfit）と同じ行にある時だけ残す。
@@ -61,19 +63,29 @@ def parse_tag_line(line: str) -> tuple[str, ...]:
 
 
 # {
+#   責務: [normalize_modifier: タグを修飾語の照合用の形（小文字・区切りを空白）へ直す]
+#   処理: [アンダースコアとハイフンを空白に置き換え、小文字にして前後の空白を除く]
+#   引数: [tag: 1つのタグ]
+#   戻り値: [str: 照合用の文字列]
+# }
+def normalize_modifier(tag: str) -> str:
+    return re.sub(r"[_\-]+", " ", tag).strip().lower()
+
+
+# {
 #   責務: [modifier_slot: 修飾語タグが色・柄・素材のどれかを返す]
-#   処理: [1: 色・柄・素材の語彙と照合する, 2: どれにも当たらなければNoneを返す]
+#   処理: [1: 正規化したタグが語彙と完全に一致するかを調べる, 2: 色・柄・素材の順に一致を探し、無ければNoneを返す]
 #   引数: [tag: 1つのタグ]
 #   戻り値: [str | None: color, pattern, material のいずれか。該当なしはNone]
+#   補足: [部分一致は使わない。white background や red lips のような場面・外見の語句を服装として残さないため]
 # }
 def modifier_slot(tag: str) -> str | None:
-    lowered = tag.lower()
-    words = lowered.split()
-    if any(word in COLOR_WORDS for word in words):
+    normalized = normalize_modifier(tag)
+    if normalized in COLOR_WORDS:
         return "color"
-    if any(phrase in lowered for phrase in PATTERN_WORDS):  # 柄は語句の一致で判定する
+    if normalized in PATTERN_WORDS:
         return "pattern"
-    if any(word in MATERIAL_WORDS for word in words):
+    if normalized in MATERIAL_WORDS:
         return "material"
     return None
 

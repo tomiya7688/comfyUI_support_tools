@@ -17,6 +17,7 @@ from ..backend.touka_preview_range import (
     initial_preview_range,
     parse_roi,
     representative_window,
+    roi_from_drag,
     roi_pixel_box,
     video_frame_step,
 )
@@ -482,13 +483,10 @@ class ToukaEnhancerTab(ttk.Frame):
                 x0, y0 = state["start"]
                 x1, y1 = event.x, event.y
                 state["start"] = None
-                left, right = sorted((max(0, min(preview_w, x0)), max(0, min(preview_w, x1))))
-                top, bottom = sorted((max(0, min(preview_h, y0)), max(0, min(preview_h, y1))))
-                if right - left < 4 or bottom - top < 4:
+                roi = roi_from_drag(x0, y0, x1, y1, preview_w, preview_h)
+                if roi is None:
                     return
-                self.roi.set(
-                    f"{left / preview_w:.6f},{top / preview_h:.6f},{(right - left) / preview_w:.6f},{(bottom - top) / preview_h:.6f}"
-                )
+                self.roi.set(roi)
                 self.logbox.log(f"動画対象範囲を設定: {self.roi.get()}")
                 dialog.destroy()
 

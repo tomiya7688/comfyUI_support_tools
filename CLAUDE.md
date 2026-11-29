@@ -30,7 +30,6 @@ For repository development, use `/development-workflow`. The shared skill lives 
   1. `python tools/completion/completion_gate.py` が通っている。
   2. 必須CIがすべて成功している。
   3. `python tools/completion/pr_safety.py <番号>` に stop 項目が無い。
-     - このクラウド環境で `pr_safety.py` がGitHub APIに接続できない時は、MCPで取得したPR・ステータス・チェックランのJSONを `python tools/completion/pr_safety_offline.py --pr-json … --status-json … --checks-json … --allow-prefix …` に渡す。判定規則は同じ（`evaluate` を共用）。
   4. 差分に意図しない変更が無い。
 - **購読**: PR作成後は確認せずPR活動を購読する。
 
@@ -47,7 +46,6 @@ In this repository (`tomiya7688/comfyUI_support_tools`), the user has pre-author
   1. `python tools/completion/completion_gate.py` passes.
   2. All required CI checks succeed.
   3. `python tools/completion/pr_safety.py <number>` reports no stop items.
-     - When `pr_safety.py` cannot reach the GitHub API from this cloud environment, pass the PR, status, and check-run JSON fetched through MCP to `python tools/completion/pr_safety_offline.py --pr-json … --status-json … --checks-json … --allow-prefix …`. The rules are the same (it shares `evaluate`).
   4. The diff has no unintended changes.
 - **Subscription**: after creating a PR, subscribe to its activity without asking.
 

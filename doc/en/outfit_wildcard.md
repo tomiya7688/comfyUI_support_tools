@@ -13,7 +13,7 @@ This page describes the design of a process that takes only the outfit tags from
 ## Implementation
 
 - `scripts/backend/outfit_wildcard.py`: `parse_tag_line`, `extract_outfit_tags`, `build_outfit_wildcard`. Does not depend on Tkinter.
-- Classification uses `character_tag_taxonomy.classify_character_tag`. Adding outfit terms there changes the extraction result.
+- Classification uses the Character Registry public API `classify_caption_tag` (`applications/character_registry/api.py`). It does not import the internal processing module. Adding outfit terms to the taxonomy changes the extraction result.
 
 ## Not yet implemented
 

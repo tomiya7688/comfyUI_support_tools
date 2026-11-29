@@ -13,7 +13,7 @@
 ## 実装
 
 - `scripts/backend/outfit_wildcard.py`: `parse_tag_line`、`extract_outfit_tags`、`build_outfit_wildcard`。Tkinter に依存しません。
-- 分類は `character_tag_taxonomy.classify_character_tag` を使います。分類語を増やすと、抽出結果も変わります。
+- 分類は Character Registry の公開API `classify_caption_tag`（`applications/character_registry/api.py`）を使います。内部の processing を直接 import しません。分類語を増やすと、抽出結果も変わります。
 
 ## 未実装
 

@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from comfyui_support_tools.applications.character_registry.process.processing.character_tag_taxonomy import (
-    classify_character_tag,
-)
+from src.comfyui_support_tools.applications.character_registry.api import classify_caption_tag
 
 # 服装の表現に使う修飾語。色・素材・柄は、服の種類（outfit）と同じ行にある時だけ残す。
 # 出典: DeepFashion-MultiModal の形状属性・素材属性の分け方を参考にした（doc/character_registry/outfit_wildcard.md）。
@@ -88,10 +86,10 @@ def modifier_slot(tag: str) -> str | None:
 #   補足: [同じ行に服の種類が無い色・素材は、どの服か分からないため残さない]
 # }
 def extract_outfit_tags(tags: tuple[str, ...]) -> tuple[str, ...]:
-    has_garment = any(classify_character_tag(tag) == "outfit" for tag in tags)
+    has_garment = any(classify_caption_tag(tag) == "outfit" for tag in tags)
     kept: list[str] = []
     for tag in tags:
-        kind = classify_character_tag(tag)
+        kind = classify_caption_tag(tag)
         if kind == "outfit":
             keep = True
         elif kind == "unclassified" and has_garment:
@@ -129,7 +127,7 @@ def build_outfit_wildcard(text: str) -> str:
     lines: list[str] = []
     for raw in text.splitlines():
         outfit = extract_outfit_tags(parse_tag_line(raw))
-        if not any(classify_character_tag(tag) == "outfit" for tag in outfit):
+        if not any(classify_caption_tag(tag) == "outfit" for tag in outfit):
             continue
         outfit = order_outfit(outfit)
         key = frozenset(outfit)

@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import unittest
+
+from scripts.backend.outfit_composition import (
+    build_composed_wildcard,
+    compose_person_outfit,
+    garment_slot,
+    group_frames_by_identity,
+)
+
+
+# {
+#   責務: [OutfitCompositionTests: 同じ人物の服装を部位ごとに集めて全身の服装にまとめる処理を検証する]
+#   フィールド: [なし: 各testで入力を作る]
+# }
+class OutfitCompositionTests(unittest.TestCase):
+    # {
+    #   責務: [test_garment_slot_maps_known_garments: 服の種類が部位へ分けられることを検証する]
+    #   処理: [上・下・アウター・靴・語彙に無い服の部位を確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_garment_slot_maps_known_garments(self):
+        self.assertEqual(garment_slot("shirt"), "top")
+        self.assertEqual(garment_slot("skirt"), "bottom")
+        self.assertEqual(garment_slot("jacket"), "outer")
+        self.assertEqual(garment_slot("boots"), "footwear")
+        self.assertEqual(garment_slot("dress"), "other")
+
+    # {
+    #   責務: [test_group_by_identity_merges_same_person: identityが一致するフレームを同じ人物にまとめることを検証する]
+    #   処理: [同じidentityで服の違う2フレームと、別identityの1フレームを渡し、2人に分かれることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_group_by_identity_merges_same_person(self):
+        frames = [
+            ("long hair", "blue eyes", "shirt"),
+            ("long hair", "blue eyes", "skirt"),
+            ("short hair", "shirt"),
+        ]
+        groups = group_frames_by_identity(frames)
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(len(groups[frozenset({"long hair", "blue eyes"})]), 2)
+
+    # {
+    #   責務: [test_compose_combines_top_and_bottom: 同じ人物の上と下を1つの全身の服装にまとめることを検証する]
+    #   処理: [上と下が別のフレームに出る人物を渡し、色・柄・素材・種類の順で上下が並ぶことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_compose_combines_top_and_bottom(self):
+        frames = [
+            ("long hair", "shirt", "white"),
+            ("long hair", "shirt", "white"),
+            ("long hair", "skirt", "blue"),
+            ("long hair", "skirt", "blue"),
+        ]
+        self.assertEqual(
+            compose_person_outfit(frames),
+            ("white", "blue", "shirt", "skirt"),
+        )
+
+    # {
+    #   責務: [test_compose_drops_single_frame_garment: 1枚だけに出た服を組み立てに使わないことを検証する]
+    #   処理: [1フレームだけに出た服しかない人物を渡し、Noneになることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_compose_drops_single_frame_garment(self):
+        frames = [("long hair", "shirt"), ("long hair", "standing")]
+        self.assertIsNone(compose_person_outfit(frames))
+
+    # {
+    #   責務: [test_build_composed_keeps_people_separate: 人物ごとに1行の全身の服装が出て、別人の服が混ざらないことを検証する]
+    #   処理: [2人分のタグ付け結果を渡し、人物ごとに1行ずつ、服が混ざらないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_build_composed_keeps_people_separate(self):
+        text = (
+            "long hair, blue eyes, shirt, white\n"
+            "long hair, blue eyes, shirt, white\n"
+            "long hair, blue eyes, skirt, blue\n"
+            "long hair, blue eyes, skirt, blue\n"
+            "short hair, jacket\n"
+            "short hair, jacket\n"
+        )
+        self.assertEqual(
+            build_composed_wildcard(text),
+            "white, blue, shirt, skirt\njacket\n",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

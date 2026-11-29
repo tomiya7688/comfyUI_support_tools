@@ -1,4 +1,5 @@
 from ..context import *
+from ..widgets.tk_tolerant_read import read_or_default
 from ..context import _safe_thread
 from ..services import *
 from ..widgets.preset_store import PresetStore
@@ -84,6 +85,22 @@ class ZipperTab(ttk.Frame):
             split_size=self.split_size.get(), max_cpu_percent=self.max_cpu_percent.get(), priority_mode=self.priority_mode.get(),
         )
 
+    # {
+    #   責務: [_tolerant_settings: 数値欄が不正でも読める範囲で現在の設定を作る]
+    #   処理: [各Tk変数を読み、読めない数値欄は設定契約の既定値で埋める]
+    #   引数: [self: タブ]
+    #   戻り値: [ZipperSettings: 読めた項目は現在値、読めない項目は既定値]
+    #   補足: [プリセット読込専用。実行時はsettings()を使い、不正入力を検出する]
+    # }
+    def _tolerant_settings(self):
+        defaults = ZipperSettings()
+        return ZipperSettings(
+            input_dir=self.input_dir.get(), output_dir=self.output_dir.get(), seven_zip=self.seven_zip.get(),
+            split_size=self.split_size.get(),
+            max_cpu_percent=read_or_default(self.max_cpu_percent, defaults.max_cpu_percent),
+            priority_mode=self.priority_mode.get(),
+        )
+
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
@@ -95,7 +112,7 @@ class ZipperTab(ttk.Frame):
 
     def load_preset(self):
         try:
-            s = ZipperSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            s = ZipperSettings.from_preset(self.preset_store.load(self.preset_name.get()), self._tolerant_settings())
             self.input_dir.set(s.input_dir)
             self.output_dir.set(s.output_dir)
             self.seven_zip.set(s.seven_zip)

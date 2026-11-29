@@ -36,3 +36,19 @@ For repository development, use `/development-workflow`. The shared skill lives 
 次の場合は承認・マージせず、理由をユーザーへ報告します。ゲート失敗、CI失敗、pr_safety の stop、競合、想定外の差分。テストの無効化やチェックの迂回はしません。
 
 **対象外（確認が必要）**: `main`/`master` への直接書込み、強制push、ブランチの削除。
+
+## Creating, approving, and merging PRs (pre-authorized by the user; no confirmation needed) — English
+
+In this repository (`tomiya7688/comfyUI_support_tools`), the user has pre-authorized the following. Do them without asking for permission.
+
+- **Create a PR**: when a sensible unit of work passes the completion gate, open a PR from the working branch. If a PR template exists, follow its headings.
+- **Approve and merge**: approve and merge only when all of these hold:
+  1. `python tools/completion/completion_gate.py` passes.
+  2. All required CI checks succeed.
+  3. `python tools/completion/pr_safety.py <number>` reports no stop items.
+  4. The diff has no unintended changes.
+- **Subscription**: after creating a PR, subscribe to its activity without asking.
+
+If any condition fails (gate failure, CI failure, a pr_safety stop, a conflict, or an unexpected diff), do not approve or merge. Report the reason to the user. Never disable tests or bypass checks.
+
+**Excluded (needs confirmation):** writing directly to `main`/`master`, force pushes, and deleting branches.

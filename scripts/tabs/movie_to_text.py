@@ -4,6 +4,7 @@ import base64
 from pathlib import Path
 
 from ..context import *
+from ..widgets.tk_tolerant_read import read_or_default
 from ..context import _safe_thread
 from ..services import *
 from ..widgets.preset_store import PresetStore
@@ -70,6 +71,24 @@ class MovieToTextTab(ttk.Frame):
     def settings(self):
         return MovieToTextSettings(input_file=self.input_file.get(), output_file=self.output_file.get(), api_url=self.api_url.get(), model=self.model.get(), frame_count=self.frame_count.get(), threshold=self.threshold.get(), minimum_coverage=self.minimum_coverage.get(), output_mode=self.output_mode.get())
 
+    # {
+    #   責務: [_tolerant_settings: 数値欄が不正でも読める範囲で現在の設定を作る]
+    #   処理: [各Tk変数を読み、読めない数値欄は設定契約の既定値で埋める]
+    #   引数: [self: タブ]
+    #   戻り値: [MovieToTextSettings: 読めた項目は現在値、読めない項目は既定値]
+    #   補足: [プリセット読込専用。実行時はsettings()を使い、不正入力を検出する]
+    # }
+    def _tolerant_settings(self):
+        defaults = MovieToTextSettings()
+        return MovieToTextSettings(
+            input_file=self.input_file.get(), output_file=self.output_file.get(),
+            api_url=self.api_url.get(), model=self.model.get(),
+            frame_count=read_or_default(self.frame_count, defaults.frame_count),
+            threshold=read_or_default(self.threshold, defaults.threshold),
+            minimum_coverage=read_or_default(self.minimum_coverage, defaults.minimum_coverage),
+            output_mode=self.output_mode.get(),
+        )
+
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset()); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
@@ -77,7 +96,7 @@ class MovieToTextTab(ttk.Frame):
 
     def load_preset(self):
         try:
-            s = MovieToTextSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            s = MovieToTextSettings.from_preset(self.preset_store.load(self.preset_name.get()), self._tolerant_settings())
             self.input_file.set(s.input_file); self.output_file.set(s.output_file); self.api_url.set(s.api_url); self.model.set(s.model); self.frame_count.set(s.frame_count); self.threshold.set(s.threshold); self.minimum_coverage.set(s.minimum_coverage)
             self.output_mode.set(s.output_mode)
             self.logbox.log("プリセットを読み込みました")

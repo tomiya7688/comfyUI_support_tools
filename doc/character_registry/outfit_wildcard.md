@@ -38,3 +38,9 @@
   - `collect_outfit_wildcard`: フレームごとのタグ付け結果をまとめ、服装ワイルドカードにします。
 - タグ付けは呼び出し側が行い、その結果を `collect_outfit_wildcard` に渡します。
 - 未実装: ffmpegの実行、タグ付けモデルの呼び出し、GUIからの実行。
+
+## 第2段階の流れ（実行とタグ付けの統合）
+
+- `scripts/backend/outfit_video_pipeline.py` は、長さの確認（ffprobe）→ 抽出時刻 → フレーム抽出（ffmpeg）→ タグ付け → 服装ワイルドカードの順に行います。
+- コマンド実行（`run`）とタグ付け（`tag_image`）は引数で渡します。そのためテストは偽物で行え、実際のffmpegやタグ付けモデルがなくても動きます。
+- 未実装: 実行時に使う `run` の実体（subprocessを使う関数）と、タグ付けモデルの呼び出し、GUIからの実行。

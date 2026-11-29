@@ -415,6 +415,13 @@ class ToukaEnhancerTab(ttk.Frame):
             return
         self.after(0, lambda: self._apply_reference_suggestion(suggestion))
 
+    # {
+    #   責務: [_apply_reference_suggestion: 参考画像解析の提案を対象物プリセットの選択欄とログへ反映する]
+    #   処理: [1: 提案の表示名を対象物プリセット欄へ設定する, 2: 解析件数・一致率・確信度・内訳をログへ出す]
+    #   引数: [self: タブ, suggestion: parse_reference_suggestionが返したReferenceSuggestion]
+    #   戻り値: []
+    #   副作用: [対象物プリセットのTk変数を書き換え、ログへ1行出力する]
+    # }
     def _apply_reference_suggestion(self, suggestion):
         self.object_preset.set(suggestion.label)
         details = format_suggestion_details(suggestion.distribution)

@@ -195,6 +195,23 @@ class FolderTaggerTab(ttk.Frame):
             video_frames=self.video_frames.get(),
         )
 
+    # {
+    #   責務: [_tolerant_settings: 数値欄が不正でも読める範囲で現在の設定を作る]
+    #   処理: [各Tk変数を読み、読めない項目は設定契約の既定値で埋める]
+    #   引数: [self: タブ]
+    #   戻り値: [FolderTaggerSettings: 読めた項目は現在値、読めない項目は既定値]
+    #   補足: [プリセット読込専用。実行時はsettings()を使い、不正入力を検出する]
+    # }
+    def _tolerant_settings(self):
+        defaults = FolderTaggerSettings()
+        values = {}
+        for name in FolderTaggerSettings.__dataclass_fields__:
+            try:
+                values[name] = getattr(self, name).get()
+            except tk.TclError:
+                values[name] = getattr(defaults, name)
+        return FolderTaggerSettings(**values)
+
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
@@ -210,7 +227,7 @@ class FolderTaggerTab(ttk.Frame):
     def load_preset(self):
         try:
             values = self.preset_store.load(self.preset_name.get())
-            settings = FolderTaggerSettings.from_preset(values, self.settings())
+            settings = FolderTaggerSettings.from_preset(values, self._tolerant_settings())
             for key, variable in (
                 ("input_dir", self.input_dir),
                 ("output_file", self.output_file),

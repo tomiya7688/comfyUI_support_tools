@@ -16,6 +16,19 @@ from ..widgets.preset_store import PresetStore
 from src.comfyui_support_tools.shared.contracts.feature_settings import FeatureSettings
 
 
+# {
+#   責務: [_readable_or_none: Tk変数の値を読み、読めない時はNoneを返す]
+#   処理: [variable.get()を試し、Tkの変換エラーならNoneにする]
+#   引数: [variable: 読むTk変数]
+#   戻り値: [object | None: 読めた値。読めない時はNone]
+# }
+def _readable_or_none(variable):
+    try:
+        return variable.get()
+    except tk.TclError:
+        return None
+
+
 class PromptGenerateTab(ttk.Frame):
     """手入力プロンプトを現在の生成バックエンドへ送る。"""
 
@@ -194,10 +207,14 @@ class PromptGenerateTab(ttk.Frame):
     def load_preset(self):
         try:
             values = self.preset_store.load(self.preset_name.get())
-            current = {**self.settings().values, "comfy_flow": self.comfy_flow.get()}
+            current = {key: _readable_or_none(var) for key, var in self._setting_variables().items()}
+            current["comfy_flow"] = self.comfy_flow.get()
+            current["prompt"] = self._prompt_text()
+            current["negative"] = self._negative_text()
             loaded = settings_from_preset(values, current)
             for key, variable in self._setting_variables().items():
-                variable.set(loaded.values[key])
+                if loaded.values[key] is not None:
+                    variable.set(loaded.values[key])
             self._set_text(self.prompt, loaded.values["prompt"])
             self._set_text(self.negative, loaded.values["negative"])
             self._apply_flow_checkpoint_choices()

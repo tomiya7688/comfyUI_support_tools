@@ -128,6 +128,18 @@ class OutfitCompositionTests(unittest.TestCase):
         frames = [("long hair", "shirt", "white")] * 6 + [("long hair", "shirt", "red")] * 2
         self.assertEqual(compose_person_outfit(frames), ("white", "shirt"))
 
+    # {
+    #   責務: [test_shared_modifier_not_replaced_by_runner_up: 複数の服で同じ最頻の修飾語を、次点で置き換えないことを検証する]
+    #   処理: [シャツとスカートの両方で白が最頻の人物を渡し、次点の赤が混ざらず白が1つだけ残ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_shared_modifier_not_replaced_by_runner_up(self):
+        frames = [("long hair", "shirt", "skirt", "white")] * 6 + [
+            ("long hair", "shirt", "skirt", "red")
+        ] * 2
+        self.assertEqual(compose_person_outfit(frames), ("white", "shirt", "skirt"))
+
 
 if __name__ == "__main__":
     unittest.main()

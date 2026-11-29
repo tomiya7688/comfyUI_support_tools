@@ -111,20 +111,17 @@ def compose_person_outfit(
         # 色が途中で変わった時に、どのフレームにも無い組み合わせを作らないため。
         with_garment = [set(outfit) for outfit in outfits if best in outfit]
         for kind in ("color", "pattern", "material"):
-            modifiers = [
-                tag
-                for tag in first_seen
-                if tag in stable and modifier_slot(tag) == kind and tag not in chosen
-            ]
+            # 服ごとに独立して選ぶ。既に出力に入った修飾語は後で重複除去するだけにする
+            modifiers = [tag for tag in first_seen if tag in stable and modifier_slot(tag) == kind]
             scored = [
                 (sum(tag in frame_tags for frame_tags in with_garment), tag) for tag in modifiers
             ]
             scored = [(count, tag) for count, tag in scored if count >= min_count]
             if scored:
-                chosen.append(
-                    max(scored, key=lambda item: (item[0], -first_seen.index(item[1])))[1]
-                )
-    return order_outfit(tuple(chosen))
+                picked = max(scored, key=lambda item: (item[0], -first_seen.index(item[1])))[1]
+                if picked not in chosen:
+                    chosen.append(picked)
+    return order_outfit(tuple(dict.fromkeys(chosen)))
 
 
 # {

@@ -30,10 +30,11 @@ def load_json(path: str) -> dict[str, object]:
 
 
 # {
-#   責務: [parse_args: オフライン評価の引数を解釈する]
-#   処理: [PR番号、保存済みJSONのパス、基準ブランチ、許可する差分の接頭辞を読む]
-#   引数: [argv: コマンドライン引数の一覧]
-#   戻り値: [argparse.Namespace: 解釈した引数]
+#   責務: [with_mergeable: PR応答にmergeableが無い時、mergeable_stateからmergeableを導く]
+#   処理: [1: mergeableが既にあればそのまま返す, 2: mergeable_stateがcleanならTrueを足す, 3: それ以外は元のまま返す]
+#   引数: [pr: GitHubのPR詳細のdict]
+#   戻り値: [dict[str, object]: mergeableを補ったPR詳細]
+#   補足: [GitHubの定義では clean は競合なしかつ必須チェック通過。既存の値は上書きしない]
 # }
 def with_mergeable(pr: dict[str, object]) -> dict[str, object]:
     """MCPのPR応答には mergeable が無いため、mergeable_state から導く。
@@ -71,6 +72,28 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 # {
+#   責務: [verify_heads: 3つのJSONが同じヘッドSHAを指すことを確認する]
+#   処理: [1: PRのhead.shaを基準にする, 2: ステータスのsha、チェックランのhead_shaが無い・違う場合は例外にする]
+#   引数: [pr: PR詳細, status: コミットステータス, checks: チェックラン]
+#   戻り値: []
+#   エラー: [ValueError: SHAが欠けている、または一致しない場合]
+#   補足: [古いコミットの成功結果で未確認のヘッドを通さないための照合]
+# }
+def verify_heads(
+    pr: dict[str, object], status: dict[str, object], checks: dict[str, object]
+) -> None:
+    head = pr.get("head")
+    if not isinstance(head, dict) or not head.get("sha"):
+        raise ValueError("PRのhead.shaがありません")
+    sha = str(head["sha"])
+    if str(status.get("sha") or "") != sha:
+        raise ValueError(f"ステータスのshaがPRのheadと一致しません: {status.get('sha')}")
+    check_sha = str(checks.get("head_sha") or "")
+    if check_sha != sha:
+        raise ValueError(f"チェックランのhead_shaがPRのheadと一致しません: {check_sha or '未指定'}")
+
+
+# {
 #   責務: [main: 保存済みJSONで安全判定を行い、結果を表示する]
 #   処理: [1: 入力JSONを読む, 2: 現在のブランチと差分を取る, 3: evaluateで判定する, 4: 結果を表示する]
 #   引数: [argv: コマンドライン引数の一覧（省略時はsys.argv）]
@@ -86,6 +109,11 @@ def main(argv: list[str] | None = None) -> int:
         branch = current_branch()
         files = changed_files(args.base)
     except (OSError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    try:
+        verify_heads(pr, status, checks)
+    except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     result = evaluate(

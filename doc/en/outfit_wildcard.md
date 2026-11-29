@@ -29,3 +29,12 @@ This page describes the design of a process that takes only the outfit tags from
 - Sources (survey): [Prompt2Fashion](https://arxiv.org/abs/2409.06442) (generating sentences from attributes) and [DeepFashion-MultiModal attribute grouping](https://arxiv.org/pdf/1807.11674) (shape and fabric attributes).
 - Modifiers are kept only on an exact match with the vocabulary (`white background` and `red lips` are not kept). Underscores and hyphens are treated as spaces (`polka_dot` is kept as a pattern).
 - Limitation: when one line has several garments, the color is not tied to a specific garment.
+
+## Stage 2: frame extraction from video
+
+- `scripts/backend/outfit_video_frames.py` holds the pure parts for taking outfits from a video.
+  - `sample_frame_times`: picks evenly spaced extraction times from the video length (centers of equal intervals). It uses no randomness.
+  - `frame_extract_command`: returns the ffmpeg arguments that write one frame as PNG. It does not run ffmpeg.
+  - `collect_outfit_wildcard`: merges per-frame tagging results into an outfit wildcard.
+- The caller runs tagging and passes the results to `collect_outfit_wildcard`.
+- Not implemented: running ffmpeg, calling a tagging model, and running from the GUI.

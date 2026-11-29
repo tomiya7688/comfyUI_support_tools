@@ -38,6 +38,8 @@ class RandomImageFlagPathTests(unittest.TestCase):
     # }
     def test_prompt_correction_uses_ollama_when_enabled(self):
         generator = EmbeddedRandomImage()
+        # ログは標準出力へ流さず捕まえる（Windows CI の cp1252 で文字化け例外になるため）
+        generator._log = Mock()
         generator.enable_prompt_correction = False
         self.assertEqual(generator._correct_prompt("a cat"), "a cat")
 
@@ -60,6 +62,8 @@ class RandomImageFlagPathTests(unittest.TestCase):
     # }
     def test_mosaic_posts_to_censor_endpoint_when_supported(self):
         generator = EmbeddedRandomImage()
+        # ログは標準出力へ流さず捕まえる（Windows CI の cp1252 で文字化け例外になるため）
+        generator._log = Mock()
         generator.enable_nsfw_mosaic = True
         generator.api_url = "http://127.0.0.1:7860/sdapi/v1/txt2img"
         backend = Mock()
@@ -81,6 +85,8 @@ class RandomImageFlagPathTests(unittest.TestCase):
     # }
     def test_mosaic_keeps_original_when_unsupported(self):
         generator = EmbeddedRandomImage()
+        # ログは標準出力へ流さず捕まえる（Windows CI の cp1252 で文字化け例外になるため）
+        generator._log = Mock()
         generator.enable_nsfw_mosaic = True
         backend = Mock()
         backend.capabilities.supports.return_value = False

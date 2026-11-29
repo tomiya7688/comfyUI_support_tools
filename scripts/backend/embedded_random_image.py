@@ -5,6 +5,7 @@ from PIL import Image
 
 from ..context import *
 from comfyui_support_tools.shared.contracts.feature_settings import FeatureSettings
+from scripts.backend.random_image_options import OPTIONAL_FEATURE_KEYS, resolve_random_image_options
 from .text_to_image_request import TextToImageRequest
 from .image_failure_inspector import ImageFailureInspector, failure_output_dir
 from .ollama_prompt_corrector import OllamaPromptCorrector
@@ -106,6 +107,11 @@ class EmbeddedRandomImage:
             return False
         for key, value in settings.values.items():
             setattr(self, key, value)
+        resolved = resolve_random_image_options(
+            settings.values, settings.values.get("feature_overrides")
+        )
+        for feature_id, key in OPTIONAL_FEATURE_KEYS.items():
+            setattr(self, key, resolved[feature_id])
         self._log("🔄 次の生成へ設定更新を適用しました")
         return True
 

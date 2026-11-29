@@ -108,7 +108,9 @@ class EmbeddedRandomImage:
         for key, value in settings.values.items():
             setattr(self, key, value)
         resolved = resolve_random_image_options(
-            settings.values, settings.values.get("feature_overrides")
+            settings.values,
+            settings.values.get("feature_overrides"),
+            settings.values.get("application_overrides"),
         )
         for feature_id, key in OPTIONAL_FEATURE_KEYS.items():
             setattr(self, key, resolved[feature_id])

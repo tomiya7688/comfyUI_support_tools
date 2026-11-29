@@ -56,5 +56,32 @@ class RandomImageOptionsTests(unittest.TestCase):
         self.assertTrue(result["random_image.nsfw_mosaic"])
 
 
+    # {
+    #   責務: [test_application_override_wins_over_saved: アプリ単位の上書きが保存値より優先されることを検証する]
+    #   処理: [保存値をTrueにし、アプリ単位の上書きをFalseにして、Falseになることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_application_override_wins_over_saved(self):
+        result = resolve_random_image_options(
+            {"enable_nsfw_mosaic": True},
+            application={"random_image.nsfw_mosaic": False},
+        )
+        self.assertFalse(result["random_image.nsfw_mosaic"])
+
+    # {
+    #   責務: [test_per_run_override_wins_over_application: 実行単位の上書きがアプリ単位より優先されることを検証する]
+    #   処理: [アプリ単位をFalse、実行単位をTrueにして、Trueになることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_per_run_override_wins_over_application(self):
+        result = resolve_random_image_options(
+            {},
+            per_run={"random_image.prompt_correction": True},
+            application={"random_image.prompt_correction": False},
+        )
+        self.assertTrue(result["random_image.prompt_correction"])
+
 if __name__ == "__main__":
     unittest.main()

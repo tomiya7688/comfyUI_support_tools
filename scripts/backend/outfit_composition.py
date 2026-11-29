@@ -107,13 +107,23 @@ def compose_person_outfit(
             continue
         best = max(candidates, key=lambda tag: (counts[tag], -garments.index(tag)))
         chosen.append(best)
-        # 服と同じフレームに出た安定した修飾語（色・柄・素材）を付ける
+        # 服と同じフレームで、色・柄・素材の種類ごとに最も多く出た修飾語を1つだけ付ける。
+        # 色が途中で変わった時に、どのフレームにも無い組み合わせを作らないため。
         with_garment = [set(outfit) for outfit in outfits if best in outfit]
-        for tag in sorted(stable):
-            if modifier_slot(tag) is None or tag in chosen:
-                continue
-            if sum(tag in frame_tags for frame_tags in with_garment) >= min_count:
-                chosen.append(tag)
+        for kind in ("color", "pattern", "material"):
+            modifiers = [
+                tag
+                for tag in first_seen
+                if tag in stable and modifier_slot(tag) == kind and tag not in chosen
+            ]
+            scored = [
+                (sum(tag in frame_tags for frame_tags in with_garment), tag) for tag in modifiers
+            ]
+            scored = [(count, tag) for count, tag in scored if count >= min_count]
+            if scored:
+                chosen.append(
+                    max(scored, key=lambda item: (item[0], -first_seen.index(item[1])))[1]
+                )
     return order_outfit(tuple(chosen))
 
 

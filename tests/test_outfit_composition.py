@@ -118,6 +118,16 @@ class OutfitCompositionTests(unittest.TestCase):
         ]
         self.assertEqual(compose_person_outfit(frames), ("shirt",))
 
+    # {
+    #   責務: [test_color_change_does_not_merge_exclusive_colors: 色が途中で変わった時、両方の色を混ぜないことを検証する]
+    #   処理: [白いシャツが6フレーム、赤いシャツが2フレームの人物を渡し、多い方の白だけが残ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_color_change_does_not_merge_exclusive_colors(self):
+        frames = [("long hair", "shirt", "white")] * 6 + [("long hair", "shirt", "red")] * 2
+        self.assertEqual(compose_person_outfit(frames), ("white", "shirt"))
+
 
 if __name__ == "__main__":
     unittest.main()

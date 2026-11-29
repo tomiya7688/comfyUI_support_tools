@@ -38,3 +38,9 @@ This page describes the design of a process that takes only the outfit tags from
   - `collect_outfit_wildcard`: merges per-frame tagging results into an outfit wildcard.
 - The caller runs tagging and passes the results to `collect_outfit_wildcard`.
 - Not implemented: running ffmpeg, calling a tagging model, and running from the GUI.
+
+## Stage 2 flow (running and tagging together)
+
+- `scripts/backend/outfit_video_pipeline.py` runs: video length (ffprobe) → extraction times → frame extraction (ffmpeg) → tagging → outfit wildcard.
+- Command execution (`run`) and tagging (`tag_image`) are passed in as arguments. Tests can use fakes, so the flow runs without real ffmpeg or a tagging model.
+- Not yet implemented: a concrete `run` (a subprocess-based function), calling a real tagging model, and running from the GUI.

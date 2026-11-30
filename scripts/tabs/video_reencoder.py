@@ -6,6 +6,7 @@ from ..backend.process_cpu_limiter import ProcessCpuLimiter
 from ..backend.video_reencoder import VideoReencoder
 from ..services import LogBox, LabeledPathRow
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.video_reencoder_settings import VideoReencoderSettings
 
 class VideoReencoderTab(ttk.Frame):
     VIDEO_EXTENSIONS={".mp4",".mkv",".avi",".mov",".webm",".m4v"}
@@ -17,24 +18,31 @@ class VideoReencoderTab(ttk.Frame):
         for label,var,choices in (("動画コーデック",self.codec,["h264","h265"]),("速度プリセット",self.preset,["fast","medium","slow"]),("最大高さ（0=維持）",self.max_height,None),("目標サイズMB（空欄=CRF）",self.target_mb,None),("CRF",self.crf,None),("音声kbps",self.audio_kbps,None),("使用CPU論理数",self.cpu_cores,None)):
             row=ttk.Frame(frame); row.pack(fill="x",pady=2); ttk.Label(row,text=label,width=28).pack(side="left"); (ttk.Combobox(row,textvariable=var,values=choices,state="readonly",width=14) if choices else ttk.Entry(row,textvariable=var,width=14)).pack(side="left")
         buttons=ttk.Frame(self); buttons.pack(fill="x",pady=6); ttk.Button(buttons,text="再エンコード開始",command=self.start).pack(side="left",padx=4); self.logbox=LogBox(self); self.logbox.pack(fill="both",expand=True)
+    # {
+    #   責務: [settings: 画面のTk変数をVideoReencoderSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [VideoReencoderSettings: 処理へ渡す設定値]
+    # }
+    def settings(self): return VideoReencoderSettings(input_dir=self.input_dir.get(),output_dir=self.output_dir.get(),recursive=self.recursive.get(),scene_split=self.scene_split.get(),scene_threshold=self.scene_threshold.get(),auto_settings=self.auto_settings.get(),codec=self.codec.get(),encode_preset=self.preset.get(),max_height=self.max_height.get(),target_mb=self.target_mb.get(),crf=self.crf.get(),audio_kbps=self.audio_kbps.get(),cpu_cores=self.cpu_cores.get())
     def start(self): threading.Thread(target=self.run,daemon=True).start()
     def run(self):
         if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None: self.logbox.log("ffmpeg と ffprobe が PATH に必要です"); return
-        root,out=Path(self.input_dir.get().strip()),Path(self.output_dir.get().strip())
+        s=self.settings(); root,out=Path(s.input_dir.strip()),Path(s.output_dir.strip())
         if not root.is_dir(): self.logbox.log(f"入力動画フォルダがありません: {root}"); return
-        try: settings={"codec":self.codec.get(),"preset":self.preset.get(),"max_height":int(self.max_height.get()),"target_mb":float(self.target_mb.get() or 0),"crf":int(self.crf.get()),"audio_kbps":int(self.audio_kbps.get())}; cpu=ProcessCpuLimiter.core_count(self.cpu_cores.get().strip())
+        try: settings={"codec":s.codec,"preset":s.encode_preset,"max_height":int(s.max_height),"target_mb":float(s.target_mb or 0),"crf":int(s.crf),"audio_kbps":int(s.audio_kbps)}; cpu=ProcessCpuLimiter.core_count(s.cpu_cores.strip())
         except ValueError as error: self.logbox.log(f"設定値エラー: {error}"); return
-        videos=sorted((p for p in (root.rglob("*") if self.recursive.get() else root.iterdir()) if p.is_file() and p.suffix.lower() in self.VIDEO_EXTENSIONS),key=lambda p:p.as_posix().casefold()); encoder=VideoReencoder(); self.logbox.log(f"開始: {len(videos)}動画")
-        try: scene_threshold=float(self.scene_threshold.get())
+        videos=sorted((p for p in (root.rglob("*") if s.recursive else root.iterdir()) if p.is_file() and p.suffix.lower() in self.VIDEO_EXTENSIONS),key=lambda p:p.as_posix().casefold()); encoder=VideoReencoder(); self.logbox.log(f"開始: {len(videos)}動画")
+        try: scene_threshold=float(s.scene_threshold)
         except ValueError: self.logbox.log("シーン閾値は数値で指定してください"); return
         if not 0.01 <= scene_threshold <= 0.99: self.logbox.log("シーン閾値は0.01〜0.99で指定してください"); return
         for source in videos:
             target=(out/source.relative_to(root)).with_suffix(".mp4")
             try:
                 target.parent.mkdir(parents=True,exist_ok=True); duration=encoder.duration_seconds(source)
-                if self.auto_settings.get():
+                if s.auto_settings:
                     recommendation=encoder.recommend_settings(encoder.probe_video(source)); settings.update(recommendation); self.logbox.log(f"自動設定: {source.name} {recommendation}")
-                if not self.scene_split.get(): commands=[(target,encoder.build_command(source,target,settings,duration))]
+                if not s.scene_split: commands=[(target,encoder.build_command(source,target,settings,duration))]
                 else:
                     points=[0.0,*encoder.scene_timestamps(source,scene_threshold),duration]; commands=[(target.with_name(f"{target.stem}_scene{index:03d}{target.suffix}"),encoder.build_segment_command(source,target.with_name(f"{target.stem}_scene{index:03d}{target.suffix}"),settings,start,end)) for index,(start,end) in enumerate(zip(points,points[1:]),1) if end-start >= 0.1]; self.logbox.log(f"シーン分割: {len(commands)}区間")
                 for segment_target,command in commands:

@@ -4,6 +4,19 @@ from ..services import *
 from ..widgets.preset_store import PresetStore
 from ..backend.taggui_controller import TagGUIController
 from ..backend.tag_category_splitter import TagCategorySplitter
+from ..backend.folder_tagger_tags import (
+    average_gif_scores,
+    build_excluded_tags,
+    filter_tags,
+    is_taggable_suffix,
+    is_video_path,
+    parse_tag_scores,
+    split_tags,
+)
+from comfyui_support_tools.shared.contracts.folder_tagger_settings import (
+    DEFAULT_EXCLUDE_TAGS,
+    FolderTaggerSettings,
+)
 
 
 class FolderTaggerTab(ttk.Frame):
@@ -11,13 +24,7 @@ class FolderTaggerTab(ttk.Frame):
         "PixAI Tagger": (PIXAI_TAGGER_API_URL, PIXAI_TAGGER_MODEL),
     }
     DEFAULT_OUTPUT = str(WILDCARDS_DIR / "many_prompt_by_artist" / "folder_tags.txt")
-    DEFAULT_EXCLUDE = (
-        "worst quality, low quality, normal quality, lowres, blurry, jpeg artifacts, "
-        "bad anatomy, bad hands, extra fingers, missing fingers, text, error, signature, "
-        "watermark, username, artist name, animal ears, furry, censored, sfw"
-    )
-    IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
-    VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
+    DEFAULT_EXCLUDE = DEFAULT_EXCLUDE_TAGS
 
     def __init__(self, master):
         super().__init__(master, padding=10)
@@ -160,33 +167,57 @@ class FolderTaggerTab(ttk.Frame):
         )
         self._refresh_preset_choices()
 
-    def _preset_values(self):
-        return {
-            "input_dir": self.input_dir.get(),
-            "output_file": self.output_file.get(),
-            "tagger_kind": self.tagger_kind.get(),
-            "api_url": self.api_url.get(),
-            "model": self.model.get(),
-            "threshold": self.threshold.get(),
-            "character_threshold": self.character_threshold.get(),
-            "timeout": self.timeout.get(),
-            "additional": self.additional.get(),
-            "exclude": self.exclude.get(),
-            "recursive": self.recursive.get(),
-            "overwrite": self.overwrite.get(),
-            "gif_average": self.gif_average.get(),
-            "character_crop": self.character_crop.get(),
-            "split_categories": self.split_categories.get(),
-            "tag_videos": self.tag_videos.get(),
-            "video_frames": self.video_frames.get(),
-        }
+    # {
+    #   責務: [settings: 画面のTk変数をFolderTaggerSettingsへ変換する]
+    #   処理: [各入力欄の現在値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [FolderTaggerSettings: 処理へ渡す設定値]
+    #   エラー: [IntVarのvideo_framesが数値でない場合はTclErrorを送出する]
+    # }
+    def settings(self):
+        return FolderTaggerSettings(
+            input_dir=self.input_dir.get(),
+            output_file=self.output_file.get(),
+            tagger_kind=self.tagger_kind.get(),
+            api_url=self.api_url.get(),
+            model=self.model.get(),
+            threshold=self.threshold.get(),
+            character_threshold=self.character_threshold.get(),
+            timeout=self.timeout.get(),
+            additional=self.additional.get(),
+            exclude=self.exclude.get(),
+            recursive=self.recursive.get(),
+            overwrite=self.overwrite.get(),
+            gif_average=self.gif_average.get(),
+            character_crop=self.character_crop.get(),
+            split_categories=self.split_categories.get(),
+            tag_videos=self.tag_videos.get(),
+            video_frames=self.video_frames.get(),
+        )
+
+    # {
+    #   責務: [_tolerant_settings: 数値欄が不正でも読める範囲で現在の設定を作る]
+    #   処理: [各Tk変数を読み、読めない項目は設定契約の既定値で埋める]
+    #   引数: [self: タブ]
+    #   戻り値: [FolderTaggerSettings: 読めた項目は現在値、読めない項目は既定値]
+    #   補足: [プリセット読込専用。実行時はsettings()を使い、不正入力を検出する]
+    # }
+    def _tolerant_settings(self):
+        defaults = FolderTaggerSettings()
+        values = {}
+        for name in FolderTaggerSettings.__dataclass_fields__:
+            try:
+                values[name] = getattr(self, name).get()
+            except tk.TclError:
+                values[name] = getattr(defaults, name)
+        return FolderTaggerSettings(**values)
 
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), self._preset_values())
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem)
             self._refresh_preset_choices()
             self.logbox.log(f"プリセットを保存しました: {path}")
@@ -196,6 +227,7 @@ class FolderTaggerTab(ttk.Frame):
     def load_preset(self):
         try:
             values = self.preset_store.load(self.preset_name.get())
+            settings = FolderTaggerSettings.from_preset(values, self._tolerant_settings())
             for key, variable in (
                 ("input_dir", self.input_dir),
                 ("output_file", self.output_file),
@@ -216,14 +248,10 @@ class FolderTaggerTab(ttk.Frame):
                 ("video_frames", self.video_frames),
             ):
                 if key in values:
-                    variable.set(values[key])
+                    variable.set(getattr(settings, key))
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
-
-    @staticmethod
-    def _split_tags(text):
-        return [tag.strip() for tag in text.split(",") if tag.strip()]
 
     def _apply_tagger_preset(self, _event=None):
         api_url, model = self.TAGGER_PRESETS[self.tagger_kind.get()]
@@ -294,52 +322,18 @@ class FolderTaggerTab(ttk.Frame):
         except Exception as e:
             self.logbox.log(f"❌ Folder Taggerエラー: {type(e).__name__}: {e}")
 
+    # {
+    #   責務: [_tag_scores: API応答からタグ信頼度を得る]
+    #   処理: [1: backendの解析を試す, 2: 得られなければcontextのextract_tagger_tagsで補う]
+    #   引数: [result: API応答のJSON値]
+    #   戻り値: [dict[str, float]: タグ名と信頼度の対応]
+    # }
     @staticmethod
     def _tag_scores(result):
-        def from_value(value):
-            if isinstance(value, dict):
-                direct = {
-                    str(tag).strip(): float(score)
-                    for tag, score in value.items()
-                    if isinstance(score, (int, float)) and str(tag).strip()
-                }
-                if direct:
-                    return direct
-                for key in ("tag", "tags", "caption"):
-                    if key in value:
-                        scores = from_value(value[key])
-                        if scores:
-                            return scores
-            if isinstance(value, list):
-                scores = {}
-                for item in value:
-                    if isinstance(item, dict):
-                        name = item.get("name", item.get("tag"))
-                        score = item.get("confidence", item.get("score", 1.0))
-                        if name is not None and isinstance(score, (int, float)):
-                            scores[str(name).strip()] = float(score)
-                    elif str(item).strip():
-                        scores[str(item).strip()] = 1.0
-                if scores:
-                    return scores
-            if isinstance(value, str):
-                return {tag.strip(): 1.0 for tag in value.split(",") if tag.strip()}
-            return {}
-
-        scores = from_value(result)
+        scores = parse_tag_scores(result)
         if scores:
             return scores
         return {tag: 1.0 for tag in extract_tagger_tags(result)}
-
-    @staticmethod
-    def _average_gif_scores(frame_scores):
-        if not frame_scores:
-            return {}
-        totals = {}
-        for scores in frame_scores:
-            for tag, score in scores.items():
-                totals[tag] = totals.get(tag, 0.0) + float(score)
-        return {tag: score / len(frame_scores) for tag, score in totals.items()}
 
     def _interrogate_bytes(self, data, api_url, model, threshold, character_threshold, timeout):
         encoded = base64.b64encode(data).decode("utf-8")
@@ -457,7 +451,7 @@ class FolderTaggerTab(ttk.Frame):
                 )
         if not frame_scores:
             raise RuntimeError("GIFから処理可能なフレームを取得できませんでした")
-        return self._average_gif_scores(frame_scores), len(frame_scores)
+        return average_gif_scores(frame_scores), len(frame_scores)
 
     # {
     #   責務: [_interrogate_video: 動画から代表frameを抽出してtagger APIで評価する]
@@ -505,58 +499,54 @@ class FolderTaggerTab(ttk.Frame):
             capture.release()
         if not scores:
             raise RuntimeError("動画から処理可能なフレームを取得できませんでした")
-        return self._average_gif_scores(scores), len(scores)
+        return average_gif_scores(scores), len(scores)
 
     def run(self):
         if requests is None:
             raise RuntimeError("requests がインストールされていません")
-        root = Path(self.input_dir.get().strip())
+        # 処理開始時点の入力値を固定し、実行中の画面変更の影響を受けないようにする
+        s = self.settings()
+        root = Path(s.input_dir.strip())
         if not root.is_dir():
             raise FileNotFoundError(f"画像フォルダがありません: {root}")
-        output_text = self.output_file.get().strip()
+        output_text = s.output_file.strip()
         if not output_text:
             raise ValueError("出力TXTを指定してください")
         output = Path(output_text)
-        if output.exists() and not self.overwrite.get():
+        if output.exists() and not s.overwrite:
             raise FileExistsError(f"出力TXTが既にあります: {output}")
 
-        api_url = self.api_url.get().strip().rstrip("/")
+        api_url = s.api_url.strip().rstrip("/")
         if not api_url:
             raise ValueError("API URLを指定してください")
-        model = self.model.get().strip()
+        model = s.model.strip()
         if "/tagger/v1/" in api_url and not model:
             raise ValueError("専用Tagger APIではモデル指定が必要です")
-        threshold = float(self.threshold.get())
+        threshold = float(s.threshold)
         if not 0 <= threshold <= 1:
             raise ValueError("閾値は0から1で指定してください")
-        character_threshold = float(self.character_threshold.get())
+        character_threshold = float(s.character_threshold)
         if not 0 <= character_threshold <= 1:
             raise ValueError("character閾値は0から1で指定してください")
-        timeout = int(self.timeout.get())
+        timeout = int(s.timeout)
         if timeout <= 0:
             raise ValueError("timeoutは1秒以上にしてください")
 
-        iterator = root.rglob("*") if self.recursive.get() else root.iterdir()
+        iterator = root.rglob("*") if s.recursive else root.iterdir()
         images = sorted(
             path
             for path in iterator
-            if path.is_file()
-            and (
-                path.suffix.lower() in self.IMAGE_EXTENSIONS
-                or (self.tag_videos.get() and path.suffix.lower() in self.VIDEO_EXTENSIONS)
-            )
+            if path.is_file() and is_taggable_suffix(path.suffix, s.tag_videos)
         )
         if not images:
             raise FileNotFoundError(f"画像が見つかりません: {root}")
 
-        additional = self._split_tags(self.additional.get())
-        exclude_raw = self._split_tags(self.exclude.get())
-        excluded = set(exclude_raw)
-        excluded.update(tag.replace(" ", "_") for tag in exclude_raw)
+        additional = split_tags(s.additional)
+        excluded = build_excluded_tags(s.exclude)
         output.parent.mkdir(parents=True, exist_ok=True)
         completed = 0
         errors = 0
-        splitter = TagCategorySplitter() if self.split_categories.get() else None
+        splitter = TagCategorySplitter() if s.split_categories else None
         category_lines = {category: [] for category in splitter.CATEGORIES} if splitter else None
         self.logbox.log(f"▶️ Folder Tagger開始: {len(images)}画像")
 
@@ -566,7 +556,7 @@ class FolderTaggerTab(ttk.Frame):
                     break
                 self.logbox.log(f"[{index}/{len(images)}] {image_path}")
                 try:
-                    if image_path.suffix.lower() in self.VIDEO_EXTENSIONS:
+                    if is_video_path(image_path):
                         scores, frame_count = self._interrogate_video(
                             image_path,
                             api_url,
@@ -574,10 +564,10 @@ class FolderTaggerTab(ttk.Frame):
                             threshold,
                             character_threshold,
                             timeout,
-                            self.video_frames.get(),
+                            s.video_frames,
                         )
                         self.logbox.log(f"  動画 {frame_count}フレームを平均")
-                    elif image_path.suffix.lower() == ".gif" and self.gif_average.get():
+                    elif image_path.suffix.lower() == ".gif" and s.gif_average:
                         scores, frame_count = self._interrogate_gif(
                             image_path,
                             api_url,
@@ -585,10 +575,10 @@ class FolderTaggerTab(ttk.Frame):
                             threshold,
                             character_threshold,
                             timeout,
-                            self.character_crop.get(),
+                            s.character_crop,
                         )
                         self.logbox.log(f"  GIF {frame_count}フレームを平均")
-                    elif self.character_crop.get():
+                    elif s.character_crop:
                         from PIL import Image
 
                         with Image.open(image_path) as image:
@@ -607,12 +597,7 @@ class FolderTaggerTab(ttk.Frame):
                         scores = self._interrogate(
                             image_path, api_url, model, threshold, character_threshold, timeout
                         )
-                    tags = [tag for tag, score in scores.items() if score >= threshold]
-                    tags = [
-                        tag
-                        for tag in tags
-                        if tag not in excluded and tag.replace(" ", "_") not in excluded
-                    ]
+                    tags = filter_tags(scores, threshold, excluded)
                     line = ", ".join(additional + tags)
                     destination.write(line + "\n")
                     destination.flush()

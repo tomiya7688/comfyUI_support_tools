@@ -7,7 +7,11 @@ For repository development, use `/development-workflow`. The shared skill lives 
 
 - **署名**: アプリ完成までの作者表記は「Tomiya」。既存表記の一括置換はしない。
 - **無限応答の禁止**: 直前と実質同じ返答、判断待ちだけの返答、同じ通知への3回目以降の個別応答をしない。迷う時は既存の指示・設計書・安全側の既定値で進める。破壊的操作・課金・秘密/権限の変更・必須CIやレビューの迂回だけは確認する。
-- **「次」**: 単独の「次」は、現在の目標に沿う設計または実装を、関連テスト通過・設計書更新済み・コミット可能な単位まで確認なしで進める指示として扱う。
+- **「次」**: 単独の「次」は、現在の目標に沿う設計または実装を、キリのいい所（関連テスト通過・設計書更新済み・コミット可能な単位）まで確認なしで進める指示として扱う。
+- **まとめて進める**: 1回の指示は、キリのいい所まで止まらず進める。往復が増えるほどキャッシュ読み取りの使用量が増える。
+- **決定の自己責任（再発防止）**: 可逆な実装・設計・命名・Issueの扱いの選択は、ユーザーに聞かず自分で決めて、最終報告に理由を1行で書く。Issue・PRの完了判断は、本文の完了条件を1つずつ確認してから行い、未達なら未達と書く。「決めて」「自分で判断しろ」と言われた事項を再度質問しない。ユーザーに聞いてよいのは、外部への公開・削除・課金・権限変更に限る。
+- **skills活用**: コンテキスト削減と品質向上に使えるskill（`/development-workflow`、`/simplify`、`/code-review`、token-shield系など）は積極的に使う。
+- **JSON comment**: 宣言コメントは `doc/コーディング規約.md` の「JSON-like Comment Outs」に従う。正本は `tomiya7688/Json-like-comment-outs`（テンプレート: `docs/jp/TEMPLATE.md`、日本語版が正本）。必要になった時点で `add_repo` で読み取り用に追加して参照する。
 - **待機で使用量を使わない**: 5秒超の前景sleepと確認だけの繰り返しをしない。長い処理は `run_in_background` で実行し、終了通知を待つ。ログは行数を絞って読む。
 - **他ブランチ・他セッションを理由に止まらない**: 衝突しうる変更は確認なしで読み、自分のブランチで統合する。他者の未コミット変更を捨てる操作・強制push・ブランチ削除は確認する。
 - **コメント**: 新規・変更したクラス・関数・メソッドの宣言直前に、日本語キー（責務・処理・引数・戻り値・フィールド・副作用・エラー・補足）の有効なJSONコメントを書く。内部の通常コメントも日本語。既存コードの一括書換えはしない。
@@ -17,3 +21,43 @@ For repository development, use `/development-workflow`. The shared skill lives 
 - **使用量**: 検索対象と出力を絞り、同じファイルの再読込・巨大出力の貼り込みをしない。文脈が約150kを超えたら、目的・現状・証拠・未完了を短くまとめて新セッションへ引き継ぐ。
 - **除外（クラウドでは適用しない）**: Eドライブのworktree規則、共通キュー、学習キュー、Codex経由のWeb調査、複数AIレビューの起動手順（これらはローカルの `E:/projects` 環境の仕組み）。
 <!-- /tomiya-common-rules -->
+
+## PRの作成・承認・マージ（ユーザーが事前に許可済み・確認不要）
+
+このリポジトリ（`tomiya7688/comfyUI_support_tools`）では、ユーザーが次を事前に許可しています。許可を求めず実行します。
+
+- **PR作成**: キリのいい単位の変更で完了ゲートが通ったら、作業ブランチからPRを作る。PRテンプレートがあれば見出しに従う。
+- **承認とマージ**: 次をすべて満たした時だけ、承認してマージする。
+  1. `python tools/completion/completion_gate.py` が通っている。
+  2. 必須CIがすべて成功している。
+  3. `python tools/completion/pr_safety.py <番号>` に stop 項目が無い。
+     - このクラウド環境で `pr_safety.py` がGitHub APIに接続できない時は、MCPで取得したPR・ステータス・チェックランのJSONを `python tools/completion/pr_safety_offline.py --pr-json … --status-json … --checks-json … --allow-prefix …` に渡す。判定規則は同じ（`evaluate` を共用）。
+  4. 差分に意図しない変更が無い。
+- **購読**: PR作成後は確認せずPR活動を購読する。
+
+次の場合は承認・マージせず、理由をユーザーへ報告します。ゲート失敗、CI失敗、pr_safety の stop、競合、想定外の差分。テストの無効化やチェックの迂回はしません。
+
+**対象外（確認が必要）**: `main`/`master` への直接書込み、強制push、ブランチの削除。
+
+## Decision ownership (recurrence prevention) — English
+
+- **Decide reversible choices yourself**: for implementation, design, naming, and how to handle an Issue, make the call without asking the user, and state the reason in one line in the final report. Before declaring an Issue or PR complete, check each completion criterion in its body; if any is unmet, say so.
+- Do not ask again about a matter the user has already told you to decide.
+- Ask the user only before outward-facing or hard-to-reverse actions: publishing, deleting, billing, or permission changes.
+
+## Creating, approving, and merging PRs (pre-authorized by the user; no confirmation needed) — English
+
+In this repository (`tomiya7688/comfyUI_support_tools`), the user has pre-authorized the following. Do them without asking for permission.
+
+- **Create a PR**: when a sensible unit of work passes the completion gate, open a PR from the working branch. If a PR template exists, follow its headings.
+- **Approve and merge**: approve and merge only when all of these hold:
+  1. `python tools/completion/completion_gate.py` passes.
+  2. All required CI checks succeed.
+  3. `python tools/completion/pr_safety.py <number>` reports no stop items.
+     - When `pr_safety.py` cannot reach the GitHub API from this cloud environment, pass the PR, status, and check-run JSON fetched through MCP to `python tools/completion/pr_safety_offline.py --pr-json … --status-json … --checks-json … --allow-prefix …`. The rules are the same (it shares `evaluate`).
+  4. The diff has no unintended changes.
+- **Subscription**: after creating a PR, subscribe to its activity without asking.
+
+If any condition fails (gate failure, CI failure, a pr_safety stop, a conflict, or an unexpected diff), do not approve or merge. Report the reason to the user. Never disable tests or bypass checks.
+
+**Excluded (needs confirmation):** writing directly to `main`/`master`, force pushes, and deleting branches.

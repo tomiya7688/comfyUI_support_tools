@@ -7,6 +7,8 @@ from pathlib import Path
 from ..context import *
 from ..services import *
 from ..widgets.preset_store import PresetStore
+from ..backend.wildcard_reference_index import build_reference_index, reference_key
+from comfyui_support_tools.shared.contracts.wildcard_checker_settings import WildcardCheckerSettings
 
 
 class WildcardCheckerTab(ttk.Frame):
@@ -40,9 +42,18 @@ class WildcardCheckerTab(ttk.Frame):
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面のTk変数をWildcardCheckerSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [WildcardCheckerSettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return WildcardCheckerSettings(root_dir=self.root_dir.get(), auto_fix=self.auto_fix.get())
+
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), {"root_dir": self.root_dir.get(), "auto_fix": self.auto_fix.get()})
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem)
             self._refresh_preset_choices()
             self.logbox.log(f"プリセットを保存しました: {path}")
@@ -51,9 +62,9 @@ class WildcardCheckerTab(ttk.Frame):
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get())
-            self.root_dir.set(values.get("root_dir", self.root_dir.get()))
-            self.auto_fix.set(bool(values.get("auto_fix", self.auto_fix.get())))
+            s = WildcardCheckerSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            self.root_dir.set(s.root_dir)
+            self.auto_fix.set(s.auto_fix)
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
@@ -61,35 +72,14 @@ class WildcardCheckerTab(ttk.Frame):
     def start(self):
         threading.Thread(target=self.run, daemon=True).start()
 
-    @staticmethod
-    def _reference_key(value):
-        normalized = value.strip().replace("\\", "/").strip("/")
-        if not normalized or normalized.startswith("LORA_"):
-            return "", ""
-        if any(part in {"", ".", ".."} for part in normalized.split("/")):
-            return "", ""
-        return normalized, normalized.casefold()
-
-    @staticmethod
-    def _index(root, files):
-        index = {}
-        for path in files:
-            relative = path.relative_to(root).with_suffix("").as_posix()
-            index.setdefault(relative.casefold(), relative)
-            for parent in path.relative_to(root).parents:
-                if parent == Path("."):
-                    continue
-                directory = parent.as_posix()
-                index.setdefault(directory.casefold(), directory)
-        return index
-
     def run(self):
-        root = Path(self.root_dir.get().strip()).expanduser()
+        s = self.settings()
+        root = Path(s.root_dir.strip()).expanduser()
         if not root.is_dir():
             self.logbox.log(f"wildcard rootが存在しません: {root}")
             return
         files = sorted((path for path in root.rglob("*.txt") if path.is_file()), key=lambda path: path.as_posix().casefold())
-        index = self._index(root, files)
+        index = build_reference_index(root, files)
         missing = 0
         repaired = 0
         checked = 0
@@ -103,7 +93,7 @@ class WildcardCheckerTab(ttk.Frame):
             replacements = []
             for match in self.REFERENCE_PATTERN.finditer(original):
                 raw = match.group(1)
-                normalized, key = self._reference_key(raw)
+                normalized, key = reference_key(raw)
                 if not key:
                     continue
                 checked += 1
@@ -112,7 +102,7 @@ class WildcardCheckerTab(ttk.Frame):
                     missing += 1
                     self.logbox.log(f"欠損参照: {path.relative_to(root)} -> __{raw}__")
                     continue
-                if self.auto_fix.get() and raw != canonical:
+                if s.auto_fix and raw != canonical:
                     replacements.append((match.start(1), match.end(1), canonical))
             if replacements:
                 updated = original

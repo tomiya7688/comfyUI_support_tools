@@ -11,7 +11,22 @@ from ..backend.prompt_lora_compatibility import (
     format_prompt_lora_findings,
 )
 from ..services import *
+from ..backend.prompt_generate_settings import preset_values_from_settings, settings_from_preset
 from ..widgets.preset_store import PresetStore
+from src.comfyui_support_tools.shared.contracts.feature_settings import FeatureSettings
+
+
+# {
+#   責務: [_readable_or_none: Tk変数の値を読み、読めない時はNoneを返す]
+#   処理: [variable.get()を試し、Tkの変換エラーならNoneにする]
+#   引数: [variable: 読むTk変数]
+#   戻り値: [object | None: 読めた値。読めない時はNone]
+# }
+def _readable_or_none(variable):
+    try:
+        return variable.get()
+    except tk.TclError:
+        return None
 
 
 class PromptGenerateTab(ttk.Frame):
@@ -139,16 +154,42 @@ class PromptGenerateTab(ttk.Frame):
         return self.comfy_flow.get().strip()
 
     # {
-    #   責務: [_preset_values: 現在のPrompt Generate設定を保存用mappingへ変換する]
-    #   処理: [GUI状態を読み取り, workflowはcapability適合値のみ保存する]
+    #   責務: [_setting_variables: 設定keyとTk variableの対応をpreset順に返す]
+    #   処理: [Tk variableで管理する設定keyを並べ, 本文widgetの値はsettingsで別途読む]
     #   引数: [self: PromptGenerateTab instance]
-    #   戻り値: [dict: プリセット保存値]
+    #   戻り値: [dict: 設定keyからTk variableへの対応]
     # }
-    def _preset_values(self):
+    def _setting_variables(self):
         return {
-            "wildcard_root": self.wildcard_root.get(), "output_dir": self.output_dir.get(), "api_url": self.api_url.get(),
-            "prompt": self._prompt_text(), "negative": self._negative_text(), "width": self.width.get(), "height": self.height.get(),
-            "steps": self.steps.get(), "sampler": self.sampler.get(), "checkpoint": self.checkpoint.get(), "vae_name": self.vae_name.get(), "comfy_flow": self._workflow_value(),
+            "wildcard_root": self.wildcard_root, "output_dir": self.output_dir, "api_url": self.api_url,
+            "width": self.width, "height": self.height, "steps": self.steps,
+            "sampler": self.sampler, "checkpoint": self.checkpoint, "vae_name": self.vae_name,
+            "comfy_flow": self.comfy_flow,
+        }
+
+    # {
+    #   責務: [settings: 現在のGUI値からGUI非依存のPrompt Generate設定snapshotを作る]
+    #   処理: [Tk variableと本文widgetを読み取り, workflowはcapability適合値のみ含めてFeatureSettingsにまとめる]
+    #   引数: [self: PromptGenerateTab instance]
+    #   戻り値: [FeatureSettings: 現在のPrompt Generate設定snapshot]
+    # }
+    def settings(self):
+        values = {key: variable.get() for key, variable in self._setting_variables().items()}
+        values["comfy_flow"] = self._workflow_value()
+        values["prompt"] = self._prompt_text()
+        values["negative"] = self._negative_text()
+        return FeatureSettings(self.settings_id, values)
+
+    # {
+    #   責務: [_model_catalog_snapshot: 現在のモデル候補を実行開始時点の独立したmappingとして返す]
+    #   処理: [checkpoint, unet, lora, vaeの候補listを複製し, 実行中のGUI更新から切り離す]
+    #   引数: [self: PromptGenerateTab instance]
+    #   戻り値: [dict: 生成backendへ渡すmodel_catalog]
+    # }
+    def _model_catalog_snapshot(self):
+        return {
+            key: list(self.model_choices.get(key, []))
+            for key in ("checkpoints", "unets", "loras", "vaes")
         }
 
     def _refresh_preset_choices(self):
@@ -156,7 +197,7 @@ class PromptGenerateTab(ttk.Frame):
 
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), self._preset_values())
+            path = self.preset_store.save(self.preset_name.get(), preset_values_from_settings(self.settings()))
             self.preset_name.set(path.stem)
             self._refresh_preset_choices()
             self.logbox.log(f"プリセットを保存しました: {path}")
@@ -166,11 +207,16 @@ class PromptGenerateTab(ttk.Frame):
     def load_preset(self):
         try:
             values = self.preset_store.load(self.preset_name.get())
-            for key, variable in (("wildcard_root", self.wildcard_root), ("output_dir", self.output_dir), ("api_url", self.api_url), ("width", self.width), ("height", self.height), ("steps", self.steps), ("sampler", self.sampler), ("checkpoint", self.checkpoint), ("vae_name", self.vae_name), ("comfy_flow", self.comfy_flow)):
-                if key in values:
-                    variable.set(values[key])
-            self._set_text(self.prompt, values.get("prompt", self._prompt_text()))
-            self._set_text(self.negative, values.get("negative", self._negative_text()))
+            current = {key: _readable_or_none(var) for key, var in self._setting_variables().items()}
+            current["comfy_flow"] = self.comfy_flow.get()
+            current["prompt"] = self._prompt_text()
+            current["negative"] = self._negative_text()
+            loaded = settings_from_preset(values, current)
+            for key, variable in self._setting_variables().items():
+                if loaded.values[key] is not None:
+                    variable.set(loaded.values[key])
+            self._set_text(self.prompt, loaded.values["prompt"])
+            self._set_text(self.negative, loaded.values["negative"])
             self._apply_flow_checkpoint_choices()
             self._update_lora_compatibility()
             self.logbox.log("プリセットを読み込みました")
@@ -237,40 +283,51 @@ class PromptGenerateTab(ttk.Frame):
         for warning in warnings:
             self.logbox.log(f"API候補: {warning}")
 
+    # {
+    #   責務: [start: 生成開始時点のGUI設定とモデル候補をsnapshotとして固定し, 生成threadへ渡す]
+    #   処理: [settings snapshotとmodel_catalog複製を作成し, 失敗時はlogへ表示して生成を開始しない]
+    #   引数: [self: PromptGenerateTab instance]
+    #   戻り値: []
+    #   副作用: [GUI値の読取り失敗時にlogboxへ記録する]
+    # }
     def start(self):
-        _safe_thread(self.logbox, self.run)
+        try:
+            settings = self.settings()
+            model_catalog = self._model_catalog_snapshot()
+        except Exception as error:
+            self.logbox.log(f"❌ 設定の読み取りに失敗しました: {type(error).__name__}: {error}")
+            return
+        _safe_thread(self.logbox, self.run, settings, model_catalog)
 
     # {
-    #   責務: [run: 入力Promptを展開し, backend capabilityに適合する設定で画像を1枚生成する]
-    #   処理: [入力を検証し, generatorへ共通設定とworkflow設定を渡して生成する]
-    #   引数: [self: PromptGenerateTab instance]
+    #   責務: [run: 開始時のsettings snapshotを使い, 入力Promptを展開してbackend capabilityに適合する設定で画像を1枚生成する]
+    #   処理: [snapshotから入力を検証し, generatorへ共通設定とworkflow設定を渡して生成する]
+    #   引数: [self: PromptGenerateTab instance, settings: 開始時に作成したFeatureSettings snapshot, model_catalog: 開始時に複製したモデル候補mapping]
     #   戻り値: []
     #   エラー: [ValueError: wildcard rootまたはPromptが不正な場合]
     # }
-    def run(self):
-        root = Path(self.wildcard_root.get().strip())
+    def run(self, settings, model_catalog):
+        v = settings.values
+        root = Path(v["wildcard_root"].strip())
         if not root.is_dir():
             raise ValueError(f"wildcard rootディレクトリが存在しません: {root}")
-        source_prompt = self._prompt_text().strip()
+        source_prompt = v["prompt"].strip()
         if not source_prompt:
             raise ValueError("Promptを入力してください")
         self.generator.root_dir = str(root)
         self.generator.wildcard_root_dir = str(root)
-        self.generator.output_dir = self.output_dir.get().strip()
-        self.generator.api_url = self.api_url.get().strip().rstrip("/")
-        self.generator.width = self.width.get()
-        self.generator.height = self.height.get()
-        self.generator.steps = self.steps.get()
-        self.generator.sampler_index = self.sampler.get()
-        self.generator.sd_model_checkpoint = self.checkpoint.get()
-        self.generator.vae_name = self.vae_name.get()
-        self.generator.model_catalog = {
-            key: list(self.model_choices.get(key, []))
-            for key in ("checkpoints", "unets", "loras", "vaes")
-        }
-        self.generator.comfy_flow = self._workflow_value()
+        self.generator.output_dir = v["output_dir"].strip()
+        self.generator.api_url = v["api_url"].strip().rstrip("/")
+        self.generator.width = v["width"]
+        self.generator.height = v["height"]
+        self.generator.steps = v["steps"]
+        self.generator.sampler_index = v["sampler"]
+        self.generator.sd_model_checkpoint = v["checkpoint"]
+        self.generator.vae_name = v["vae_name"]
+        self.generator.model_catalog = model_catalog
+        self.generator.comfy_flow = v["comfy_flow"]
         cache = {}
         prompt = self.generator._expand_text(source_prompt, self.generator.root_dir, wildcard_cache=cache)
-        negative = self.generator._expand_text(self._negative_text(), self.generator.root_dir, wildcard_cache=cache)
+        negative = self.generator._expand_text(v["negative"], self.generator.root_dir, wildcard_cache=cache)
         self.logbox.log(f"展開済み prompt: {prompt}")
         self.generator._generate(prompt=prompt, negative=negative, wildcard_cache=cache)

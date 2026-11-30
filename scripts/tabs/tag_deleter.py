@@ -2,6 +2,7 @@ from ..context import *
 from ..context import _safe_thread
 from ..services import *
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.tag_deleter_settings import TagDeleterSettings
 
 class TagDeleterTab(ttk.Frame):
     DEFAULT_DELETE_TAG = str(INPUT_MODELS_DIR / "tag_deleter" / "tagger_ng_tags_for_character.txt")
@@ -34,14 +35,23 @@ class TagDeleterTab(ttk.Frame):
 
     def _refresh_preset_choices(self): self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面のTk変数をTagDeleterSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [TagDeleterSettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return TagDeleterSettings(delete_tag_path=self.delete_tag_path.get(), prompt_target_path=self.prompt_target_path.get())
+
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), {"delete_tag_path": self.delete_tag_path.get(), "prompt_target_path": self.prompt_target_path.get()}); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset()); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get()); self.delete_tag_path.set(values.get("delete_tag_path", self.delete_tag_path.get())); self.prompt_target_path.set(values.get("prompt_target_path", self.prompt_target_path.get())); self.logbox.log("プリセットを読み込みました")
+            s = TagDeleterSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings()); self.delete_tag_path.set(s.delete_tag_path); self.prompt_target_path.set(s.prompt_target_path); self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
 
     def select_prompt_file(self):
@@ -106,8 +116,9 @@ class TagDeleterTab(ttk.Frame):
         return []
 
     def process_files(self):
-        delete_tag_file = self.delete_tag_path.get().strip()
-        prompt_target = self.prompt_target_path.get().strip()
+        s = self.settings()
+        delete_tag_file = s.delete_tag_path.strip()
+        prompt_target = s.prompt_target_path.strip()
         if not delete_tag_file:
             self.logbox.log("エラー: delete_tag_input が未指定です")
             return

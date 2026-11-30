@@ -117,6 +117,7 @@ classDiagram
         +__init__()
         +_label_probs()
         +score()
+        +region_tag_line()
     }
     class WorkflowModelInput {
     }
@@ -191,6 +192,10 @@ classDiagram
         +apply()
     }
     class PromptLoraFinding {
+    }
+    class SegformerPartSegmenter {
+        +__init__()
+        +segment()
     }
     class StaticSpecGenerator {
         +generate()

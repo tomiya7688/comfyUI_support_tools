@@ -140,6 +140,15 @@ class OutfitCompositionTests(unittest.TestCase):
         ] * 2
         self.assertEqual(compose_person_outfit(frames), ("white", "shirt", "skirt"))
 
+    # {
+    #   責務: [test_single_frame_still_composes: 1枚だけの人物でも服装が作られることを検証する]
+    #   処理: [識別タグと服と色を含む1フレームを渡し、全身の服装が1行で出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_single_frame_still_composes(self):
+        self.assertEqual(build_composed_wildcard("long hair, white, skirt\n"), "white, skirt\n")
+
 
 if __name__ == "__main__":
     unittest.main()

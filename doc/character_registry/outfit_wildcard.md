@@ -43,7 +43,8 @@
 
 - `scripts/backend/outfit_video_pipeline.py` は、長さの確認（ffprobe）→ 抽出時刻 → フレーム抽出（ffmpeg）→ タグ付け → 服装ワイルドカードの順に行います。
 - コマンド実行（`run`）とタグ付け（`tag_image`）は引数で渡します。そのためテストは偽物で行え、実際のffmpegやタグ付けモデルがなくても動きます。
-- 未実装: 実行時に使う `run` の実体（subprocessを使う関数）と、タグ付けモデルの呼び出し、GUIからの実行。
+- 実装済み: 実行時に使う `run` の実体（`scripts/backend/outfit_video_runner.py` の `run_command`。失敗は `CommandError`）。タグ付けは部位ごとの判定（`outfit_part_regions`）と実写判定（`fashionclip_scorer`）を差し込めます。
+- 未実装: GUIからの実行。人物の識別タグ（WDなど）をパイプラインのタグ行へ入れる既定の経路。
 
 ## 第3段階: 人物ごとの全身の服装（実装済み・純粋ロジック）
 
@@ -75,3 +76,9 @@
 - `scripts/backend/segformer_parsing.py` は SegFormer の人体パーシングで部位ごとの矩形を求めます。モデルはユーザーが指定したローカルのフォルダから読みます。
 - ライセンス上の注意: 既定の候補 `mattmdjaga/segformer_b2_clothes` のライセンスは `other`（NVIDIA SegFormer のライセンスと ATR データセットに従う）で、非商用の条件を含む可能性があります。重みはリポジトリに含めず、利用の可否は確認が必要です。
 - 動作確認（サンプル写真）: 上の服とパンツの領域は取れました。ただし、パンツの領域が `coat` と判定される誤りがあり、領域ごとの判定の精度は評価データで確かめる必要があります。
+
+## 第2段階の更新: 枚数の既定値と全身の組み立て
+
+- `run_outfit_video_pipeline` は枚数を省略できます。省略時は長さと1秒あたりの枚数（既定1）から決め、上限（既定60）で止めます（`dense_frame_count`）。
+- 出力は `build_composed_wildcard` による人物ごとの全身の服装です。タグ行には人物の識別タグ（髪色など）を含める必要があります。
+- サンプル動画（5秒）での確認: ffmpeg・ffprobe・SegFormer・FashionCLIPを実際に動かし、9.2秒で `orange, jacket` が出ました。識別タグは検証用の固定値で、精度は未評価です。

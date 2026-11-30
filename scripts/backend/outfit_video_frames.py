@@ -58,3 +58,21 @@ def frame_extract_command(
 # }
 def collect_outfit_wildcard(tag_texts: Sequence[str]) -> str:
     return build_outfit_wildcard("\n".join(text.rstrip("\n") for text in tag_texts))
+
+
+# {
+#   責務: [dense_frame_count: 動画の長さと1秒あたりの枚数から、抽出する枚数を決める]
+#   処理: [1: 引数を検査する, 2: 長さに1秒あたりの枚数を掛けて切り捨てる, 3: 1枚以上で上限以下に収める]
+#   引数: [duration: 動画の長さ（秒）, fps: 1秒あたりに抽出する枚数, maximum: 抽出する枚数の上限]
+#   戻り値: [int: 抽出する枚数（1以上、maximum以下）]
+#   エラー: [ValueError: durationが0以下、fpsが0以下、またはmaximumが1未満の場合]
+#   補足: [長い動画でも上限で止まるため、タグ付けの回数が無制限に増えない]
+# }
+def dense_frame_count(duration: float, fps: float = 1.0, maximum: int = 60) -> int:
+    if duration <= 0:
+        raise ValueError("duration must be positive")
+    if fps <= 0:
+        raise ValueError("fps must be positive")
+    if maximum < 1:
+        raise ValueError("maximum must be at least 1")
+    return max(1, min(maximum, int(duration * fps)))

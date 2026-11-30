@@ -70,9 +70,10 @@ class OutfitVideoPipelineTests(unittest.TestCase):
             Path(command[-1]).write_bytes(b"png")
             return ""
 
+        # 人物の識別タグ（long hair）を含め、同じ人物の2フレームとして全身の服装にまとめる
         tags_by_name = {
-            "frame_000.png": "1girl, white, skirt",
-            "frame_001.png": "1girl, skirt, white",
+            "frame_000.png": "long hair, white, skirt",
+            "frame_001.png": "long hair, skirt, white",
         }
 
         # {
@@ -97,6 +98,48 @@ class OutfitVideoPipelineTests(unittest.TestCase):
         self.assertEqual(result, "white, skirt\n")
         self.assertEqual(calls[0][0], "ffprobe")
         self.assertEqual([c[0] for c in calls[1:]], ["ffmpeg", "ffmpeg"])
+
+    # {
+    #   責務: [test_pipeline_default_count_follows_duration: 枚数を省略した時、長さから決めた枚数だけ抽出することを検証する]
+    #   処理: [長さ5秒の偽の動画で枚数を省略し、ffmpegが5回呼ばれることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_pipeline_default_count_follows_duration(self):
+        calls: list[list[str]] = []
+
+        # {
+        #   責務: [fake_run: コマンドの代わりに記録し、ffprobeには長さ、ffmpegには画像ファイルを作る]
+        #   処理: [呼び出しを記録し、ffprobeなら5秒を返し、それ以外は出力先に画像を書く]
+        #   引数: [command: 実行するコマンドの引数列]
+        #   戻り値: [str: 標準出力の代わりの文字列]
+        # }
+        def fake_run(command):
+            calls.append(list(command))
+            if command[0] == "ffprobe":
+                return "5.0\n"
+            Path(command[-1]).write_bytes(b"png")
+            return ""
+
+        # {
+        #   責務: [fake_tag: 人物と服装のタグ行を返す]
+        #   処理: [固定のタグ行を返す]
+        #   引数: [path: 画像のパス]
+        #   戻り値: [str: タグ行]
+        # }
+        def fake_tag(path: Path) -> str:
+            return "long hair, white, skirt"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_outfit_video_pipeline(
+                "in.mp4",
+                ffmpeg="ffmpeg",
+                ffprobe="ffprobe",
+                workdir=Path(tmp) / "frames",
+                run=fake_run,
+                tag_image=fake_tag,
+            )
+        self.assertEqual(len([c for c in calls if c[0] == "ffmpeg"]), 5)
 
 
 if __name__ == "__main__":

@@ -43,7 +43,8 @@ This page describes the design of a process that takes only the outfit tags from
 
 - `scripts/backend/outfit_video_pipeline.py` runs: video length (ffprobe) → extraction times → frame extraction (ffmpeg) → tagging → outfit wildcard.
 - Command execution (`run`) and tagging (`tag_image`) are passed in as arguments. Tests can use fakes, so the flow runs without real ffmpeg or a tagging model.
-- Not yet implemented: a concrete `run` (a subprocess-based function), calling a real tagging model, and running from the GUI.
+- Implemented: the concrete `run` (`run_command` in `scripts/backend/outfit_video_runner.py`; failures raise `CommandError`). Tagging can use the part-based classification (`outfit_part_regions`) and the photo classifier (`fashionclip_scorer`).
+- Not yet implemented: running from the GUI, and the default route that puts identity tags (for example from WD) into the pipeline's tag lines.
 
 ## Stage 3: full outfit per person (implemented, pure logic)
 
@@ -75,3 +76,9 @@ This page describes the design of a process that takes only the outfit tags from
 - `scripts/backend/segformer_parsing.py` gets per-part boxes with SegFormer human parsing. The model is read from a local folder that the user specifies.
 - License note: the default candidate `mattmdjaga/segformer_b2_clothes` is licensed `other` (it follows the NVIDIA SegFormer license and the ATR dataset), which may include non-commercial terms. Weights are not included in the repository, and whether they may be used needs confirmation.
 - Sample-photo check: upper and pants regions were found. However, the pants region was classified as `coat`, so per-region accuracy must be measured with labeled data.
+
+## Stage 2 update: default frame count and full-outfit composition
+
+- `run_outfit_video_pipeline` accepts an omitted frame count. When omitted, the count comes from the duration and frames per second (default 1), capped at a maximum (default 60) by `dense_frame_count`.
+- The output is a per-person full outfit built by `build_composed_wildcard`. Tag lines must include identity tags (such as hair color).
+- Sample video (5 seconds): ffmpeg, ffprobe, SegFormer, and FashionCLIP were run for real. It took 9.2 seconds and produced `orange, jacket`. The identity tag was a fixed stand-in for verification; accuracy has not been evaluated.

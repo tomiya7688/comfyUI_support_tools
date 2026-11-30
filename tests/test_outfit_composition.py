@@ -149,6 +149,17 @@ class OutfitCompositionTests(unittest.TestCase):
     def test_single_frame_still_composes(self):
         self.assertEqual(build_composed_wildcard("long hair, white, skirt\n"), "white, skirt\n")
 
+    # {
+    #   責務: [test_empty_or_no_outfit_input_returns_empty: 空の入力や服装タグの無い入力で、エラーにならず空の結果を返すことを検証する]
+    #   処理: [空文字・空行だけ・人物と文脈のタグだけの入力を渡し、どれも空の文字列になることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_empty_or_no_outfit_input_returns_empty(self):
+        self.assertEqual(build_composed_wildcard(""), "")
+        self.assertEqual(build_composed_wildcard("\n\n"), "")
+        self.assertEqual(build_composed_wildcard("long hair, blue eyes, standing\n"), "")
+
 
 if __name__ == "__main__":
     unittest.main()

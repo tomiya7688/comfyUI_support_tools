@@ -28,7 +28,9 @@ class FashionClipScorer:
         from transformers import CLIPModel, CLIPProcessor
 
         self.torch = torch
-        self.model = CLIPModel.from_pretrained(model_name).eval()
+        self.model = CLIPModel.from_pretrained(model_name)
+        # 推論モード（重みの更新と学習の挙動を止める）にする
+        self.model.train(False)
         self.processor = CLIPProcessor.from_pretrained(model_name)
 
     # {
@@ -43,7 +45,7 @@ class FashionClipScorer:
             inputs = self.processor(text=texts, images=image, return_tensors="pt", padding=True)
             logits = self.model(**inputs).logits_per_image
             probs = logits.softmax(dim=-1)[0].tolist()
-        return dict(zip(labels, probs))
+        return dict(zip(labels, probs, strict=True))
 
     # {
     #   責務: [score: 1枚の画像について、服の確率と色の確率を返す]

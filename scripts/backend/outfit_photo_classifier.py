@@ -97,6 +97,12 @@ def make_photo_tag_image(
     score_image: Callable[[Path], tuple[Mapping[str, float], Mapping[str, float]]],
     threshold: float = 0.3,
 ) -> Callable[[Path], str]:
+    # {
+    #   責務: [tag_image: 1枚の画像から判定し、タグ行を返す]
+    #   処理: [1: 判定関数で服と色の確率を求める, 2: 確率からタグ行を作る]
+    #   引数: [path: 画像のパス]
+    #   戻り値: [str: タグ行。服が無ければ空文字]
+    # }
     def tag_image(path: Path) -> str:
         garment_probs, color_probs = score_image(path)
         return photo_tag_line(garment_probs, color_probs, threshold)

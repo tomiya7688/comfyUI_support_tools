@@ -6,7 +6,6 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.backend.outfit_composition import build_composed_wildcard
 from scripts.backend.outfit_video_pipeline import run_outfit_video_pipeline
 from scripts.backend.outfit_video_runner import run_command
 

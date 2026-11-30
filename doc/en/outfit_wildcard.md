@@ -68,3 +68,10 @@ This page describes the design of a process that takes only the outfit tags from
   - Garments and colors are classified on the whole image. Per-part crops from human parsing are not implemented, so garments can be confused.
   - Garments outside the taxonomy (cardigan, blazer, sneakers, and so on) are mapped to the nearest garment word, so fine differences are lost.
   - Accuracy has not been evaluated. Use real labeled data (REQ-001) to choose the threshold.
+
+## Stage 3 addendum: per-part photo classification (human parsing)
+
+- `scripts/backend/outfit_part_regions.py` groups human-parsing parts (upper clothes, dress, pants, skirt, shoes) into garment regions (upper, lower, shoes), classifies each region, and joins the results into one line. Non-garment parts such as background and face are not classified.
+- `scripts/backend/segformer_parsing.py` gets per-part boxes with SegFormer human parsing. The model is read from a local folder that the user specifies.
+- License note: the default candidate `mattmdjaga/segformer_b2_clothes` is licensed `other` (it follows the NVIDIA SegFormer license and the ATR dataset), which may include non-commercial terms. Weights are not included in the repository, and whether they may be used needs confirmation.
+- Sample-photo check: upper and pants regions were found. However, the pants region was classified as `coat`, so per-region accuracy must be measured with labeled data.

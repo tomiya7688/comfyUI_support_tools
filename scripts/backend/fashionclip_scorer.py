@@ -5,7 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from scripts.backend.outfit_photo_classifier import COLOR_LABELS, GARMENT_LABEL_TAGS
+from scripts.backend.outfit_photo_classifier import (
+    COLOR_LABELS,
+    GARMENT_LABEL_TAGS,
+    photo_tag_line,
+)
 
 DEFAULT_MODEL = "patrickjohncyh/fashion-clip"
 
@@ -62,3 +66,20 @@ class FashionClipScorer:
         garment_probs = self._label_probs(image, tuple(GARMENT_LABEL_TAGS), "a photo of a {}")
         color_probs = self._label_probs(image, COLOR_LABELS, "a photo of a {} piece of clothing")
         return garment_probs, color_probs
+
+    # {
+    #   責務: [region_tag_line: 画像の指定した矩形だけを判定し、タグ行を返す]
+    #   処理: [1: 画像を開いて矩形で切り抜く, 2: 切り抜きの服と色の確率を求める, 3: 閾値以上のタグ行にする]
+    #   引数: [path: 画像のパス, box: 切り抜く矩形（x0, y0, x1, y1）, threshold: 採用する最低確率]
+    #   戻り値: [str: タグ行。服が無ければ空文字]
+    # }
+    def region_tag_line(
+        self, path: Path, box: tuple[int, int, int, int], threshold: float = 0.3
+    ) -> str:
+        from PIL import Image
+
+        with Image.open(path) as opened:
+            crop = opened.convert("RGB").crop(box)
+        garment_probs = self._label_probs(crop, tuple(GARMENT_LABEL_TAGS), "a photo of a {}")
+        color_probs = self._label_probs(crop, COLOR_LABELS, "a photo of a {} piece of clothing")
+        return photo_tag_line(garment_probs, color_probs, threshold)

@@ -8,6 +8,10 @@ from collections.abc import Sequence
 DEFAULT_TIMEOUT_SECONDS = 600.0
 
 
+# {
+#   責務: [CommandError: 外部コマンドが失敗した（0以外で終了、時間切れ、起動できない）ことを表す例外]
+#   フィールド: [なし: メッセージのみを持つ]
+# }
 class CommandError(RuntimeError):
     """外部コマンドが0以外で終了した、または時間内に終わらなかった時の例外。"""
 

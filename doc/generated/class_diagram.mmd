@@ -179,6 +179,9 @@ classDiagram
         +payload()
         +correct()
     }
+    class CommandError {
+    }
+    RuntimeError <|-- CommandError
     class PixAITaggerServer {
         +__init__()
         +_write_log()

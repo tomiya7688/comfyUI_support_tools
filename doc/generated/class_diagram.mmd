@@ -179,6 +179,8 @@ classDiagram
         +payload()
         +correct()
     }
+    class OutfitVideoJob {
+    }
     class CommandError {
     }
     RuntimeError <|-- CommandError
@@ -417,6 +419,14 @@ classDiagram
         +load_preset()
     }
     ttk.Frame <|-- OllamaPromptTab
+    class OutfitWildcardTab {
+        +__init__()
+        +_build()
+        +job()
+        +run_thread()
+        +run()
+    }
+    ttk.Frame <|-- OutfitWildcardTab
     class PromptGenerateTab {
         +__init__()
         +_build()

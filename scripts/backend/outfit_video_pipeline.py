@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from scripts.backend.outfit_composition import build_composed_wildcard
 from scripts.backend.outfit_video_frames import (
-    collect_outfit_wildcard,
+    dense_frame_count,
     frame_extract_command,
     sample_frame_times,
 )
@@ -46,29 +47,32 @@ def parse_duration(text: str) -> float:
 
 
 # {
-#   責務: [run_outfit_video_pipeline: 動画から服装ワイルドカードを作る一連の処理を順に実行する]
-#   処理: [1: 長さを調べる, 2: 等間隔の時刻を決める, 3: 各時刻のフレームを書き出す, 4: 各フレームをタグ付けする, 5: 結果を服装ワイルドカードにまとめる]
-#   引数: [video: 動画のパス, count: 抽出する枚数, ffmpeg: ffmpegの実行ファイル, ffprobe: ffprobeの実行ファイル, workdir: フレームを書き出すフォルダ, run: コマンドを実行して標準出力を返す関数, tag_image: 画像のパスからタグ付け結果テキストを返す関数]
+#   責務: [run_outfit_video_pipeline: 動画から全身の服装ワイルドカードを作る一連の処理を順に実行する]
+#   処理: [1: 長さを調べる, 2: 枚数を決める（省略時は長さと1秒あたりの枚数から）, 3: 等間隔の時刻を決める, 4: 各時刻のフレームを書き出す, 5: 各フレームをタグ付けする, 6: 人物ごとに全身の服装にまとめる]
+#   引数: [video: 動画のパス, count: 抽出する枚数（Noneなら長さとfpsから決める）, ffmpeg: ffmpegの実行ファイル, ffprobe: ffprobeの実行ファイル, workdir: フレームを書き出すフォルダ, run: コマンドを実行して標準出力を返す関数, tag_image: 画像のパスからタグ行（人物の識別タグと服装のタグを含む）を返す関数, fps: 省略時に1秒あたり抽出する枚数, maximum: 省略時に抽出する枚数の上限]
 #   戻り値: [str: 1行1服装のワイルドカードテキスト]
 #   エラー: [ValueError: 長さが不正、または枚数が1未満の場合]
-#   補足: [実際のコマンド実行とタグ付けは引数で渡すため、テストでは偽物に置き換えられる]
+#   補足: [タグ行に人物の識別タグが無いフレームは組み立てに使われない。実際のコマンド実行とタグ付けは引数で渡すため、テストでは偽物に置き換えられる]
 # }
 def run_outfit_video_pipeline(
     video: str,
-    count: int,
+    count: int | None = None,
     *,
     ffmpeg: str,
     ffprobe: str,
     workdir: Path,
     run: Callable[[Sequence[str]], str],
     tag_image: Callable[[Path], str],
+    fps: float = 1.0,
+    maximum: int = 60,
 ) -> str:
     duration = parse_duration(run(probe_duration_command(ffprobe, video)))
-    times = sample_frame_times(duration, count)
+    frame_count = count if count is not None else dense_frame_count(duration, fps, maximum)
+    times = sample_frame_times(duration, frame_count)
     workdir.mkdir(parents=True, exist_ok=True)
-    tag_texts: list[str] = []
+    tag_lines: list[str] = []
     for index, time_seconds in enumerate(times):
         frame_path = workdir / f"frame_{index:03d}.png"
         run(frame_extract_command(ffmpeg, video, time_seconds, str(frame_path)))
-        tag_texts.append(tag_image(frame_path))
-    return collect_outfit_wildcard(tag_texts)
+        tag_lines.append(tag_image(frame_path))
+    return build_composed_wildcard("\n".join(tag_lines) + "\n")

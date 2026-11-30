@@ -57,3 +57,14 @@ This page describes the design of a process that takes only the outfit tags from
   - Garments such as `sneakers` or `cardigan` are not recognized, because the taxonomy does not classify them as outfits (extending the taxonomy is separate work).
   - Person grouping depends only on identity tags, so different people with the same hair and eye colors are treated as one person.
 - Not yet implemented: outfit classification for real photos (human parsing and a garment classifier), dense frame extraction as the default, and running from the GUI.
+
+## Stage 3 addendum: photo garment classification (FashionCLIP)
+
+- `scripts/backend/outfit_photo_classifier.py` turns per-label probabilities (garments and colors) into a tag line. It keeps labels at or above a threshold (default 0.3). Garment labels are mapped to garment words that the taxonomy classifies as outfit (for example sneakers → shoes, jeans → pants).
+- `scripts/backend/fashionclip_scorer.py` runs zero-shot classification with FashionCLIP (`patrickjohncyh/fashion-clip`). torch and transformers are loaded only when used. On CPU it takes about 0.2 seconds per image (measured on a sample photo).
+- The classifier is passed in as a function, so tests use fake probabilities.
+- Identity tags (such as hair color) are not part of the classifier output, so this must be combined with another tagger (such as WD) that provides them.
+- Known limitations:
+  - Garments and colors are classified on the whole image. Per-part crops from human parsing are not implemented, so garments can be confused.
+  - Garments outside the taxonomy (cardigan, blazer, sneakers, and so on) are mapped to the nearest garment word, so fine differences are lost.
+  - Accuracy has not been evaluated. Use real labeled data (REQ-001) to choose the threshold.

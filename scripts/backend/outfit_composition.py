@@ -84,6 +84,9 @@ def compose_person_outfit(
 ) -> tuple[str, ...] | None:
     outfits = [extract_outfit_tags(tags) for tags in frames]
     total = len(outfits)
+    # フレームが最低数より少ない時（短い動画や1枚だけ）は、その枚数を最低数とする。
+    # そうしないと1枚の動画から服装が一切作られない。
+    min_count = min(min_count, total)
     counts: Counter[str] = Counter()
     for outfit in outfits:
         counts.update(set(outfit))

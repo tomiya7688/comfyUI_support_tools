@@ -67,6 +67,17 @@ class OutfitVideoRunnerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dense_frame_count(10.0, maximum=0)
 
+    # {
+    #   責務: [test_run_command_reports_failure_on_undecodable_output: デコードできない出力があっても、終了コードの失敗をCommandErrorにすることを検証する]
+    #   処理: [UTF-8でないバイトを標準エラーに出して終了コード2で終わるコマンドを実行し、CommandErrorになることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_run_command_reports_failure_on_undecodable_output(self):
+        script = "import sys; sys.stderr.buffer.write(b'\\xff'); sys.exit(2)"
+        with self.assertRaises(CommandError):
+            run_command([sys.executable, "-c", script])
+
 
 if __name__ == "__main__":
     unittest.main()

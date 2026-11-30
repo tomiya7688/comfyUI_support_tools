@@ -29,7 +29,8 @@ def run_command(command: Sequence[str], timeout_seconds: float = DEFAULT_TIMEOUT
         completed = subprocess.run(
             list(command),
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout_seconds,
             check=False,
         )

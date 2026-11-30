@@ -44,7 +44,7 @@ This page describes the design of a process that takes only the outfit tags from
 - `scripts/backend/outfit_video_pipeline.py` runs: video length (ffprobe) → extraction times → frame extraction (ffmpeg) → tagging → outfit wildcard.
 - Command execution (`run`) and tagging (`tag_image`) are passed in as arguments. Tests can use fakes, so the flow runs without real ffmpeg or a tagging model.
 - Implemented: the concrete `run` (`run_command` in `scripts/backend/outfit_video_runner.py`; failures raise `CommandError`). Tagging can use the part-based classification (`outfit_part_regions`) and the photo classifier (`fashionclip_scorer`).
-- Not yet implemented: running from the GUI.
+- Implemented: running from the GUI (the "Outfit wildcard" tab in the main GUI). Only `scripts/tabs/outfit_wildcard.py` uses Tk; the processing lives in `scripts/backend/outfit_video_job.py`, which does not depend on Tk.
 
 ## Stage 3: full outfit per person (implemented, pure logic)
 
@@ -88,3 +88,9 @@ This page describes the design of a process that takes only the outfit tags from
 - `scripts/backend/outfit_frame_tags.py` keeps only identity tags (hair color, eye color, and so on) from WD's output and puts them before the outfit tag line in one line.
 - `scripts/backend/wd_tagger.py` runs the WD tagger with ONNX Runtime. The model and vocabulary are read from a local folder that the user specifies; weights are not included in the repository.
 - Sample video check (5 seconds): WD (identity tags `brown_hair` and `brown_eyes`), SegFormer, FashionCLIP, and ffmpeg were run for real. It took 40 seconds and produced `orange, jacket`. Accuracy has not been evaluated.
+
+## Stage 2 update: running from the GUI
+
+- In the "Outfit wildcard" tab of the main GUI, specify videos (one per line), the output file, the work folder, the WD and SegFormer folders, FashionCLIP, and frames per second, the maximum count, and the threshold, then run.
+- Processing is in `scripts/backend/outfit_video_job.py`, which does not depend on Tk. Results from several videos are merged without duplicates, ignoring order, into one output file.
+- Check (sample video, tab run on Xvfb): with the real models, `orange, jacket` was written to the output file (108 seconds including model loading).

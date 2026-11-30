@@ -1,3 +1,4 @@
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
@@ -32,6 +33,7 @@ class OutfitWildcardTab(ttk.Frame):
         self.fps = tk.StringVar(value="1.0")
         self.maximum = tk.StringVar(value="60")
         self.threshold = tk.StringVar(value="0.3")
+        self._running = threading.Lock()
         self._build()
 
     # {
@@ -101,13 +103,28 @@ class OutfitWildcardTab(ttk.Frame):
         )
 
     # {
-    #   責務: [run_thread: 実行を別スレッドで始める]
-    #   処理: [エラーをログに出す安全な起動関数で run を呼ぶ]
+    #   責務: [run_thread: 実行を別スレッドで始める。実行中の再実行は受け付けない]
+    #   処理: [1: 実行中のロックを取れなければ案内を出して終わる, 2: エラーをログに出す安全な起動関数で run を呼ぶ]
     #   引数: [self: タブ]
     #   戻り値: []
     # }
     def run_thread(self):
-        _safe_thread(self.logbox, self.run)
+        if not self._running.acquire(blocking=False):
+            self.logbox.log("実行中です。終わってから押してください")
+            return
+        _safe_thread(self.logbox, self._run_locked)
+
+    # {
+    #   責務: [_run_locked: 実行ロックを保ったまま run を呼び、終わったら必ず解放する]
+    #   処理: [1: run を呼ぶ, 2: 成功・失敗にかかわらずロックを解放する]
+    #   引数: [self: タブ]
+    #   戻り値: []
+    # }
+    def _run_locked(self):
+        try:
+            self.run()
+        finally:
+            self._running.release()
 
     # {
     #   責務: [run: 画面の設定で服装ワイルドカードを作り、出力ファイルに書く]

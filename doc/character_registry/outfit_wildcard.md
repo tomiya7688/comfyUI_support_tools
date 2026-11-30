@@ -44,7 +44,7 @@
 - `scripts/backend/outfit_video_pipeline.py` は、長さの確認（ffprobe）→ 抽出時刻 → フレーム抽出（ffmpeg）→ タグ付け → 服装ワイルドカードの順に行います。
 - コマンド実行（`run`）とタグ付け（`tag_image`）は引数で渡します。そのためテストは偽物で行え、実際のffmpegやタグ付けモデルがなくても動きます。
 - 実装済み: 実行時に使う `run` の実体（`scripts/backend/outfit_video_runner.py` の `run_command`。失敗は `CommandError`）。タグ付けは部位ごとの判定（`outfit_part_regions`）と実写判定（`fashionclip_scorer`）を差し込めます。
-- 未実装: GUIからの実行。人物の識別タグ（WDなど）をパイプラインのタグ行へ入れる既定の経路。
+- 未実装: GUIからの実行。
 
 ## 第3段階: 人物ごとの全身の服装（実装済み・純粋ロジック）
 
@@ -82,3 +82,9 @@
 - `run_outfit_video_pipeline` は枚数を省略できます。省略時は長さと1秒あたりの枚数（既定1）から決め、上限（既定60）で止めます（`dense_frame_count`）。
 - 出力は `build_composed_wildcard` による人物ごとの全身の服装です。タグ行には人物の識別タグ（髪色など）を含める必要があります。
 - サンプル動画（5秒）での確認: ffmpeg・ffprobe・SegFormer・FashionCLIPを実際に動かし、9.2秒で `orange, jacket` が出ました。識別タグは検証用の固定値で、精度は未評価です。
+
+## 第2段階の更新: 人物の識別タグ（WD）を既定の経路につなぐ
+
+- `scripts/backend/outfit_frame_tags.py` は、WDの判定から識別タグ（髪色・目色など）だけを取り出し、服装のタグ行の前に1行にまとめます。
+- `scripts/backend/wd_tagger.py` は WD タガーをONNX Runtimeで動かします。モデルと語彙はユーザーが指定したローカルのフォルダから読み、重みはリポジトリに含めません。
+- 動作確認（サンプル動画・5秒）: WD（識別タグ `brown_hair`・`brown_eyes`）、SegFormer、FashionCLIP、ffmpegを実際に動かし、40秒で `orange, jacket` が出ました。精度は未評価です。

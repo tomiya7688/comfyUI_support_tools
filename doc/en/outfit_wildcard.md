@@ -44,7 +44,7 @@ This page describes the design of a process that takes only the outfit tags from
 - `scripts/backend/outfit_video_pipeline.py` runs: video length (ffprobe) → extraction times → frame extraction (ffmpeg) → tagging → outfit wildcard.
 - Command execution (`run`) and tagging (`tag_image`) are passed in as arguments. Tests can use fakes, so the flow runs without real ffmpeg or a tagging model.
 - Implemented: the concrete `run` (`run_command` in `scripts/backend/outfit_video_runner.py`; failures raise `CommandError`). Tagging can use the part-based classification (`outfit_part_regions`) and the photo classifier (`fashionclip_scorer`).
-- Not yet implemented: running from the GUI, and the default route that puts identity tags (for example from WD) into the pipeline's tag lines.
+- Not yet implemented: running from the GUI.
 
 ## Stage 3: full outfit per person (implemented, pure logic)
 
@@ -82,3 +82,9 @@ This page describes the design of a process that takes only the outfit tags from
 - `run_outfit_video_pipeline` accepts an omitted frame count. When omitted, the count comes from the duration and frames per second (default 1), capped at a maximum (default 60) by `dense_frame_count`.
 - The output is a per-person full outfit built by `build_composed_wildcard`. Tag lines must include identity tags (such as hair color).
 - Sample video (5 seconds): ffmpeg, ffprobe, SegFormer, and FashionCLIP were run for real. It took 9.2 seconds and produced `orange, jacket`. The identity tag was a fixed stand-in for verification; accuracy has not been evaluated.
+
+## Stage 2 update: identity tags (WD) on the default route
+
+- `scripts/backend/outfit_frame_tags.py` keeps only identity tags (hair color, eye color, and so on) from WD's output and puts them before the outfit tag line in one line.
+- `scripts/backend/wd_tagger.py` runs the WD tagger with ONNX Runtime. The model and vocabulary are read from a local folder that the user specifies; weights are not included in the repository.
+- Sample video check (5 seconds): WD (identity tags `brown_hair` and `brown_eyes`), SegFormer, FashionCLIP, and ffmpeg were run for real. It took 40 seconds and produced `orange, jacket`. Accuracy has not been evaluated.

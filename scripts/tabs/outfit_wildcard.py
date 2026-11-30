@@ -1,9 +1,11 @@
-from ..context import *
-from ..context import _safe_thread
-from ..services import *
+import tkinter as tk
+from pathlib import Path
+from tkinter import ttk
+
 from ..backend.outfit_video_job import OutfitVideoJob, build_default_tag_image, run_outfit_video_job
-from ..widgets.log_box import LogBox
+from ..context import _safe_thread
 from ..widgets.labeled_path_row import LabeledPathRow
+from ..widgets.log_box import LogBox
 
 DEFAULT_FASHIONCLIP = "patrickjohncyh/fashion-clip"
 

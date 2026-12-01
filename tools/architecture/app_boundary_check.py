@@ -47,11 +47,17 @@ def is_venv_python_source(value: ast.AST) -> bool:
         return True
     if not isinstance(value, (ast.BinOp, ast.Call)):
         return False
-    for sub in ast.walk(value):
-        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
-            if any(marker in sub.value for marker in PYTHON_PATH_MARKERS):
-                return True
-    return False
+    # 文字列の部品を書かれた順に「/」でつなぎ、'bin' / 'python' のように分けた組み立ても同じ目印で見る
+    constants = sorted(
+        (
+            sub
+            for sub in ast.walk(value)
+            if isinstance(sub, ast.Constant) and isinstance(sub.value, str)
+        ),
+        key=lambda sub: (sub.lineno, sub.col_offset),
+    )
+    joined = "/".join(sub.value for sub in constants)
+    return any(marker in joined for marker in PYTHON_PATH_MARKERS)
 
 
 # {
@@ -191,6 +197,18 @@ def scan_source(path: str, source: str) -> list[Violation]:
 
 
 # {
+#   責務: [assigned_names: 代入文（通常の代入・型注釈付きの代入）の左辺の名前を集める]
+#   処理: [1: 通常の代入は、名前の左辺をすべて集める, 2: 型注釈付きの代入は、名前の左辺を1つ集める, 3: 名前でない左辺は無視する]
+#   引数: [node: 代入文の構文ノード]
+#   戻り値: [list[str]: 左辺の名前の一覧]
+# }
+def assigned_names(node: ast.Assign | ast.AnnAssign) -> list[str]:
+    if isinstance(node, ast.AnnAssign):
+        return [node.target.id] if isinstance(node.target, ast.Name) else []
+    return [target.id for target in node.targets if isinstance(target, ast.Name)]
+
+
+# {
 #   責務: [_launch_violations: 関数ごとに、起動の呼び出しへ venv や実行環境の Python のパスが渡る箇所を見つける]
 #   処理: [1: モジュールと各関数の範囲を順に見る, 2: 起動を表す呼び出しごとに、引数に直接書かれた Python パスか、その時点で危険な名前を探す, 3: 見つけた箇所を ARCH005 にする]
 #   引数: [path: 解析するファイルのパス, tree: 解析済みの構文木]
@@ -209,14 +227,9 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
         direct = {id(statement) for statement in getattr(scope, "body", [])}
         assigns = sorted(
             (
-                (
-                    node.lineno,
-                    [target.id for target in node.targets if isinstance(target, ast.Name)],
-                    node.value,
-                    id(node) not in direct,
-                )
+                (node.lineno, assigned_names(node), node.value, id(node) not in direct)
                 for node in nodes
-                if isinstance(node, ast.Assign)
+                if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
             ),
             key=lambda item: item[0],
         )

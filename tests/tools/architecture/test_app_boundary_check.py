@@ -176,6 +176,36 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_path_built_from_components_is_detected: 'bin' / 'python' のように部品に分けて組み立てたパスを検出することを検証する]
+    #   処理: [Path(root) / 'bin' / 'python' を変数に入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_path_built_from_components_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = Path(root) / 'bin' / 'python'\n"
+            "subprocess.Popen([str(python), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
+    #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_annotated_assignment_is_tracked(self):
+        source = (
+            "import subprocess\n"
+            "python: Path = venv_python(root)\n"
+            "subprocess.Popen([str(python), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_reassignment_to_safe_value_clears_taint: 危険なパスを安全な値へ入れ替えた後の起動を誤検出しないことを検証する]
     #   処理: [venv_python の後に packaged_executable で同じ名前を入れ替えてから起動するソースを解析し、違反が無いことを確認する]
     #   引数: [self: テストcase]

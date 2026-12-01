@@ -335,6 +335,22 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
 
     # {
+    #   責務: [test_path_normalization_keeps_taint: 危険なパスを resolve() などで正規化した後も、危険として追うことを検証する]
+    #   処理: [venv_python の結果を resolve() して変数に入れ、起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_path_normalization_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "executable = python.resolve()\n"
+            "subprocess.Popen([str(executable), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

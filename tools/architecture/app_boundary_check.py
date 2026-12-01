@@ -115,7 +115,7 @@ def scope_statements(scope: ast.AST) -> Iterator[ast.AST]:
 # }
 def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
     if isinstance(value, (ast.List, ast.Tuple, ast.BinOp, ast.IfExp)) or (
-        isinstance(value, ast.Call) and _name(value.func) in WRAPPER_CALLS
+        isinstance(value, ast.Call) and _name(value.func).split(".")[-1] in PATH_PRODUCING_CALLS
     ):
         if references_any(value, tainted):
             return True

@@ -19,6 +19,10 @@ PYTHON_BINARY_DIRS = frozenset({"bin", "Scripts"})
 PYTHON_BINARY_NAME = re.compile(r"^python(3(\.\d+)?)?w?$")
 # 値をそのまま包むだけの呼び出し。ここを通る経路の値は、起動の引数まで追跡する
 WRAPPER_CALLS = {"str", "Path", "os.fspath", "repr"}
+# パスを作る（または包む）呼び出しの名前。真偽値を返す is_file() などは含めない
+PATH_PRODUCING_CALLS = frozenset(
+    {"Path", "join", "str", "fspath", "repr", "resolve", "joinpath", "with_name", "with_suffix", "absolute", "expanduser"}
+)
 
 
 @dataclass(frozen=True)
@@ -51,6 +55,9 @@ def is_venv_python_source(value: ast.AST) -> bool:
         return True
     if isinstance(value, ast.Constant) and isinstance(value.value, str):
         return is_python_path_text([value.value])
+    # パスを作る呼び出しだけを見る。is_file() のような真偽値を返す呼び出しは、パスではないので数えない
+    if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
+        return False
     if not isinstance(value, (ast.BinOp, ast.Call, ast.JoinedStr)):
         return False
     # 文字列の部品を書かれた順に「/」でつなぎ、'bin' / 'python' や f"{root}/bin/python" のように分けた組み立ても同じ目印で見る

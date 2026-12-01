@@ -857,6 +857,40 @@ class AppBoundaryLoopTests(unittest.TestCase):
         self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
 
     # {
+    #   責務: [test_augmented_assignment_builds_launch_command: 拡張代入（+=）で venv のパスを含めた起動の一覧を検出することを検証する]
+    #   処理: [空の一覧に += で venv_python を含む一覧を足してから起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_augmented_assignment_builds_launch_command(self):
+        source = (
+            "import subprocess\n"
+            "cmd = []\n"
+            "cmd += [str(venv_python(root)), 'other.py']\n"
+            "subprocess.Popen(cmd)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_outer_taint_reaches_inner_loop_alias: 外側の繰り返しに入る前の危険な値を、内側の繰り返しの中の別名が引き継ぐことを検証する]
+    #   処理: [venv_python を入れてから二重の繰り返しの内側で別名へ代入し、繰り返しの後で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_outer_taint_reaches_inner_loop_alias(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "for _ in range(2):\n"
+            "    for _ in range(2):\n"
+            "        exe = python\n"
+            "subprocess.Popen([str(exe), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

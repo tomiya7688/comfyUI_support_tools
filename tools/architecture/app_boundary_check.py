@@ -259,9 +259,23 @@ def binding_entries(
     if isinstance(node, (ast.For, ast.AsyncFor)):
         end = (node.iter.end_lineno or node.iter.lineno, node.iter.end_col_offset or 0)
         return [(end, _target_names(node.target), node.iter, conditional)]
+    if isinstance(node, ast.AugAssign):
+        # 拡張代入（x += y）は、対象の既存の値と右辺の両方を受け取る
+        end = (node.end_lineno or node.lineno, node.end_col_offset or 0)
+        combined = ast.BinOp(left=node.target, op=node.op, right=node.value)
+        return [(end, _target_names(node.target), combined, conditional)]
     if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
         return assignment_entries(node, conditional)
     return []
+
+
+# {
+#   責務: [_venv_value: 危険な Python のパスを表す式（追跡用）を作る]
+#   処理: [venv_python(...) の呼び出しの式を作る]
+#   戻り値: [ast.AST: 危険な値を表す式]
+# }
+def _venv_value() -> ast.AST:
+    return ast.Call(func=ast.Name(id="venv_python", ctx=ast.Load()), args=[], keywords=[])
 
 
 # {
@@ -315,7 +329,11 @@ def loop_top(
         for node in _suite_nodes(statement)
         if isinstance(node, (ast.For, ast.AsyncFor, ast.While))
     ]
-    loop_assigns = sorted(own + with_loop_exits(body_assigns, nested), key=lambda item: item[0])
+    # 繰り返しに入る時点で危険な名前は、内側の繰り返しの計算の初めにも危険なものとして渡す
+    entry_state = [((loop.lineno, loop.col_offset), [name], _venv_value(), False) for name in sorted(start)]
+    loop_assigns = sorted(
+        own + with_loop_exits(entry_state + body_assigns, nested), key=lambda item: item[0]
+    )
     # 周回の先頭の状態が変わらなくなるまで、本体を繰り返し反映する（何周目で危険になるかは問わない）
     top = set(start)
     while True:

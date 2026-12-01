@@ -1,0 +1,205 @@
+# ComfyUI Support Layer Design
+
+[日本語](../../comfyui_support/overview.md) | [Documentation index](../../README.md)
+
+The Japanese version is canonical. If the two differ, the Japanese version takes precedence.
+
+## Summary
+
+- Purpose: Build a shared support layer that reads ComfyUI workflows safely, checks them before execution, and runs them reproducibly, strengthening the ComfyUI-support side of this project.
+- Status: Proposal (not approved, not implemented)
+- Last reviewed: 2026-12-01
+- Parent page: [Documentation index](../../README.md)
+- Child documents: [Practical workflow presets](presets.md), [Automatic environment setup](environment_setup.md), [Distribution presets](distribution_presets.md)
+- Related: [Model catalog](../../model_catalog.md), [Sequence CLI](../../sequence_cli.md), [UPD standard](../../architecture/upd_standard.md)
+- Related issues: #267 (Workflow Preset Library), #21 (default flows and model families), #266 (Qwen-Image), #74 (real-environment validation), #435 (Run Manifest), #442 (Generation Parameter Resolver v2), #443 (Model Family Evidence Registry)
+
+## Background and scope
+
+### Problems found
+
+The current ComfyUI integration is concentrated in `scripts/backend/comfy_ui_client.py`.
+
+| Problem | Where | Impact |
+| --- | --- | --- |
+| Specific model names are rewritten by hard-coded code | `_expand_single_subgraph` (replaces `qwen_3_06b_base.safetensors`, etc.) | Every new model or workflow needs a code change |
+| Model inputs are guessed by regex on input names (`ckpt_name`, `unet_name`, ...) | `model_inputs` | Inputs outside the regex, such as `LoraLoader`, or custom nodes are missed |
+| No check for missing nodes or models before execution | `generate`-style methods | Missing custom nodes or models become hard-to-read runtime failures |
+| No record linking generation conditions to outputs | Output PNG only | Runs cannot be reproduced (same issue as #435) |
+| Only txt2img and img2img are supported | `ComfyUIClient` | Video, upscale, and post-processing workflows cannot be handled |
+
+### In scope
+
+- Parsing workflows (API-format and editor-format JSON) and declaratively exposing controllable inputs
+- Preflight checks (Preflight Doctor)
+- Execution (queueing, progress, cancel, output collection) and run records
+- Shipping practical workflow presets (selection criteria in [Practical workflow presets](presets.md))
+- Distributing wildcard presets and settings presets, made by copying only what may be published ([Distribution presets](distribution_presets.md))
+- Automatic installation of missing custom nodes, models, and Python dependencies, with approval ([Automatic environment setup](environment_setup.md))
+- Awareness of the ComfyUI environment (connection, custom nodes, model layout)
+
+### Out of scope
+
+- A node-graph editing screen (the role of ComfyUI itself)
+- Installing external code without user approval (installation is automated with approval; nothing runs without it)
+- Modifying or forking ComfyUI
+- Managing ComfyUI in the cloud
+
+## Requirements
+
+- User goal: Drop in a preferred workflow, then safely swap prompts, models, size, and so on from the GUI and CLI and run it.
+- Functional requirements:
+  1. List the replaceable inputs (prompt, model, sampler, size, ...) per workflow.
+  2. Before execution, detect missing nodes and models and show them with remedies.
+  3. Show progress during execution and allow safe cancellation.
+  4. Record the workflow, settings, seed, and outputs of each run.
+- Quality and constraints:
+  - Adding a model or workflow must not require changes to core code (same policy as #442 and #443).
+  - By default, the ComfyUI target is limited to local (`127.0.0.1`).
+  - Follow the [UPD standard](../../architecture/upd_standard.md): this is one Application and does not import another Application's internals.
+- Preconditions: ComfyUI server endpoints that current code does not use (`/queue`, `/ws`) are treated as assumptions until real-environment validation (#74).
+
+## Design
+
+### Components and responsibilities
+
+```mermaid
+flowchart LR
+    GUI["GUI / Sequence CLI<br/>(callers)"] --> API["comfyui_support.api<br/>(public entry)"]
+    API --> DESC["Workflow Descriptor<br/>parse and expose inputs"]
+    API --> DOC["Preflight Doctor<br/>pre-run checks"]
+    API --> RUN["Run Manager<br/>run, progress, record"]
+    API --> PRV["Environment Provisioner<br/>auto-install what is missing"]
+    DESC --> LIB[("Workflow Library<br/>flows/ and sidecar")]
+    DOC --> SRV["ComfyUI server<br/>object_info etc."]
+    DOC --> PRV
+    PRV --> ENV[("ComfyUI environment<br/>nodes, models, deps")]
+    RUN --> SRV
+    RUN --> MAN[("Run Manifest<br/>run record")]
+```
+
+Arrows mean "calls". The Workflow Library and Run Manifest are stored as files.
+
+| Component | Responsibility |
+| --- | --- |
+| Workflow Descriptor | Parse a workflow and list replaceable inputs, required nodes, required models, and output nodes |
+| Preflight Doctor | Compare the Descriptor with the ComfyUI server state and report what is missing |
+| Run Manager | Queue, fetch progress, cancel, collect outputs, and save the run record |
+| Environment Provisioner | Run the install plan made by the Doctor after user approval, then verify and keep a rollback record |
+| Workflow Library | Store presets (workflow, sidecar, pinned requirements, acceptance tests) |
+
+### Data formats and state
+
+**Sidecar (mapping):** place `<workflow name>.bindings.json` next to the workflow and declare the exposed inputs. This moves node and input names out of the code.
+
+```json
+{
+  "schema": 1,
+  "title": "Qwen-Image txt2img",
+  "family": "qwen-image",
+  "bindings": [
+    {"id": "prompt", "kind": "text", "node": "6", "input": "text"},
+    {"id": "checkpoint", "kind": "model.unet", "node": "37", "input": "unet_name"},
+    {"id": "seed", "kind": "int", "node": "3", "input": "seed"}
+  ],
+  "outputs": [{"node": "9", "kind": "image"}]
+}
+```
+
+- For a workflow without a sidecar, the Descriptor infers inputs from node types (`class_type`). Inferred results are labeled as inferred, and the user can save them as a sidecar to confirm.
+- `kind` is a fixed vocabulary: `text`, `int`, `float`, `enum`, `model.*` (checkpoint, unet, lora, vae, ...), `image`, `file`. Adding to the vocabulary is decided in an ADR.
+
+**Run Manifest:** one JSON file per run.
+
+- Hashes of the workflow and sidecar
+- Values of the replaced inputs (including the seed)
+- Target and server version (when available)
+- Output paths and hashes, duration, and result (success, failure, cancelled)
+
+### Inputs, outputs, errors
+
+| Operation | Input | Output | Main errors |
+| --- | --- | --- | --- |
+| Parse | Workflow file path | Descriptor | Invalid JSON, unsupported editor format |
+| Check | Descriptor, target | Check result (missing items and remedies) | Server unreachable |
+| Run | Descriptor, input values | Outputs and Run Manifest | Check not passed, server error, cancelled |
+
+### Permissions and security
+
+- Workflow JSON is treated as data and never evaluated or executed. Custom nodes, however, run code on the server, so installation needs approval and verifies pinned commits and hashes (see [Automatic environment setup](environment_setup.md)).
+- Values used for output locations (such as `filename_prefix`) reject `..` and absolute paths so output cannot be written outside the configured output folder.
+- A non-local target is allowed only when the user sets it explicitly.
+
+### Alternatives
+
+| Option | Adopted | Reason |
+| --- | --- | --- |
+| Keep adding per-model branches to `ComfyUIClient` | No | Each addition needs a core change, against #442 and #443 |
+| Convert every workflow to a custom high-level DSL | No | Keeping up with ComfyUI updates is too costly |
+| Keep workflows as they are and declare only the input mapping in a sidecar | Yes | Additions need no code change and ComfyUI workflows are used as is |
+
+## Flow
+
+```mermaid
+sequenceDiagram
+    participant U as User (GUI / CLI)
+    participant A as comfyui_support.api
+    participant S as ComfyUI server
+    U->>A: workflow and input values
+    A->>A: build Descriptor (read sidecar)
+    A->>S: get state via object_info etc. (assumed)
+    A-->>U: check result (abort with remedies if anything is missing)
+    A->>S: queue the prompt
+    S-->>A: progress (assumed: WebSocket)
+    A-->>U: show progress (cancellable)
+    A->>A: collect outputs and save Run Manifest
+    A-->>U: outputs and run record
+```
+
+## Interfaces
+
+- Callers: GUI tabs and the Sequence CLI (`comfyui_generate_command`).
+- Callee: the ComfyUI server over HTTP / WebSocket. Current code already uses `/prompt`, `/history/{id}`, `/view`, `/interrupt`, and `/object_info/{node}` (`/object_info` is used only to fetch choices, not for pre-run checks). `/queue` (queue removal) and `/ws` (progress) are unused and assumed. Real-environment validation belongs to #74.
+- The public entry will be `src/comfyui_support_tools/applications/comfyui_support/api.py` (planned). Other Applications use only this entry, not internals.
+- Compatibility: move the existing `ComfyUIClient` and `ComfyUIImageGenerationBackend` onto the new entry in stages, without changing their public methods until then.
+
+## Failure and operations
+
+- If the server is unreachable, show the target and cause in the check result and do not run.
+- Cancel with `/interrupt` (and queue removal, assumed); record partial outputs separately from successes.
+- Logs avoid prompt text and file paths beyond what is needed (full detail only in the Run Manifest).
+- Migration: existing workflows without a sidecar keep working (inputs are inferred). Rollback means pointing callers back at the original `ComfyUIClient`.
+
+## Implementation stages
+
+| Stage | Content | Done when |
+| --- | --- | --- |
+| 1 | Workflow Descriptor and sidecar; move hard-coded model-name rewrites into sidecars | The two current rewrites are reproduced by sidecars and existing tests pass |
+| 2 | Preflight Doctor | Missing nodes and models are detected in a real environment (#74) |
+| 3 | Run Manager and Run Manifest | Run, cancel, and record work (merged with #435) |
+| 4 | Environment Provisioner (install plan, approval, install, rollback) | Install one preset's requirements into an empty environment and roll back |
+| 5 | Ship practical presets one at a time (those meeting the [criteria](presets.md)) | Each preset passes the 7 criteria and its acceptance tests (#267, #21, #266) |
+| 6 | Distribution presets (publishable copies of wildcards and settings presets, bundled in the distribution) | With a small test original, the copy follows the allowlist and the original does not change |
+| 7 | Environment awareness (custom nodes, model layout) | Integrated with the existing `sync_comfyui_model_links.py` |
+
+Each stage is one Issue and one PR.
+
+## Validation
+
+- Normal cases: for representative workflows (txt2img, img2img, Qwen-Image family), Descriptor inputs match the sidecar. A run yields outputs and a Run Manifest.
+- Error cases: broken JSON, missing nodes, missing models, unreachable server, cancellation during a run, and output names containing `..` are each safely rejected or stopped.
+- Performance and security: parsing a large workflow (hundreds of nodes) finishes quickly. Output cannot be written outside the output folder.
+- Done when: from stage 1 onward, matching tests and this document's update are in the same PR.
+- Unverified: behavior of the assumed endpoints and differences between ComfyUI versions, until real-environment validation (#74).
+
+## Open questions
+
+1. Whether embedding the sidecar in the workflow `extra` area or using a separate file survives ComfyUI editor saves better (a separate file is tentatively adopted).
+2. Whether to get progress by WebSocket or by polling `/history` (to be confirmed in a real environment).
+3. The procedure for extending the `kind` vocabulary (to be recorded as an ADR).
+
+## Related materials
+
+- Current implementation: `scripts/backend/comfy_ui_client.py`, `scripts/backend/comfyui_backend_catalog.py`, `scripts/backend/comfyui_image_generation_backend.py`
+- Settings location: `scripts/context.py` (`comfy_flows`)
+- Tool: `tools/maintenance/sync_comfyui_model_links.py`

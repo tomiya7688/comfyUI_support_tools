@@ -1,0 +1,117 @@
+# Distribution Preset Design (Workflows, Wildcards, Settings)
+
+[日本語](../../comfyui_support/distribution_presets.md) | [ComfyUI support layer design](overview.md) | [Documentation index](../../README.md)
+
+The Japanese version is canonical. If the two differ, the Japanese version takes precedence.
+
+## Summary
+
+- Purpose: Ship workflow presets, wildcard presets, and settings presets as part of the repository and the distribution. Wildcard presets are made by copying only the parts that may be published from the originals.
+- Status: Proposal (not approved, not implemented)
+- Last reviewed: 2026-12-01
+- Parent page: [ComfyUI support layer design](overview.md)
+- Related: [Practical workflow presets](presets.md), [Automatic environment setup](environment_setup.md), [Weighted wildcard lines](../wildcard-weighted-lines.md)
+
+## Background and scope
+
+- Problem: Wildcards and settings exist only on the user's machine and are not in the distribution. There is also no safe procedure to extract what may be published.
+- In scope: the layout of the three preset kinds, how wildcards are prepared for publication, how settings presets are made, and bundling into the distribution.
+- Out of scope: changing the original wildcards or original settings, deciding whether something may be published (the user decides), and designing the content of individual wildcards.
+
+## The three preset kinds
+
+| Kind | Original location (local, outside Git) | Distribution location |
+| --- | --- | --- |
+| Workflow presets | The user's `flows/` | `presets/workflows/<id>/` ([details](presets.md)) |
+| Wildcard presets | `wildcards/` | `presets/wildcards/<pack-id>/` |
+| Settings presets | `user_data/input/preset/` | `presets/settings/<id>.json` |
+
+`presets/manifest.json` records the list of all presets, versions, and SHA256 values. The distribution files (PyInstaller onedir) also include `presets/`.
+
+## Wildcard presets
+
+### Basic policy
+
+- The original `wildcards/` is used read-only: never changed, deleted, or moved.
+- The publishable version is made by copying selected content from the original into a separate place (`presets/wildcards/`).
+- By default nothing is included. Only what the user specifies as publishable is included.
+
+### What may be published
+
+Examples of kinds the user has specified as publishable:
+
+- Character prompts and random-character-creator material
+- Character settings, outfits, expressions, and similar content
+
+Within adult-oriented content, explicit material is excluded from publication. Only the matching lines are removed, not the whole file. The remaining lines of the same file are published.
+
+Items whose status this design cannot decide, such as lists of artist names or collections originally distributed by third parties, are decided individually by the user.
+
+### How it is made (Wildcard Publisher)
+
+```mermaid
+flowchart LR
+    SRC[("original<br/>wildcards/ (read-only)")] --> LIST["1. build candidate list"]
+    LIST --> ALLOW["2. select with allowlist<br/>edited by the user"]
+    ALLOW --> FILTER["3. exclude per line"]
+    FILTER --> REPORT["4. diff report"]
+    REPORT --> REVIEW{"5. user review"}
+    REVIEW -->|approved| OUT[("presets/wildcards/<br/>copy is written")]
+    REVIEW -->|fix| ALLOW
+```
+
+1. Candidate list: scan the original folders and files. Always exclude `.venv` and other runtime folders (their presence inside the original was confirmed).
+2. Allowlist: a settings file the user edits to name the folders and files to include. Anything not listed is not included.
+3. Per-line exclusion: remove lines matching a vocabulary list the user manages. The list is a settings file; this document does not write the words.
+4. Diff report: for each file, show the kept and removed lines by count and content.
+5. User review: nothing is written to `presets/` until the user approves.
+
+Automatic exclusion is not perfect. The review of the diff report by the user is therefore never skipped.
+
+### Reference consistency
+
+A wildcard may refer to another wildcard. After lines are removed, check the following.
+
+- References resolve inside the published set.
+- If the referenced file is not published, list the lines containing that reference in the report as exclusion candidates.
+
+The plan is to use the existing `scripts/backend/wildcard_reference_index.py`, but whether it fits this use is unverified.
+
+### Confirming the original did not change
+
+Compare the originals' file hashes before and after a run. If they differ, discard the result and stop. Output is deterministic: the same input and settings give the same output. Character encoding and line endings are kept as in the original.
+
+## Settings presets
+
+- Original: the per-tab settings files (JSON) in `user_data/input/preset/`.
+- Selected files are copied to `presets/settings/` for distribution. The original is not changed.
+- Must not be included: local absolute paths, user names, URL credentials, tokens, and paths of personal images or inputs. They are detected at copy time, and the affected items are removed or reported to the user.
+- Applying: distributed settings presets are shown as read-only "standard" entries. They are separate from the user's own presets and never overwrite them.
+
+## Bundling into the distribution
+
+- Include the repository's `presets/` in the PyInstaller onedir output (extend `tools/build/build_one_dir.py`).
+- Verify with the SHA256 values in `presets/manifest.json` that the distribution matches the list.
+- The user's local `wildcards/` and `user_data/` are not included in the distribution.
+
+## Failure and operations
+
+| Failure | Response |
+| --- | --- |
+| The original's hash changed between before and after a run | Discard the output, stop, and report the changed file |
+| Listed in the allowlist but missing in the original | Warn and do not continue (the user fixes the allowlist) |
+| A path or secret-looking value remains in a setting | Stop the copy and report the item |
+| A reference does not resolve | List the line as an exclusion candidate in the report |
+
+## Validation
+
+- Normal cases: with a small test original, the copy follows the allowlist and only the excluded lines are missing. The original's hash does not change.
+- Error cases: original changes, secret-looking values, unresolved references, and encoding differences are each detected.
+- Distribution: the distribution's `presets/` matches `manifest.json`.
+- Done when: running on the real originals and reviewing the diff report are done by the user. Until then, output made from the real originals is recorded as unverified.
+
+## Open questions
+
+1. Finalizing which kinds may be published (how to treat artist-name lists and third-party collections).
+2. The initial content of the vocabulary list and how it is updated (not written in this document).
+3. The size limit of the distribution and whether wildcards are split into separate packs.

@@ -10,7 +10,7 @@ The Japanese version is canonical. If the two differ, the Japanese version takes
 - Status: Proposal (not approved, not implemented)
 - Last reviewed: 2026-12-01
 - Parent page: [ComfyUI support layer design](overview.md)
-- Child document: [Character prompt organization and enhancement](character_prompts.md)
+- Child documents: [Character prompt organization and enhancement](character_prompts.md), [Many prompt pack](many_prompt.md)
 - Related: [Practical workflow presets](presets.md), [Automatic environment setup](environment_setup.md), [Weighted wildcard lines](../wildcard-weighted-lines.md)
 
 ## Background and scope

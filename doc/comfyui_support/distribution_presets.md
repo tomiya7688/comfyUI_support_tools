@@ -8,7 +8,7 @@
 - 状態: 提案（未承認・未実装）
 - 最終確認日: 2026-12-01
 - 親ページ: [ComfyUI サポート層の設計](overview.md)
-- 子文書: [キャラクタープロンプトの整理と強化](character_prompts.md)
+- 子文書: [キャラクタープロンプトの整理と強化](character_prompts.md)、[Many prompt パック](many_prompt.md)
 - 関連: [実用 workflow プリセット](presets.md)、[環境の自動構築](environment_setup.md)、[ワイルドカードの重み付き行](../wildcard-weighted-lines.md)
 
 ## 背景と範囲

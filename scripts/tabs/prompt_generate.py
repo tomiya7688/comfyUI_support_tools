@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ..context import *
-from ..context import _unique_choices
+from ..context import _safe_thread, _unique_choices
 from ..backend.model_choice_classification import (
     classify_base_model_choice,
     describe_model_classification,

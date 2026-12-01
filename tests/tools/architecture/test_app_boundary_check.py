@@ -29,6 +29,11 @@ class AppBoundaryCheckTests(unittest.TestCase):
         source = "import subprocess\nimport requests\nsubprocess.Popen(['OtherService.exe', '--port', '8188'])\nrequests.get('http://127.0.0.1:8188/health')\n"
         self.assertEqual(app_boundary_check.scan_source("scripts/example.py", source), [])
 
+# {
+#   責務: [AppBoundaryTaintTests: venv や実行環境の Python のパスを追う規則（ARCH005）の検証をまとめる]
+#   フィールド: [なし: 各testで入力のソースを作る]
+# }
+class AppBoundaryTaintTests(unittest.TestCase):
     # {
     #   責務: [test_detects_venv_python_used_as_executable: venv_python の結果を実行ファイルにする起動をARCH005にすることを検証する]
     #   処理: [venv_python の結果を変数に入れて subprocess.Popen に渡し、ARCH005が1件出ることを確認する]
@@ -443,6 +448,39 @@ class AppBoundaryCheckTests(unittest.TestCase):
         )
         rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
         self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_subscript_mutation_keeps_taint: 要素の書き換え（cmd[1] = ...）で、危険な値が消えないことを検証する]
+    #   処理: [venv_python を含むリストを作り、その添字に別の値を書いてから起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_subscript_mutation_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "cmd = [str(venv_python(root)), 'other.py']\n"
+            "cmd[1] = 'replacement.py'\n"
+            "subprocess.Popen(cmd)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_nested_function_in_loop_is_not_loop_state: 繰り返しの中の関数の中の代入を、繰り返しの状態として誤検出しないことを検証する]
+    #   処理: [繰り返しの中の関数に venv_python の代入があり、外側は安全な値で起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_nested_function_in_loop_is_not_loop_state(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "for _ in range(2):\n"
+            "    def helper():\n"
+            "        python = venv_python(root)\n"
+            "    subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
 
     # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]

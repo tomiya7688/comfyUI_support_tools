@@ -155,6 +155,12 @@ def apply_assignments(
     return tainted
 
 
+# {
+#   責務: [tainted_before: ある位置より前に終わった代入を順に反映し、その時点で危険な Python パスの名前を求める]
+#   処理: [1: 空の状態から始める, 2: 位置より後に終わる代入は無視する, 3: 代入を終わりの位置順に反映する]
+#   引数: [assigns: 終わりの位置（行・列）順の代入（左辺の名前・右辺・条件分岐の中か）, position: 調べる位置（行・列）]
+#   戻り値: [set[str]: その位置の時点で危険な名前の集合]
+# }
 def tainted_before(
     assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]], position: tuple[int, int]
 ) -> set[str]:
@@ -178,7 +184,7 @@ def loop_state_before(
     loop_assigns = sorted(
         (
             entry
-            for node in ast.walk(loop)
+            for node in scope_statements(loop)
             if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
             for entry in assignment_entries(node, id(node) not in direct_body)
         ),
@@ -278,7 +284,24 @@ def scan_source(path: str, source: str) -> list[Violation]:
 # }
 def assigned_names(node: ast.Assign | ast.AnnAssign) -> list[str]:
     targets = [node.target] if isinstance(node, ast.AnnAssign) else node.targets
-    return [sub.id for target in targets for sub in ast.walk(target) if isinstance(sub, ast.Name)]
+    return [name for target in targets for name in _target_names(target)]
+
+
+# {
+#   責務: [_target_names: 代入の左辺から、値を入れ替えられる名前だけを集める]
+#   処理: [1: 名前ならその名前、2: 組・リストは中の要素ごとに、3: 展開（*）は中身を見る, 4: 添字や属性（x[0]・x.a）は、中の名前を入れ替えたことにしない]
+#   引数: [target: 代入の左辺の式]
+#   戻り値: [list[str]: 入れ替えられる名前の一覧]
+#   補足: [cmd[1] = ... は cmd の値を入れ替えないので、危険を外さない]
+# }
+def _target_names(target: ast.AST) -> list[str]:
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return [name for element in target.elts for name in _target_names(element)]
+    if isinstance(target, ast.Starred):
+        return _target_names(target.value)
+    return []
 
 
 # {

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Wildcard Publisherの初期の除外リスト。明確な根拠（READMEの記載、作者名の表記、配布サイトの名前の形式、命名の特徴）があるものだけを除外し、根拠が弱いものは確認リストに置く。利用者が最終確認する。原本は変更しない。",
+  "note": "Wildcard Publisherの初期の除外リスト。明確な根拠のあるもの、および利用者が自分のものではないと確認したものを除外する。由来が未確認のものは確認リストへ置く（現在は空）。原本は変更しない。",
   "base": "wildcards/",
   "exclude": [
     {
@@ -82,44 +82,43 @@
     {
       "path": "shim",
       "reason": "拡張機能の補助ファイルであり、ワイルドカードではない"
-    }
-  ],
-  "review": [
+    },
     {
       "path": "AnimagineXLV3/",
-      "reason": "Animagine XL V3系の名前だが、由来が未確認"
+      "reason": "モデル名の系統で、利用者自身のものではない（利用者の確認済み）"
     },
     {
       "path": "NAIV3/",
-      "reason": "NovelAI V3系の名前だが、由来が未確認"
+      "reason": "モデル名の系統で、利用者自身のものではない（利用者の確認済み）"
     },
     {
       "path": "DanbooruTAG/",
-      "reason": "Danbooru系のタグ一覧に見えるが、第三者のものか利用者自身のものか未確認"
+      "reason": "モデル名・サービス名の系統で、利用者自身のものではない（利用者の確認済み）"
     },
     {
       "path": "SDXL/",
-      "reason": "中国語名のサブフォルダを含み、由来が未確認"
+      "reason": "モデル名の系統で、利用者自身のものではない（利用者の確認済み）"
     },
     {
       "path": "danbooruCharsAll.txt",
-      "reason": "Danbooru由来の可能性があり、由来が未確認"
+      "reason": "モデル名・サービス名の系統で、利用者自身のものではない（利用者の確認済み）"
     },
     {
       "path": "danbooru_character.txt",
-      "reason": "Danbooru由来の可能性があり、由来が未確認"
+      "reason": "モデル名・サービス名の系統で、利用者自身のものではない（利用者の確認済み）"
     },
     {
       "path": "novelai_134artist.txt",
-      "reason": "NovelAI由来の可能性があり、由来が未確認"
+      "reason": "モデル名・サービス名の系統で、利用者自身のものではない（利用者の確認済み）"
     },
     {
       "path": "novelai_300artist.txt",
-      "reason": "NovelAI由来の可能性があり、由来が未確認"
+      "reason": "モデル名・サービス名の系統で、利用者自身のものではない（利用者の確認済み）"
     },
     {
       "path": "noobXL_characterfull.txt",
-      "reason": "配布モデル由来の可能性があり、由来が未確認"
+      "reason": "モデル名・サービス名の系統で、利用者自身のものではない（利用者の確認済み）"
     }
-  ]
+  ],
+  "review": []
 }

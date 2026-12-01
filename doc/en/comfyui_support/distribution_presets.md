@@ -99,9 +99,9 @@ The initial exclusion list is `presets/wildcards/publisher_exclude.json`. It is 
 | Exclude | `waifugen15_*.txt`, `NAIwildcards_*.txt` | Names of distributed collections |
 | Exclude | Chinese-named files (`人物-*.txt`, `构图-*.txt`, and so on) | Naming that is not the user's |
 | Exclude | `.venv/`, `put wildcards here`, `shim` | Not wildcards |
-| Review | `DanbooruTAG/`, `NAIV3/`, `AnimagineXLV3/`, `SDXL/`, `danbooru*.txt`, `novelai_*artist.txt`, `noobXL_characterfull.txt` | Origin can be guessed from names but not confirmed |
+| Exclude | `DanbooruTAG/`, `NAIV3/`, `AnimagineXLV3/`, `SDXL/`, `danbooru*.txt`, `novelai_*artist.txt`, `noobXL_characterfull.txt` | Model-name or service-name series that the user confirmed are not theirs |
 
-Applied to the original as of 2026-12-01 (1960 files, not counting `.venv`), the exclusion list covers about 20% (395 files) and the review list about 26% (519 files). Most of the review list is `DanbooruTAG/` (483 files). If this does not match your expectation that most of it is yours, please correct the lists.
+Applied to the original as of 2026-12-01 (1960 files, not counting `.venv`), the exclusion list covers about 47% (914 files) and the remaining 53% (1046 files) is in scope. The review list is currently empty. Most of the exclusion is `DanbooruTAG/` (483 files) and `artists/` (322 files).
 
 ## Settings presets
 

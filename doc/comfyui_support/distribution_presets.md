@@ -97,9 +97,9 @@ flowchart LR
 | 除外 | `waifugen15_*.txt`、`NAIwildcards_*.txt` | 配布されているコレクションの名前 |
 | 除外 | 中国語名のファイル（`人物-*.txt`、`构图-*.txt` など） | 利用者のものではない命名 |
 | 除外 | `.venv/`、`put wildcards here`、`shim` | ワイルドカードではない |
-| 確認 | `DanbooruTAG/`、`NAIV3/`、`AnimagineXLV3/`、`SDXL/`、`danbooru*.txt`、`novelai_*artist.txt`、`noobXL_characterfull.txt` | 名前から由来が推測できるが、確認できない |
+| 除外 | `DanbooruTAG/`、`NAIV3/`、`AnimagineXLV3/`、`SDXL/`、`danbooru*.txt`、`novelai_*artist.txt`、`noobXL_characterfull.txt` | モデル名・サービス名の系統で、利用者が自分のものではないと確認した |
 
-2026-12-01 時点の原本（`.venv` を除く 1960 ファイル）に当てはめると、除外は約 20%（395 ファイル）、確認は約 26%（519 ファイル）です。確認リストの大半は `DanbooruTAG/`（483 ファイル）です。利用者の見立て（大半が自分のもの）と合わない場合は、リストを直してください。
+2026-12-01 時点の原本（`.venv` を除く 1960 ファイル）に当てはめると、除外は約 47%（914 ファイル）で、残りは約 53%（1046 ファイル）です。確認リストは現在空です。除外の大半は `DanbooruTAG/`（483 ファイル）と `artists/`（322 ファイル）です。
 
 ## 設定プリセット
 

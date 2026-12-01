@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -12,8 +13,10 @@ from pathlib import Path
 FORBIDDEN_IMPORT_PREFIXES = ("nuno", "modules", "webui")
 PYTHON_COMMANDS = {"python", "python3", "py", "python.exe", "pythonw.exe"}
 # venv や実行環境の Python を指すパスの目印（パスの部品として現れる時だけ数える）
-PYTHON_EXECUTABLE_NAME = "python.exe"
-# 「bin/python」「Scripts/python」のように、続けて現れる2つの部品の組み
+PYTHON_EXECUTABLE_NAMES = frozenset({"python.exe", "pythonw.exe"})
+# 「bin」「Scripts」の直下にある Python 本体の名前（python・python3・python3.11・pythonw など）
+PYTHON_BINARY_DIRS = frozenset({"bin", "Scripts"})
+PYTHON_BINARY_NAME = re.compile(r"^python(3(\.\d+)?)?w?$")
 # 値をそのまま包むだけの呼び出し。ここを通る経路の値は、起動の引数まで追跡する
 WRAPPER_CALLS = {"str", "Path", "os.fspath", "repr"}
 
@@ -72,10 +75,10 @@ def is_venv_python_source(value: ast.AST) -> bool:
 def is_python_path_text(parts: list[str]) -> bool:
     joined = "/".join(part.replace("\\", "/") for part in parts)
     components = [component for component in joined.split("/") if component]
-    if PYTHON_EXECUTABLE_NAME in components:
+    if any(component in PYTHON_EXECUTABLE_NAMES for component in components):
         return True
     return any(
-        (first, second) in {("bin", "python"), ("Scripts", "python")}
+        first in PYTHON_BINARY_DIRS and PYTHON_BINARY_NAME.match(second) is not None
         for first, second in zip(components, components[1:])
     )
 

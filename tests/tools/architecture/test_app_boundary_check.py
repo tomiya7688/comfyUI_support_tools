@@ -304,6 +304,23 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
 
     # {
+    #   責務: [test_windowed_and_versioned_interpreters_are_detected: pythonw.exe や bin/python3 のような名前の Python も検出することを検証する]
+    #   処理: [Scripts/pythonw.exe と bin/python3 を起動するソースを解析し、ARCH005が2件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_windowed_and_versioned_interpreters_are_detected(self):
+        source = (
+            "import subprocess\n"
+            "windowed = Path(root) / 'Scripts' / 'pythonw.exe'\n"
+            "versioned = Path(root) / 'bin' / 'python3'\n"
+            "subprocess.Popen([str(windowed), 'other.py'])\n"
+            "subprocess.Popen([str(versioned), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005", "ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

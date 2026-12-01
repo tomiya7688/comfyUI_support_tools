@@ -144,6 +144,38 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_nested_source_in_container_is_detected: 容器の中に venv_python を入れて代入し、起動しても検出することを検証する]
+    #   処理: [cmd にリストで venv_python を入れて Popen(cmd) するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_nested_source_in_container_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "cmd = [str(venv_python(root)), 'other.py']\n"
+            "subprocess.Popen(cmd)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_conditional_safe_reassignment_keeps_taint: 条件分岐の中で安全な値へ入れ替えても、危険が残ることを検証する]
+    #   処理: [venv_python の後に if の中で packaged_executable を代入して起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_conditional_safe_reassignment_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "if use_packaged:\n"
+            "    python = packaged_executable('Touka')\n"
+            "subprocess.Popen([str(python), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_reassignment_to_safe_value_clears_taint: 危険なパスを安全な値へ入れ替えた後の起動を誤検出しないことを検証する]
     #   処理: [venv_python の後に packaged_executable で同じ名前を入れ替えてから起動するソースを解析し、違反が無いことを確認する]
     #   引数: [self: テストcase]

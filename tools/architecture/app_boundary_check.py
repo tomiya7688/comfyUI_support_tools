@@ -81,27 +81,29 @@ def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
     if isinstance(value, (ast.List, ast.Tuple, ast.BinOp)) or (
         isinstance(value, ast.Call) and _name(value.func) in WRAPPER_CALLS
     ):
-        return references_any(value, tainted)
+        if references_any(value, tainted):
+            return True
+        return any(is_venv_python_source(sub) for sub in ast.walk(value))
     return False
 
 
 # {
 #   責務: [tainted_before: ある行より前の代入を順に反映し、その時点で危険な Python パスの名前を求める]
-#   処理: [1: 代入を行順に見る, 2: 右辺が危険な式か、危険な名前を引き継ぐ容器なら左辺を危険にする, 3: 安全な値で代入し直したら危険を外す]
-#   引数: [assigns: 行順の代入（行番号・左辺の名前・右辺）, lineno: 調べる行]
+#   処理: [1: 代入を行順に見る, 2: 右辺が危険な式か、危険な値を引き継ぐ容器なら左辺を危険にする, 3: 同じ範囲の直線の流れでの安全な代入だけ危険を外す]
+#   引数: [assigns: 行順の代入（行番号・左辺の名前・右辺・条件分岐の中か）, lineno: 調べる行]
 #   戻り値: [set[str]: その行の時点で危険な名前の集合]
-#   補足: [同じ名前への代入の順序を守るので、先に安全な値を入れてから起動すれば誤検出しない]
+#   補足: [条件分岐や入れ子の中の安全な代入では危険を外さない（実行されないかもしれないため、保守的に残す）]
 # }
-def tainted_before(assigns: list[tuple[int, list[str], ast.AST]], lineno: int) -> set[str]:
+def tainted_before(assigns: list[tuple[int, list[str], ast.AST, bool]], lineno: int) -> set[str]:
     tainted: set[str] = set()
-    for assign_line, targets, value in assigns:
+    for assign_line, targets, value, conditional in assigns:
         if assign_line >= lineno:
             break
         value_tainted = is_venv_python_source(value) or propagates_taint(value, tainted)
         for name in targets:
             if value_tainted:
                 tainted.add(name)
-            else:
+            elif not conditional:
                 tainted.discard(name)
     return tainted
 
@@ -203,12 +205,15 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
     )
     for scope in scopes:
         nodes = list(scope_statements(scope))
+        # 範囲の直下の文だけが、必ず実行される代入（条件分岐の中は含めない）
+        direct = {id(statement) for statement in getattr(scope, "body", [])}
         assigns = sorted(
             (
                 (
                     node.lineno,
                     [target.id for target in node.targets if isinstance(target, ast.Name)],
                     node.value,
+                    id(node) not in direct,
                 )
                 for node in nodes
                 if isinstance(node, ast.Assign)

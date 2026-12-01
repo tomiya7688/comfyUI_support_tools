@@ -114,7 +114,7 @@ def scope_statements(scope: ast.AST) -> Iterator[ast.AST]:
 #   補足: [任意の関数の戻り値まで追うと、同じ起動を二重に数えるため、容器と包む呼び出しに限る]
 # }
 def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
-    if isinstance(value, (ast.List, ast.Tuple, ast.BinOp, ast.IfExp)) or (
+    if isinstance(value, (ast.List, ast.Tuple, ast.BinOp, ast.IfExp, ast.JoinedStr)) or (
         isinstance(value, ast.Call) and _name(value.func).split(".")[-1] in PATH_PRODUCING_CALLS
     ):
         if references_any(value, tainted):
@@ -241,6 +241,22 @@ def assigned_names(node: ast.Assign | ast.AnnAssign) -> list[str]:
 
 
 # {
+#   責務: [loop_venv_names: 繰り返しの中で、venv や実行環境の Python のパスを代入された名前を集める]
+#   処理: [1: 繰り返しの中の代入を見る, 2: 右辺が危険な式なら左辺の名前を集める]
+#   引数: [loop: for または while の構文ノード]
+#   戻り値: [set[str]: 繰り返しの中で危険になりうる名前の集合]
+#   補足: [次の周回で後から入った値が起動に効くため、位置を問わず含める（保守的な判定）]
+# }
+def loop_venv_names(loop: ast.AST) -> set[str]:
+    names: set[str] = set()
+    for sub in ast.walk(loop):
+        if isinstance(sub, (ast.Assign, ast.AnnAssign)) and sub.value is not None:
+            if is_venv_python_source(sub.value):
+                names.update(assigned_names(sub))
+    return names
+
+
+# {
 #   責務: [_launch_violations: 関数ごとに、起動の呼び出しへ venv や実行環境の Python のパスが渡る箇所を見つける]
 #   処理: [1: モジュールと各関数の範囲を順に見る, 2: 起動を表す呼び出しごとに、引数に直接書かれた Python パスか、その時点で危険な名前を探す, 3: 見つけた箇所を ARCH005 にする]
 #   引数: [path: 解析するファイルのパス, tree: 解析済みの構文木]
@@ -266,11 +282,20 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
             ),
             key=lambda item: item[0],
         )
+        loop_members = [
+            ({id(sub) for sub in ast.walk(loop)}, loop_venv_names(loop))
+            for loop in nodes
+            if isinstance(loop, (ast.For, ast.AsyncFor, ast.While))
+        ]
         for node in nodes:
             if not isinstance(node, ast.Call) or not is_launch_call(node):
                 continue
             arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
             tainted = tainted_before(assigns, (node.lineno, node.col_offset))
+            # 繰り返しの中では、前の周回で後から入った危険な値が、次の周回の起動に効くため含める
+            for members, names in loop_members:
+                if id(node) in members:
+                    tainted |= names
             inline = any(
                 is_venv_python_source(sub) for argument in arguments for sub in ast.walk(argument)
             )

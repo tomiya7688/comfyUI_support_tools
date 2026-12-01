@@ -351,6 +351,39 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_loop_carried_venv_assignment_is_detected: 繰り返しの中で、前の周回で入った venv のパスによる起動を検出することを検証する]
+    #   処理: [安全な値で始め、繰り返しの中で起動してから venv_python を代入するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_loop_carried_venv_assignment_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "for _ in range(2):\n"
+            "    subprocess.Popen([str(python)])\n"
+            "    python = venv_python(root)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_formatted_command_keeps_taint: 危険なパスを埋め込んだ文字列（f-string）のコマンドによる起動を検出することを検証する]
+    #   処理: [venv_python の結果を f-string でコマンドに埋め込み、その変数を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_formatted_command_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "command = f'{python} other.py'\n"
+            "subprocess.run(command, shell=True)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

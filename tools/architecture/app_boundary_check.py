@@ -4,6 +4,7 @@ import argparse
 import ast
 import json
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -54,17 +55,55 @@ def is_venv_python_source(value: ast.AST) -> bool:
 
 
 # {
-#   責務: [find_tainted_names: venv や実行環境の Python のパスを代入された変数名を集める]
-#   処理: [1: 代入文を順に見る, 2: 右辺が Python 実行環境のパスなら左辺の名前を集める]
-#   引数: [tree: 解析済みの構文木]
-#   戻り値: [set[str]: 変数名の集合]
+#   責務: [scope_statements: 関数（またはモジュール）の中の節を、内側の関数・クラスに入らずに集める]
+#   処理: [1: 直下の節を積む, 2: 内側の関数・クラス・lambda は中身に入らない, 3: それ以外の節は子も順に見る]
+#   引数: [scope: 関数定義またはモジュールの構文ノード]
+#   戻り値: [Iterator[ast.AST]: その範囲の節]
 # }
-def find_tainted_names(tree: ast.AST) -> set[str]:
-    names: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and is_venv_python_source(node.value):
-            names.update(target.id for target in node.targets if isinstance(target, ast.Name))
-    return names
+def scope_statements(scope: ast.AST) -> Iterator[ast.AST]:
+    stack = list(ast.iter_child_nodes(scope))
+    while stack:
+        node = stack.pop()
+        yield node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        stack.extend(ast.iter_child_nodes(node))
+
+
+# {
+#   責務: [propagates_taint: 代入の右辺が、危険な Python パスを入れた容器や包む呼び出しかを判定する]
+#   処理: [1: リスト・タプル・連結式なら、中に危険な名前があれば真, 2: str などの包む呼び出しも同じ, 3: 任意の関数の戻り値は追跡しない]
+#   引数: [value: 代入の右辺, tainted: その時点で危険な名前の集合]
+#   戻り値: [bool: 危険な値を引き継ぐなら真]
+#   補足: [任意の関数の戻り値まで追うと、同じ起動を二重に数えるため、容器と包む呼び出しに限る]
+# }
+def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
+    if isinstance(value, (ast.List, ast.Tuple, ast.BinOp)) or (
+        isinstance(value, ast.Call) and _name(value.func) in WRAPPER_CALLS
+    ):
+        return references_any(value, tainted)
+    return False
+
+
+# {
+#   責務: [tainted_before: ある行より前の代入を順に反映し、その時点で危険な Python パスの名前を求める]
+#   処理: [1: 代入を行順に見る, 2: 右辺が危険な式か、危険な名前を引き継ぐ容器なら左辺を危険にする, 3: 安全な値で代入し直したら危険を外す]
+#   引数: [assigns: 行順の代入（行番号・左辺の名前・右辺）, lineno: 調べる行]
+#   戻り値: [set[str]: その行の時点で危険な名前の集合]
+#   補足: [同じ名前への代入の順序を守るので、先に安全な値を入れてから起動すれば誤検出しない]
+# }
+def tainted_before(assigns: list[tuple[int, list[str], ast.AST]], lineno: int) -> set[str]:
+    tainted: set[str] = set()
+    for assign_line, targets, value in assigns:
+        if assign_line >= lineno:
+            break
+        value_tainted = is_venv_python_source(value) or propagates_taint(value, tainted)
+        for name in targets:
+            if value_tainted:
+                tainted.add(name)
+            else:
+                tainted.discard(name)
+    return tainted
 
 
 # 起動を表す呼び出し名の目印（小文字で比べる）。例外の生成やログ出力は起動ではないので含めない
@@ -98,6 +137,13 @@ def references_any(node: ast.AST, names: set[str]) -> bool:
     return any(isinstance(sub, ast.Name) and sub.id in names for sub in ast.walk(node))
 
 
+# {
+#   責務: [scan_source: 1つのソースを解析し、境界の違反（ARCH000〜ARCH005）を見つける]
+#   処理: [1: 構文木を作る, 2: import・起動・PATH の Python を規則ごとに見る, 3: 実行コードでは venv の Python の起動経路を範囲ごとに追う]
+#   引数: [path: 解析するファイルの相対パス（scripts/ の下かで規則の対象が変わる）, source: ソースの文字列]
+#   戻り値: [list[Violation]: 見つけた違反の一覧（違反が無ければ空）]
+#   エラー: [構文エラーは ARCH000 の違反にして返す（例外は投げない）]
+# }
 def scan_source(path: str, source: str) -> list[Violation]:
     try:
         tree = ast.parse(source, filename=path)
@@ -137,23 +183,56 @@ def scan_source(path: str, source: str) -> list[Violation]:
                         violations.append(Violation(path, node.lineno, "ARCH004", "sys.executable must not launch another app/script"))
 
     if runtime_scope:
-        tainted = find_tainted_names(tree)
-        if tainted:
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.Call) or not is_launch_call(node):
-                    continue
-                arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
-                if any(references_any(argument, tainted) for argument in arguments):
-                    violations.append(
-                        Violation(
-                            path,
-                            node.lineno,
-                            "ARCH005",
-                            "venv/runtime Python path is passed to a call; another app must be launched through its API",
-                        )
-                    )
+        violations.extend(_launch_violations(path, tree))
 
     return violations
+
+
+# {
+#   責務: [_launch_violations: 関数ごとに、起動の呼び出しへ venv や実行環境の Python のパスが渡る箇所を見つける]
+#   処理: [1: モジュールと各関数の範囲を順に見る, 2: 起動を表す呼び出しごとに、引数に直接書かれた Python パスか、その時点で危険な名前を探す, 3: 見つけた箇所を ARCH005 にする]
+#   引数: [path: 解析するファイルのパス, tree: 解析済みの構文木]
+#   戻り値: [list[Violation]: ARCH005 の一覧]
+#   補足: [範囲ごとに代入を行順に追うので、別の関数の同名の変数や、後から安全な値に入れ替えた変数は誤検出しない]
+# }
+def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
+    found: list[Violation] = []
+    scopes: list[ast.AST] = [tree]
+    scopes.extend(
+        node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    )
+    for scope in scopes:
+        nodes = list(scope_statements(scope))
+        assigns = sorted(
+            (
+                (
+                    node.lineno,
+                    [target.id for target in node.targets if isinstance(target, ast.Name)],
+                    node.value,
+                )
+                for node in nodes
+                if isinstance(node, ast.Assign)
+            ),
+            key=lambda item: item[0],
+        )
+        for node in nodes:
+            if not isinstance(node, ast.Call) or not is_launch_call(node):
+                continue
+            arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
+            tainted = tainted_before(assigns, node.lineno)
+            inline = any(
+                is_venv_python_source(sub) for argument in arguments for sub in ast.walk(argument)
+            )
+            if inline or any(references_any(argument, tainted) for argument in arguments):
+                found.append(
+                    Violation(
+                        path,
+                        node.lineno,
+                        "ARCH005",
+                        "venv/runtime Python path is passed to a call; another app must be launched through its API",
+                    )
+                )
+    return found
 
 
 def load_baseline(path: Path) -> dict[tuple[str, str], tuple[int, str]]:

@@ -29,6 +29,12 @@ class AppBoundaryCheckTests(unittest.TestCase):
         source = "import subprocess\nimport requests\nsubprocess.Popen(['OtherService.exe', '--port', '8188'])\nrequests.get('http://127.0.0.1:8188/health')\n"
         self.assertEqual(app_boundary_check.scan_source("scripts/example.py", source), [])
 
+    # {
+    #   責務: [test_detects_venv_python_used_as_executable: venv_python の結果を実行ファイルにする起動をARCH005にすることを検証する]
+    #   処理: [venv_python の結果を変数に入れて subprocess.Popen に渡し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
     def test_detects_venv_python_used_as_executable(self):
         # Issue #446 の NG 例1: venv_python の結果を実行ファイルにする
         source = (
@@ -41,6 +47,12 @@ class AppBoundaryCheckTests(unittest.TestCase):
         rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
         self.assertEqual(rules, ["ARCH005"])
 
+    # {
+    #   責務: [test_detects_python_exe_path_variable: Scripts/python.exe のパスを組み立てて実行する起動をARCH005にすることを検証する]
+    #   処理: [Path で Scripts/python.exe を作って subprocess.run に渡し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
     def test_detects_python_exe_path_variable(self):
         # Issue #446 の NG 例2: Scripts/python.exe を組み立てて実行する
         source = (
@@ -51,6 +63,12 @@ class AppBoundaryCheckTests(unittest.TestCase):
         rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
         self.assertEqual(rules, ["ARCH005"])
 
+    # {
+    #   責務: [test_detects_venv_python_through_helper_call: #129 の現行パターン（組み立て関数へ渡して起動）を1件として検出することを検証する]
+    #   処理: [venv_python の結果を組み立て関数へ渡し、その戻り値を起動するパターンで、ARCH005が1件だけ出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
     def test_detects_venv_python_through_helper_call(self):
         # #129 の現行パターン: venv の Python を起動用の組み立て関数へ渡す
         source = (
@@ -63,6 +81,12 @@ class AppBoundaryCheckTests(unittest.TestCase):
         rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
         self.assertEqual(rules, ["ARCH005"])
 
+    # {
+    #   責務: [test_allows_packaged_executable_helper_and_plain_messages: パッケージ済みの実行ファイルと、メッセージ文字列を誤検出しないことを検証する]
+    #   処理: [実行ファイルを起動する行と、python.exe を含むメッセージを書いたソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
     def test_allows_packaged_executable_helper_and_plain_messages(self):
         # OK 例: パッケージ済みの実行ファイル、メッセージ文字列
         source = (
@@ -71,6 +95,66 @@ class AppBoundaryCheckTests(unittest.TestCase):
             "subprocess.Popen([str(exe), '--port', '8188'])\n"
             "message = 'python.exe が見つかりません'\n"
             "log(message)\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_detects_inline_python_path_argument: 起動の引数に Python のパスを直接書いた場合も検出することを検証する]
+    #   処理: [venv_python(...) を起動の引数に直接入れたソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_detects_inline_python_path_argument(self):
+        source = "import subprocess\nsubprocess.Popen([str(venv_python(root)), 'other.py'])\n"
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_scope_does_not_leak_between_functions: 別の関数の同名変数（安全な実行ファイル）を誤検出しないことを検証する]
+    #   処理: [一方の関数で venv_python、もう一方で packaged_executable を同名の変数に入れ、安全な方の起動だけが対象外になることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_scope_does_not_leak_between_functions(self):
+        source = (
+            "import subprocess\n"
+            "def first(root):\n"
+            "    python = venv_python(root)\n"
+            "    return python\n"
+            "def second():\n"
+            "    python = packaged_executable('Touka')\n"
+            "    subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_alias_of_venv_python_is_detected: 変数に入れた危険なパスを、容器（リスト）経由で起動しても検出することを検証する]
+    #   処理: [venv_python の結果から作ったリストを変数に入れ、それを起動に渡すソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_alias_of_venv_python_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "cmd = [str(python), 'other.py']\n"
+            "subprocess.Popen(cmd)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_reassignment_to_safe_value_clears_taint: 危険なパスを安全な値へ入れ替えた後の起動を誤検出しないことを検証する]
+    #   処理: [venv_python の後に packaged_executable で同じ名前を入れ替えてから起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_reassignment_to_safe_value_clears_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "python = packaged_executable('Touka')\n"
+            "subprocess.Popen([str(python)])\n"
         )
         self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
 

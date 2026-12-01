@@ -355,6 +355,11 @@ class AppBoundaryTaintTests(unittest.TestCase):
         rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
         self.assertEqual(rules, ["ARCH005"])
 
+# {
+#   責務: [AppBoundaryFlowTests: 代入の流れ（繰り返し・条件式・容器・組の代入）を通した ARCH005 の検証をまとめる]
+#   フィールド: [なし: 各testで入力のソースを作る]
+# }
+class AppBoundaryFlowTests(unittest.TestCase):
     # {
     #   責務: [test_loop_carried_venv_assignment_is_detected: 繰り返しの中で、前の周回で入った venv のパスによる起動を検出することを検証する]
     #   処理: [安全な値で始め、繰り返しの中で起動してから venv_python を代入するソースを解析し、ARCH005が1件出ることを確認する]
@@ -481,6 +486,38 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "    subprocess.Popen([str(python)])\n"
         )
         self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_inline_predicate_receiver_is_not_a_launch_value: 引数の中で、パスの真偽値（is_file()）を文字列にして渡す場合は誤検出しないことを検証する]
+    #   処理: [Scripts/python.exe の存在を調べた結果を str で包み、パッケージ済みの実行ファイルに渡すソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_inline_predicate_receiver_is_not_a_launch_value(self):
+        source = (
+            "import subprocess\n"
+            "subprocess.run([packaged_executable('Touka'), '--available', str((Path(root) / 'Scripts/python.exe').is_file())])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_loop_taint_needs_several_passes: 危険な値が周回を重ねて起動の変数へ届く場合も検出することを検証する]
+    #   処理: [a を起動し、a に b を入れ、b に venv_python を入れる繰り返しを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_loop_taint_needs_several_passes(self):
+        source = (
+            "import subprocess\n"
+            "a = packaged_executable('A')\n"
+            "b = packaged_executable('B')\n"
+            "for _ in range(3):\n"
+            "    subprocess.Popen([str(a)])\n"
+            "    a = str(b)\n"
+            "    b = venv_python(root)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
 
     # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]

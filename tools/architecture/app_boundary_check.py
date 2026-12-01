@@ -61,15 +61,30 @@ def is_venv_python_source(value: ast.AST) -> bool:
     if not isinstance(value, (ast.BinOp, ast.Call, ast.JoinedStr)):
         return False
     # 文字列の部品を書かれた順に「/」でつなぎ、'bin' / 'python' や f"{root}/bin/python" のように分けた組み立ても同じ目印で見る
-    constants = sorted(
-        (
-            sub
-            for sub in ast.walk(value)
-            if isinstance(sub, ast.Constant) and isinstance(sub.value, str)
-        ),
-        key=lambda sub: (sub.lineno, sub.col_offset),
-    )
-    return is_python_path_text([sub.value for sub in constants])
+    return is_python_path_text([sub.value for sub in _path_constants(value)])
+
+
+# {
+#   責務: [_path_constants: パスを作る式の中の文字列の部品を、書かれた順に集める]
+#   処理: [1: 式の中を見る, 2: 文字列の定数を集める, 3: パスを作らない呼び出し（is_file() など）の中は見ない, 4: 書かれた順に並べて返す]
+#   引数: [node: 調べる式]
+#   戻り値: [list[ast.Constant]: 文字列の定数（書かれた順）]
+#   補足: [真偽値を返す呼び出しの受け手にあるパスは、パスの部品として数えない]
+# }
+def _path_constants(node: ast.AST) -> list[ast.Constant]:
+    found: list[ast.Constant] = []
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, ast.Constant) and isinstance(current.value, str):
+            found.append(current)
+        elif isinstance(current, ast.Call) and (
+            _name(current.func).split(".")[-1] not in PATH_PRODUCING_CALLS
+        ):
+            continue
+        else:
+            stack.extend(ast.iter_child_nodes(current))
+    return sorted(found, key=lambda sub: (sub.lineno, sub.col_offset))
 
 
 # {
@@ -131,10 +146,10 @@ def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
 
 
 # {
-#   責務: [tainted_before: 起動より前に終わった代入を順に反映し、その時点で危険な Python パスの名前を求める]
-#   処理: [1: 代入を終わりの位置順に見る, 2: 起動の位置より後に終わる代入は無視する, 3: 右辺が危険な式か、危険な値を引き継ぐ容器なら左辺を危険にする, 4: 同じ範囲の直線の流れでの安全な代入だけ危険を外す]
-#   引数: [assigns: 終わりの位置（行・列）順の代入（左辺の名前・右辺・条件分岐の中か）, position: 起動の位置（行・列）]
-#   戻り値: [set[str]: その起動の時点で危険な名前の集合]
+#   責務: [apply_assignments: 与えた状態から、代入を終わりの位置順に反映し、ある位置までの危険な名前の集合を求める]
+#   処理: [1: 与えた状態を複製する, 2: 停止の位置より後に終わる代入は無視する, 3: 右辺が危険な式か、危険な値を引き継ぐ容器なら左辺を危険にする, 4: 直線の流れでの安全な代入だけ危険を外す]
+#   引数: [state: 初めの危険な名前の集合, assigns: 終わりの位置（行・列）順の代入（左辺の名前・右辺・条件分岐の中か）, stop: 反映を止める位置（行・列）。None なら最後まで]
+#   戻り値: [set[str]: 停止の位置の時点で危険な名前の集合]
 #   補足: [条件分岐や入れ子の中の安全な代入では危険を外さない（実行されないかもしれないため、保守的に残す）。同じ行の「代入; 起動」も正しく扱う]
 # }
 def apply_assignments(
@@ -190,8 +205,37 @@ def loop_state_before(
         ),
         key=lambda item: item[0],
     )
-    top = start | apply_assignments(start, loop_assigns, None)
+    # 周回の先頭の状態が変わらなくなるまで、本体を繰り返し反映する（何周目で危険になるかは問わない）
+    top = set(start)
+    while True:
+        grown = top | start | apply_assignments(top, loop_assigns, None)
+        if grown == top:
+            break
+        top = grown
     return apply_assignments(top, loop_assigns, position)
+
+
+# {
+#   責務: [inline_source: 起動の引数の式の中に、危険な Python パスが直接書かれているかを調べる]
+#   処理: [1: 式の中を順に見る, 2: 危険なパスの式なら真, 3: 値を包む・パスを作る呼び出しは中まで見る, 4: それ以外の呼び出し（is_file() など）は引数だけ見て、呼び出し先の式は見ない]
+#   引数: [node: 起動の引数の式]
+#   戻り値: [bool: 危険なパスが直接書かれていれば真]
+#   補足: [真偽値を返す呼び出しの受け手（Path(...) / "python.exe").is_file() の中のパス）は、起動される値ではないので数えない]
+# }
+def inline_source(node: ast.AST) -> bool:
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if is_venv_python_source(current):
+            return True
+        if isinstance(current, ast.Call):
+            if is_venv_python_source(current) or _name(current.func).split(".")[-1] in PATH_PRODUCING_CALLS:
+                stack.extend(ast.iter_child_nodes(current))
+            else:
+                stack.extend([*current.args, *(keyword.value for keyword in current.keywords)])
+        else:
+            stack.extend(ast.iter_child_nodes(current))
+    return False
 
 
 # 起動を表す呼び出し名の目印（小文字で比べる）。例外の生成やログ出力は起動ではないので含めない
@@ -374,9 +418,7 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
             )
             if outer is not None:
                 tainted = loop_state_before(outer, assigns, position)
-            inline = any(
-                is_venv_python_source(sub) for argument in arguments for sub in ast.walk(argument)
-            )
+            inline = any(inline_source(argument) for argument in arguments)
             if inline or any(references_any(argument, tainted) for argument in arguments):
                 found.append(
                     Violation(

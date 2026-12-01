@@ -760,6 +760,28 @@ class AppBoundaryFlowTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_loop_else_nested_block_keeps_source_order: 繰り返しの else の中の入れ子の節でも、書かれた順に代入を反映することを検証する]
+    #   処理: [else の中の if の節で venv_python を代入してから別の名前へ代入し、繰り返しの後で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_loop_else_nested_block_keeps_source_order(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('A')\n"
+            "exe = packaged_executable('B')\n"
+            "for _ in range(2):\n"
+            "    pass\n"
+            "else:\n"
+            "    if True:\n"
+            "        python = venv_python(root)\n"
+            "        exe = python\n"
+            "subprocess.Popen([exe, 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

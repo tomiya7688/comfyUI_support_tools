@@ -406,9 +406,13 @@ def with_loop_exits(
             for entry in binding_entries(node, True)
         ]
         # else の節の代入は、抜けた時点の代入の後に、一つずつ別の位置として並べる（同時の代入にしない）
+        # 元の書かれた順（代入の文ごと）に位置を割り当てる。同じ文の代入は同じ位置にして、同時の代入として扱う
+        else_slots = {
+            position: (end[0], end[1] + 1 + index)
+            for index, position in enumerate(sorted({entry[0] for entry in else_assigns}))
+        }
         else_entries = [
-            ((end[0], end[1] + 1 + index), entry[1], entry[2], entry[3])
-            for index, entry in enumerate(else_assigns)
+            (else_slots[entry[0]], entry[1], entry[2], entry[3]) for entry in else_assigns
         ]
         result = sorted(kept + added + else_entries, key=lambda item: item[0])
     return result

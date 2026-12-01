@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "note": "Wildcard Publisherの初期の除外リスト。明確な根拠（READMEの記載、作者名の表記、配布サイトの名前の形式、命名の特徴）があるものだけを除外し、根拠が弱いものは確認リストに置く。利用者が最終確認する。原本は変更しない。",
+  "base": "wildcards/",
+  "exclude": [
+    {
+      "path": "BD/",
+      "reason": "「BD(@br_d) from Twitter」のフォルダを含む（第三者の作者名つき）"
+    },
+    {
+      "path": "artists/",
+      "reason": "README に「jumbo collection の一部だった」と記載（第三者のコレクション）"
+    },
+    {
+      "path": "femalePosesWildcard400_v10/",
+      "reason": "配布サイトの名前の形式（版つき）の第三者のコレクション"
+    },
+    {
+      "path": "ponyCharacters_v10/",
+      "reason": "配布サイトの名前の形式（版つき）の第三者のコレクション"
+    },
+    {
+      "path": "danboorutagsRollForSDXL_dtr2024/",
+      "reason": "配布サイトの名前の形式（版・年つき）の第三者のコレクション"
+    },
+    {
+      "path": "IllustriousGenshinGirls_ghenshinchara/",
+      "reason": "配布サイトの名前の形式の第三者のコレクション"
+    },
+    {
+      "glob": "waifugen15_*.txt",
+      "reason": "WaifuGen 1.5 のコレクション"
+    },
+    {
+      "glob": "NAIwildcards_*.txt",
+      "reason": "NAI wildcards のコレクション"
+    },
+    {
+      "glob": "人物-*.txt",
+      "reason": "中国語名の第三者のコレクション"
+    },
+    {
+      "glob": "人文景观-*.txt",
+      "reason": "中国語名の第三者のコレクション"
+    },
+    {
+      "glob": "构图-*.txt",
+      "reason": "中国語名の第三者のコレクション"
+    },
+    {
+      "glob": "自然景观-*.txt",
+      "reason": "中国語名の第三者のコレクション"
+    },
+    {
+      "glob": "镜头*.txt",
+      "reason": "中国語名の第三者のコレクション"
+    },
+    {
+      "glob": "色彩*.txt",
+      "reason": "中国語名の第三者のコレクション"
+    },
+    {
+      "path": "材质纹理.txt",
+      "reason": "中国語名の第三者のコレクション"
+    },
+    {
+      "path": "物品.txt",
+      "reason": "中国語名の第三者のコレクション"
+    },
+    {
+      "path": "背景_NSFW.txt",
+      "reason": "中国語名の第三者のコレクション"
+    },
+    {
+      "path": ".venv/",
+      "reason": "実行環境であり、ワイルドカードではない"
+    },
+    {
+      "path": "put wildcards here",
+      "reason": "拡張機能の案内用ファイルであり、ワイルドカードではない"
+    },
+    {
+      "path": "shim",
+      "reason": "拡張機能の補助ファイルであり、ワイルドカードではない"
+    }
+  ],
+  "review": [
+    {
+      "path": "AnimagineXLV3/",
+      "reason": "Animagine XL V3系の名前だが、由来が未確認"
+    },
+    {
+      "path": "NAIV3/",
+      "reason": "NovelAI V3系の名前だが、由来が未確認"
+    },
+    {
+      "path": "DanbooruTAG/",
+      "reason": "Danbooru系のタグ一覧に見えるが、第三者のものか利用者自身のものか未確認"
+    },
+    {
+      "path": "SDXL/",
+      "reason": "中国語名のサブフォルダを含み、由来が未確認"
+    },
+    {
+      "path": "danbooruCharsAll.txt",
+      "reason": "Danbooru由来の可能性があり、由来が未確認"
+    },
+    {
+      "path": "danbooru_character.txt",
+      "reason": "Danbooru由来の可能性があり、由来が未確認"
+    },
+    {
+      "path": "novelai_134artist.txt",
+      "reason": "NovelAI由来の可能性があり、由来が未確認"
+    },
+    {
+      "path": "novelai_300artist.txt",
+      "reason": "NovelAI由来の可能性があり、由来が未確認"
+    },
+    {
+      "path": "noobXL_characterfull.txt",
+      "reason": "配布モデル由来の可能性があり、由来が未確認"
+    }
+  ]
+}

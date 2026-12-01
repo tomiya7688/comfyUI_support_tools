@@ -179,7 +179,7 @@ sequenceDiagram
 | 3 | Run Manager and Run Manifest | Run, cancel, and record work (merged with #435) |
 | 4 | Environment Provisioner (install plan, approval, install, rollback) | Install one preset's requirements into an empty environment and roll back |
 | 5 | Ship practical presets one at a time (those meeting the [criteria](presets.md)) | Each preset passes the 7 criteria and its acceptance tests (#267, #21, #266) |
-| 6 | Distribution presets (publishable copies of wildcards and settings presets, bundled in the distribution) | With a small test original, the copy follows the allowlist and the original does not change |
+| 6 | Distribution presets (publishable copies of wildcards and settings presets, bundled in the distribution) | With a small test original, the copy follows the exclusion list and the original does not change |
 | 7 | Environment awareness (custom nodes, model layout) | Integrated with the existing `sync_comfyui_model_links.py` |
 
 Each stage is one Issue and one PR.

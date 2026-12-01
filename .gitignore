@@ -11,6 +11,8 @@ wd14-tagger-standalone/
 checkpoints/
 CLIP/
 wildcards/
+# 配布物のプリセットは管理対象にする（上の wildcards/ は任意の階層に一致するため）
+!presets/wildcards/
 output/
 user_data/input/models/
 user_data/input/image/

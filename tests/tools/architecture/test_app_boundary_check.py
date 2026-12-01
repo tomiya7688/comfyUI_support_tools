@@ -520,6 +520,37 @@ class AppBoundaryFlowTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_simultaneous_assignment_uses_incoming_state: 同時の代入（a, b = x, y）で、右辺は文の前の状態で評価することを検証する]
+    #   処理: [venv_python と安全な値を入れ替える同時の代入の後、安全になった名前で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_simultaneous_assignment_uses_incoming_state(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "exe = packaged_executable('Touka')\n"
+            "python, exe = str(exe), str(python)\n"
+            "subprocess.Popen([exe, 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_container_predicate_receiver_is_not_tainted: 容器の中で、パスの真偽値（is_file()）を文字列にした場合は誤検出しないことを検証する]
+    #   処理: [パッケージ済みの実行ファイルと、is_file() の結果を入れた容器を作って起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_container_predicate_receiver_is_not_tainted(self):
+        source = (
+            "import subprocess\n"
+            "command = [packaged_executable('Touka'), str((Path(root) / 'Scripts/python.exe').is_file())]\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

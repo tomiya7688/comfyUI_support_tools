@@ -133,7 +133,7 @@ def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
         # 条件式は、選ばれうる2つの枝だけを見る（条件の真偽値は見ない）
         return any(
             references_any(branch, tainted)
-            or any(is_venv_python_source(sub) for sub in ast.walk(branch))
+            or inline_source(branch)
             for branch in (value.body, value.orelse)
         )
     if isinstance(value, (ast.List, ast.Tuple, ast.BinOp, ast.JoinedStr)) or (
@@ -141,7 +141,7 @@ def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
     ):
         if references_any(value, tainted):
             return True
-        return any(is_venv_python_source(sub) for sub in ast.walk(value))
+        return inline_source(value)
     return False
 
 
@@ -158,15 +158,27 @@ def apply_assignments(
     stop: tuple[int, int] | None,
 ) -> set[str]:
     tainted = set(state)
-    for assign_end, targets, value, conditional in assigns:
+    index = 0
+    while index < len(assigns):
+        assign_end = assigns[index][0]
         if stop is not None and assign_end > stop:
             break
-        value_tainted = is_venv_python_source(value) or propagates_taint(value, tainted)
-        for name in targets:
-            if value_tainted:
-                tainted.add(name)
-            elif not conditional:
-                tainted.discard(name)
+        # 同じ文（同時の代入）の右辺は、文の前の状態に対して全部評価してから、左辺を更新する
+        group = []
+        while index < len(assigns) and assigns[index][0] == assign_end:
+            group.append(assigns[index])
+            index += 1
+        before = set(tainted)
+        decided = [
+            (targets, is_venv_python_source(value) or propagates_taint(value, before), conditional)
+            for _, targets, value, conditional in group
+        ]
+        for targets, value_tainted, conditional in decided:
+            for name in targets:
+                if value_tainted:
+                    tainted.add(name)
+                elif not conditional:
+                    tainted.discard(name)
     return tainted
 
 
@@ -223,19 +235,25 @@ def loop_state_before(
 #   補足: [真偽値を返す呼び出しの受け手（Path(...) / "python.exe").is_file() の中のパス）は、起動される値ではないので数えない]
 # }
 def inline_source(node: ast.AST) -> bool:
+    return any(is_venv_python_source(sub) for sub in _path_nodes(node))
+
+
+# {
+#   責務: [_path_nodes: 式の中の節を、パスの値として意味のある範囲だけ順に集める]
+#   処理: [1: 式の中を見る, 2: パスを作らない呼び出し（is_file() など）は、引数だけ見て、呼び出し先（受け手）は見ない, 3: それ以外は子を全部見る]
+#   引数: [node: 調べる式]
+#   戻り値: [Iterator[ast.AST]: 見た節]
+#   補足: [真偽値を返す呼び出しの受け手にあるパスや名前は、起動される値ではないので数えない]
+# }
+def _path_nodes(node: ast.AST) -> Iterator[ast.AST]:
     stack = [node]
     while stack:
         current = stack.pop()
-        if is_venv_python_source(current):
-            return True
-        if isinstance(current, ast.Call):
-            if is_venv_python_source(current) or _name(current.func).split(".")[-1] in PATH_PRODUCING_CALLS:
-                stack.extend(ast.iter_child_nodes(current))
-            else:
-                stack.extend([*current.args, *(keyword.value for keyword in current.keywords)])
+        yield current
+        if isinstance(current, ast.Call) and _name(current.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
+            stack.extend([*current.args, *(keyword.value for keyword in current.keywords)])
         else:
             stack.extend(ast.iter_child_nodes(current))
-    return False
 
 
 # 起動を表す呼び出し名の目印（小文字で比べる）。例外の生成やログ出力は起動ではないので含めない
@@ -266,7 +284,7 @@ def is_launch_call(node: ast.Call) -> bool:
 #   戻り値: [bool: 含まれれば真]
 # }
 def references_any(node: ast.AST, names: set[str]) -> bool:
-    return any(isinstance(sub, ast.Name) and sub.id in names for sub in ast.walk(node))
+    return any(isinstance(sub, ast.Name) and sub.id in names for sub in _path_nodes(node))
 
 
 # {

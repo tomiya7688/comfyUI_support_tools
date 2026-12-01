@@ -130,12 +130,14 @@ def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
 #   戻り値: [set[str]: その起動の時点で危険な名前の集合]
 #   補足: [条件分岐や入れ子の中の安全な代入では危険を外さない（実行されないかもしれないため、保守的に残す）。同じ行の「代入; 起動」も正しく扱う]
 # }
-def tainted_before(
-    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]], position: tuple[int, int]
+def apply_assignments(
+    state: set[str],
+    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
+    stop: tuple[int, int] | None,
 ) -> set[str]:
-    tainted: set[str] = set()
+    tainted = set(state)
     for assign_end, targets, value, conditional in assigns:
-        if assign_end > position:
+        if stop is not None and assign_end > stop:
             break
         value_tainted = is_venv_python_source(value) or propagates_taint(value, tainted)
         for name in targets:
@@ -144,6 +146,43 @@ def tainted_before(
             elif not conditional:
                 tainted.discard(name)
     return tainted
+
+
+def tainted_before(
+    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]], position: tuple[int, int]
+) -> set[str]:
+    return apply_assignments(set(), assigns, position)
+
+
+# {
+#   責務: [loop_state_before: 繰り返しの中の起動の時点で危険な名前を求める（前の周回で後から入った値も含める）]
+#   処理: [1: 繰り返しに入る前の状態を求める, 2: 繰り返しの本体を1周した後の状態を求め、入る前と合わせて周回の先頭の状態にする, 3: 先頭の状態から本体を起動の位置まで順に反映する]
+#   引数: [loop: for または while の構文ノード, assigns: 範囲全体の代入（行順）, position: 起動の位置]
+#   戻り値: [set[str]: 起動の時点で危険な名前の集合]
+#   補足: [本体の直下の安全な代入は、起動より前なら危険を外す。条件分岐の中の代入は外さない]
+# }
+def loop_state_before(
+    loop: ast.AST,
+    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
+    position: tuple[int, int],
+) -> set[str]:
+    start = tainted_before(assigns, (loop.lineno, loop.col_offset))
+    direct_body = {id(statement) for statement in loop.body}
+    loop_assigns = sorted(
+        (
+            (
+                (node.end_lineno or node.lineno, node.end_col_offset or 0),
+                assigned_names(node),
+                node.value,
+                id(node) not in direct_body,
+            )
+            for node in ast.walk(loop)
+            if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
+        ),
+        key=lambda item: item[0],
+    )
+    top = start | apply_assignments(start, loop_assigns, None)
+    return apply_assignments(top, loop_assigns, position)
 
 
 # 起動を表す呼び出し名の目印（小文字で比べる）。例外の生成やログ出力は起動ではないので含めない
@@ -241,22 +280,6 @@ def assigned_names(node: ast.Assign | ast.AnnAssign) -> list[str]:
 
 
 # {
-#   責務: [loop_venv_names: 繰り返しの中で、venv や実行環境の Python のパスを代入された名前を集める]
-#   処理: [1: 繰り返しの中の代入を見る, 2: 右辺が危険な式なら左辺の名前を集める]
-#   引数: [loop: for または while の構文ノード]
-#   戻り値: [set[str]: 繰り返しの中で危険になりうる名前の集合]
-#   補足: [次の周回で後から入った値が起動に効くため、位置を問わず含める（保守的な判定）]
-# }
-def loop_venv_names(loop: ast.AST) -> set[str]:
-    names: set[str] = set()
-    for sub in ast.walk(loop):
-        if isinstance(sub, (ast.Assign, ast.AnnAssign)) and sub.value is not None:
-            if is_venv_python_source(sub.value):
-                names.update(assigned_names(sub))
-    return names
-
-
-# {
 #   責務: [_launch_violations: 関数ごとに、起動の呼び出しへ venv や実行環境の Python のパスが渡る箇所を見つける]
 #   処理: [1: モジュールと各関数の範囲を順に見る, 2: 起動を表す呼び出しごとに、引数に直接書かれた Python パスか、その時点で危険な名前を探す, 3: 見つけた箇所を ARCH005 にする]
 #   引数: [path: 解析するファイルのパス, tree: 解析済みの構文木]
@@ -267,7 +290,9 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
     found: list[Violation] = []
     scopes: list[ast.AST] = [tree]
     scopes.extend(
-        node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     )
     for scope in scopes:
         nodes = list(scope_statements(scope))
@@ -282,20 +307,22 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
             ),
             key=lambda item: item[0],
         )
-        loop_members = [
-            ({id(sub) for sub in ast.walk(loop)}, loop_venv_names(loop))
-            for loop in nodes
-            if isinstance(loop, (ast.For, ast.AsyncFor, ast.While))
-        ]
+        loops = sorted(
+            (node for node in nodes if isinstance(node, (ast.For, ast.AsyncFor, ast.While))),
+            key=lambda node: (node.lineno, node.col_offset),
+        )
         for node in nodes:
             if not isinstance(node, ast.Call) or not is_launch_call(node):
                 continue
             arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
-            tainted = tainted_before(assigns, (node.lineno, node.col_offset))
-            # 繰り返しの中では、前の周回で後から入った危険な値が、次の周回の起動に効くため含める
-            for members, names in loop_members:
-                if id(node) in members:
-                    tainted |= names
+            position = (node.lineno, node.col_offset)
+            tainted = tainted_before(assigns, position)
+            # 繰り返しの中の起動は、周回をまたぐ代入まで含めて求める（最も外側の繰り返しで）
+            outer = next(
+                (loop for loop in loops if any(sub is node for sub in ast.walk(loop))), None
+            )
+            if outer is not None:
+                tainted = loop_state_before(outer, assigns, position)
             inline = any(
                 is_venv_python_source(sub) for argument in arguments for sub in ast.walk(argument)
             )

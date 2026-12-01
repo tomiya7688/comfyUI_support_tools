@@ -384,6 +384,37 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_loop_safe_reassignment_before_launch_clears_taint: 繰り返しの中で、起動の前に安全な値へ入れ替える場合は誤検出しないことを検証する]
+    #   処理: [繰り返しの本体で、起動の前に packaged_executable を代入し、後で venv_python を代入するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_loop_safe_reassignment_before_launch_clears_taint(self):
+        source = (
+            "import subprocess\n"
+            "for _ in range(2):\n"
+            "    executable = packaged_executable('Touka')\n"
+            "    subprocess.Popen([str(executable)])\n"
+            "    executable = venv_python(root)\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_class_body_launch_is_detected: クラスの本体で直接起動する場合も検出することを検証する]
+    #   処理: [クラスの本体で venv_python のパスを起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_class_body_launch_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "class Launcher:\n"
+            "    child = subprocess.Popen([str(venv_python(root)), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

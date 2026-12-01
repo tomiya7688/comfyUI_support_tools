@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from scripts.backend.outfit_agreement import agree_outfit_line
 from src.comfyui_support_tools.applications.character_registry.api import classify_caption_tag
 
 
@@ -48,11 +49,14 @@ def make_frame_tag_image(
 ) -> Callable[[Path], str]:
     # {
     #   責務: [tag_image: 1枚の画像について、識別タグと服装のタグ行を1行にまとめる]
-    #   処理: [1: 識別タグを求めて人物の要素だけ残す, 2: 服装のタグ行を求める, 3: 1行にまとめる]
+    #   処理: [1: 全体のタグを求める, 2: 全体のタグから識別タグだけを残す, 3: 服装のタグ行をWDの全体タグと照合して一致した服だけ残す, 4: 1行にまとめる]
     #   引数: [path: 画像のパス]
     #   戻り値: [str: 1フレーム分のタグ行]
+    #   補足: [服は2つの判定器が一致した時だけ残す。精度を優先し、取りこぼしは人物ごとの最低回数で補う]
     # }
     def tag_image(path: Path) -> str:
-        return join_frame_line(identity_tags(identity_of(path)), outfit_of(path))
+        all_tags = list(identity_of(path))
+        agreed = agree_outfit_line(outfit_of(path), all_tags)
+        return join_frame_line(identity_tags(all_tags), agreed)
 
     return tag_image

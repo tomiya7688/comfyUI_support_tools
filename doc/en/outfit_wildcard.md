@@ -94,3 +94,11 @@ This page describes the design of a process that takes only the outfit tags from
 - In the "Outfit wildcard" tab of the main GUI, specify videos (one per line), the output file, the work folder, the WD and SegFormer folders, FashionCLIP, and frames per second, the maximum count, and the threshold, then run.
 - Processing is in `scripts/backend/outfit_video_job.py`, which does not depend on Tk. Results from several videos are merged without duplicates, ignoring order, into one output file.
 - Check (sample video, tab run on Xvfb): with the real models, `orange, jacket` was written to the output file (108 seconds including model loading).
+
+## Accuracy measure: agreement between two classifiers (implemented; awaiting evaluation data)
+
+- A false garment is the most harmful error in photo classification (FashionCLIP and region classification). So a garment from region classification is kept only when the WD full-frame tags also show the same garment in that frame (`scripts/backend/outfit_agreement.py`).
+- Garment words are normalized with the taxonomy mapping (for example, WD's `jeans` matches the classifier's `pants`).
+- Modifiers such as color are kept only in a line where a matching garment survives. A line with no matching garment is dropped, even if it has a color.
+- Missed garments increase, but the per-person minimum counts (`min_count` and `min_share` in `compose_person_outfit`) compensate. Thresholds and the strength of agreement are not tuned until evaluation data (REQ-001) is available.
+- Unit tests cover removal of garments WD does not see, synonym matching, dropping color-only lines, and application to frame tagging. Accuracy on real photos has not been evaluated.

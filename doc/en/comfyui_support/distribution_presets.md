@@ -35,7 +35,8 @@ The Japanese version is canonical. If the two differ, the Japanese version takes
 
 - The original `wildcards/` is used read-only: never changed, deleted, or moved.
 - The publishable version is made by copying selected content from the original into a separate place (`presets/wildcards/`).
-- By default nothing is included. Only what the user specifies as publishable is included.
+- Most of the original is the user's own, so by default the whole original is in scope and anything on the exclusion list is removed.
+- The initial content of the exclusion list is given in [Initial exclusion list](#initial-exclusion-list).
 
 ### What may be published
 
@@ -50,14 +51,14 @@ Within adult-oriented content, explicit material is excluded from publication. O
 
 Lists of artist names are included in what may be published.
 
-Collections originally distributed by third parties are excluded from publication. The user manages in the allowlist which items in the original are third-party collections. Items of unknown origin are shown as "origin unconfirmed" in the candidate list and are not included by default.
+Collections originally distributed by third parties are excluded from publication. Clear cases go on the exclusion list, and items of unknown origin go on a review list. For review-list items, the user decides in the diff report.
 
 ### How it is made (Wildcard Publisher)
 
 ```mermaid
 flowchart LR
     SRC[("original<br/>wildcards/ (read-only)")] --> LIST["1. build candidate list"]
-    LIST --> ALLOW["2. select with allowlist<br/>edited by the user"]
+    LIST --> ALLOW["2. apply exclusion and review lists<br/>edited by the user"]
     ALLOW --> FILTER["3. exclude per line"]
     FILTER --> REPORT["4. diff report"]
     REPORT --> REVIEW{"5. user review"}
@@ -66,7 +67,7 @@ flowchart LR
 ```
 
 1. Candidate list: scan the original folders and files. Always exclude `.venv` and other runtime folders (their presence inside the original was confirmed).
-2. Allowlist: a settings file the user edits to name the folders and files to include. Anything not listed is not included.
+2. Exclusion and review lists: a settings file the user edits to name folders and files to exclude (exclusion list) and items whose origin needs checking (review list). Exclusion-list items are not included. Review-list items are not included until the user decides in the diff report.
 3. Per-line exclusion: remove lines matching a vocabulary list the user manages. LoRA-calling syntax is also removed at this step (only the syntax is removed). The list is a settings file; this document does not write the words.
 4. Diff report: for each file, show the kept and removed lines by count and content.
 5. User review: nothing is written to `presets/` until the user approves.
@@ -86,6 +87,22 @@ The plan is to use the existing `scripts/backend/wildcard_reference_index.py`, b
 
 Compare the originals' file hashes before and after a run. If they differ, discard the result and stop. Output is deterministic: the same input and settings give the same output. Character encoding and line endings are kept as in the original.
 
+## Initial exclusion list
+
+The initial exclusion list is `presets/wildcards/publisher_exclude.json`. It is based on names, README statements, and the naming style of distribution sites; the content was not read. Only items with clear evidence are excluded, and weaker cases go on the review list.
+
+| Group | Items | Evidence |
+| --- | --- | --- |
+| Exclude | `artists/` | Its README says it was part of another collection |
+| Exclude | `BD/` | A folder name credits an author for reposted content |
+| Exclude | `femalePosesWildcard400_v10/`, `ponyCharacters_v10/`, `danboorutagsRollForSDXL_dtr2024/`, `IllustriousGenshinGirls_ghenshinchara/` | Distribution-site naming style (version or year suffix) |
+| Exclude | `waifugen15_*.txt`, `NAIwildcards_*.txt` | Names of distributed collections |
+| Exclude | Chinese-named files (`人物-*.txt`, `构图-*.txt`, and so on) | Naming that is not the user's |
+| Exclude | `.venv/`, `put wildcards here`, `shim` | Not wildcards |
+| Review | `DanbooruTAG/`, `NAIV3/`, `AnimagineXLV3/`, `SDXL/`, `danbooru*.txt`, `novelai_*artist.txt`, `noobXL_characterfull.txt` | Origin can be guessed from names but not confirmed |
+
+Applied to the original as of 2026-12-01 (1960 files, not counting `.venv`), the exclusion list covers about 20% (395 files) and the review list about 26% (519 files). Most of the review list is `DanbooruTAG/` (483 files). If this does not match your expectation that most of it is yours, please correct the lists.
+
 ## Settings presets
 
 - Original: the per-tab settings files (JSON) in `user_data/input/preset/`.
@@ -104,19 +121,19 @@ Compare the originals' file hashes before and after a run. If they differ, disca
 | Failure | Response |
 | --- | --- |
 | The original's hash changed between before and after a run | Discard the output, stop, and report the changed file |
-| Listed in the allowlist but missing in the original | Warn and do not continue (the user fixes the allowlist) |
+| Listed in the exclusion or review list but missing in the original | Warn and do not continue (the user fixes the list) |
 | A path or secret-looking value remains in a setting | Stop the copy and report the item |
 | A reference does not resolve | List the line as an exclusion candidate in the report |
 
 ## Validation
 
-- Normal cases: with a small test original, the copy follows the allowlist and only the excluded lines are missing. The original's hash does not change.
+- Normal cases: with a small test original, the copy follows the exclusion list and only the excluded lines are missing. The original's hash does not change.
 - Error cases: original changes, secret-looking values, unresolved references, and encoding differences are each detected.
 - Distribution: the distribution's `presets/` matches `manifest.json`.
 - Done when: running on the real originals and reviewing the diff report are done by the user. Until then, output made from the real originals is recorded as unverified.
 
 ## Open questions
 
-1. The list of items in the original that count as third-party collections (managed by the user in the allowlist).
+1. The user's decision on whether each review-list item is third-party.
 2. The initial content of the vocabulary list and how it is updated (not written in this document).
 3. The size limit of the distribution and whether wildcards are split into separate packs.

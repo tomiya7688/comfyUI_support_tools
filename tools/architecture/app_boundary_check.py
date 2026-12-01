@@ -11,8 +11,9 @@ from pathlib import Path
 
 FORBIDDEN_IMPORT_PREFIXES = ("nuno", "modules", "webui")
 PYTHON_COMMANDS = {"python", "python3", "py", "python.exe", "pythonw.exe"}
-# venv や実行環境の Python を指す経路の目印（パスの組み立てに現れる語）
-PYTHON_PATH_MARKERS = ("python.exe", "bin/python", "Scripts/python")
+# venv や実行環境の Python を指すパスの目印（パスの部品として現れる時だけ数える）
+PYTHON_EXECUTABLE_NAME = "python.exe"
+# 「bin/python」「Scripts/python」のように、続けて現れる2つの部品の組み
 # 値をそのまま包むだけの呼び出し。ここを通る経路の値は、起動の引数まで追跡する
 WRAPPER_CALLS = {"str", "Path", "os.fspath", "repr"}
 
@@ -45,6 +46,8 @@ def _name(node: ast.AST) -> str:
 def is_venv_python_source(value: ast.AST) -> bool:
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] == "venv_python":
         return True
+    if isinstance(value, ast.Constant) and isinstance(value.value, str):
+        return is_python_path_text([value.value])
     if not isinstance(value, (ast.BinOp, ast.Call, ast.JoinedStr)):
         return False
     # 文字列の部品を書かれた順に「/」でつなぎ、'bin' / 'python' や f"{root}/bin/python" のように分けた組み立ても同じ目印で見る
@@ -56,13 +59,25 @@ def is_venv_python_source(value: ast.AST) -> bool:
         ),
         key=lambda sub: (sub.lineno, sub.col_offset),
     )
-    # Windows の区切り（\）も「/」に直してから見る
-    parts = [sub.value.replace("\\", "/") for sub in constants]
-    joined = "/".join(parts)
-    # 目印は「パスの部品」として現れた時だけ数える（メッセージ文中の python.exe は数えない）
-    if any(part.strip("/") == "python.exe" for part in parts) or "/python.exe" in joined:
+    return is_python_path_text([sub.value for sub in constants])
+
+
+# {
+#   責務: [is_python_path_text: 文字列の部品をつないだものが、venv や実行環境の Python のパスかを判定する]
+#   処理: [1: Windows の区切り（\）を / に直す, 2: 部品を「/」でつないで区切りごとに分ける, 3: python.exe という部品、または bin/python・Scripts/python の並びがあれば真]
+#   引数: [parts: 書かれた順の文字列の部品]
+#   戻り値: [bool: Python 実行環境のパスなら真]
+#   補足: [部品単位で見るので、python-helper や python.exe.config、文中の python.exe は数えない]
+# }
+def is_python_path_text(parts: list[str]) -> bool:
+    joined = "/".join(part.replace("\\", "/") for part in parts)
+    components = [component for component in joined.split("/") if component]
+    if PYTHON_EXECUTABLE_NAME in components:
         return True
-    return any(marker in joined for marker in PYTHON_PATH_MARKERS if marker != "python.exe")
+    return any(
+        (first, second) in {("bin", "python"), ("Scripts", "python")}
+        for first, second in zip(components, components[1:])
+    )
 
 
 # {

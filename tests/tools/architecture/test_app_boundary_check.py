@@ -277,6 +277,33 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_literal_interpreter_path_in_launch_is_detected: 別アプリの venv の Python を、文字列で直接書いて起動した場合も検出することを検証する]
+    #   処理: ['/opt/other/venv/bin/python' を起動の引数に直接書いたソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_literal_interpreter_path_in_launch_is_detected(self):
+        source = "import subprocess\nsubprocess.Popen(['/opt/other/venv/bin/python', 'other.py'])\n"
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_similar_names_are_not_python_paths: python-helper や python.exe.config のような別の名前を、Python のパスとして誤検出しないことを検証する]
+    #   処理: [bin/python-helper と python.exe.config を起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_similar_names_are_not_python_paths(self):
+        source = (
+            "import subprocess\n"
+            "helper = Path(root) / 'bin' / 'python-helper'\n"
+            "config = Path(root) / 'python.exe.config'\n"
+            "subprocess.Popen([str(helper)])\n"
+            "subprocess.Popen([str(config)])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

@@ -132,11 +132,17 @@ def scope_statements(scope: ast.AST) -> Iterator[ast.AST]:
 # }
 def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] in FILENAME_REPLACING_CALLS:
-        # 名前や拡張子を入れ替える呼び出しは、受け手のパスを引き継がない（引数だけ見る）
-        return any(
-            references_any(argument, tainted)
-            for argument in [*value.args, *(keyword.value for keyword in value.keywords)]
-        )
+        # 名前や拡張子を入れ替える呼び出し: 引数に危険な値があれば危険。受け手が危険でも、入れ替え後も
+        # Python の実行ファイル名のままなら危険を引き継ぐ（例: with_suffix('.exe')）
+        arguments = [*value.args, *(keyword.value for keyword in value.keywords)]
+        if any(references_any(argument, tainted) for argument in arguments):
+            return True
+        if not isinstance(value.func, ast.Attribute) or not references_any(value.func.value, tainted):
+            return False
+        names = [arg.value for arg in value.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)]
+        if _name(value.func).split(".")[-1] == "with_suffix":
+            return any(name.lower() == ".exe" for name in names)
+        return any(is_python_path_text([name]) for name in names)
     if isinstance(value, ast.Name):
         # 危険な名前をそのまま別の名前へ代入した場合は、危険を引き継ぐ
         return value.id in tainted
@@ -206,10 +212,44 @@ def tainted_before(
 
 
 # {
-#   責務: [loop_state_before: 繰り返しの中の起動の時点で危険な名前を求める（前の周回で後から入った値も含める）]
-#   処理: [1: 繰り返しに入る前の状態を求める, 2: 繰り返しの本体を1周した後の状態を求め、入る前と合わせて周回の先頭の状態にする, 3: 先頭の状態から本体を起動の位置まで順に反映する]
-#   引数: [loop: for または while の構文ノード, assigns: 範囲全体の代入（行順）, position: 起動の位置]
-#   戻り値: [set[str]: 起動の時点で危険な名前の集合]
+#   責務: [_suite_nodes: 1つの文と、その中の節（内側の関数・クラス・lambda には入らない）を順に集める]
+#   処理: [1: 文そのものを返す, 2: 内側の関数・クラス・lambda でなければ、その中の節を返す]
+#   引数: [statement: 文の構文ノード]
+#   戻り値: [Iterator[ast.AST]: 文と、その中の節]
+# }
+def _suite_nodes(statement: ast.AST) -> Iterator[ast.AST]:
+    yield statement
+    if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+        yield from scope_statements(statement)
+
+
+# {
+#   責務: [_node_span: 節の開始と終了の位置（行・列）を求める]
+#   処理: [1: 開始の行と列を取る, 2: 終了の行と列を取る（無ければ開始）]
+#   引数: [node: 構文ノード]
+#   戻り値: [tuple[tuple[int, int], tuple[int, int]]: 開始と終了の位置]
+# }
+def _node_span(node: ast.AST) -> tuple[tuple[int, int], tuple[int, int]]:
+    return (node.lineno, node.col_offset), (node.end_lineno or node.lineno, node.end_col_offset or 0)
+
+
+# {
+#   責務: [_inside_loop: ある繰り返しが、別の繰り返しの中に入っているかを判定する]
+#   処理: [1: 両方の位置を求める, 2: 内側の開始が外側の開始より後で、終了が外側以内なら真]
+#   引数: [inner: 内側かもしれない繰り返し, outer: 外側かもしれない繰り返し]
+#   戻り値: [bool: 内側が外側の中に入っていれば真]
+# }
+def _inside_loop(inner: ast.AST, outer: ast.AST) -> bool:
+    inner_start, inner_end = _node_span(inner)
+    outer_start, outer_end = _node_span(outer)
+    return outer_start < inner_start and inner_end <= outer_end
+
+
+# {
+#   責務: [loop_top: 繰り返しに入る時点の危険な名前の集合（周回の先頭の状態）と、本体の代入の列を求める]
+#   処理: [1: 繰り返しに入る前の状態を求める, 2: 本体の代入を文の順に並べる（else の節は含めない）, 3: 本体を1周した結果を加えた状態が変わらなくなるまで繰り返す]
+#   引数: [loop: for または while の構文ノード, assigns: 範囲全体の代入（終わりの位置順）]
+#   戻り値: [tuple[set[str], list[tuple[tuple[int, int], list[str], ast.AST, bool]]]: 周回の先頭の危険な名前の集合と、本体の代入の列]
 #   補足: [本体の直下の安全な代入は、起動より前なら危険を外す。条件分岐の中の代入は外さない]
 # }
 def loop_top(
@@ -221,7 +261,8 @@ def loop_top(
     loop_assigns = sorted(
         (
             entry
-            for node in scope_statements(loop)
+            for statement in loop.body
+            for node in _suite_nodes(statement)
             if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
             for entry in assignment_entries(node, id(node) not in direct_body)
         ),
@@ -237,6 +278,12 @@ def loop_top(
     return top, loop_assigns
 
 
+# {
+#   責務: [loop_state_before: 繰り返しの中の起動の時点で危険な名前を求める（前の周回で後から入った値も含める）]
+#   処理: [1: 周回の先頭の状態と本体の代入を求める, 2: 本体の代入を起動の位置まで順に反映する]
+#   引数: [loop: for または while の構文ノード, assigns: 範囲全体の代入（終わりの位置順）, position: 起動の位置（行・列）]
+#   戻り値: [set[str]: 起動の時点で危険な名前の集合]
+# }
 def loop_state_before(
     loop: ast.AST,
     assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
@@ -248,42 +295,49 @@ def loop_state_before(
 
 # {
 #   責務: [with_loop_exits: 最も外側の繰り返しの範囲の代入を、繰り返しを抜けた後の状態に置き換える]
-#   処理: [1: 外側の繰り返しごとに、範囲内の代入を取り除く, 2: 繰り返しを抜けた時点の危険な名前を求める, 3: 名前ごとに、危険か安全な値を繰り返しの終わりの代入として加える]
+#   処理: [1: 外側の繰り返しを順に、更新中の代入の列で処理する, 2: 範囲内の本体の代入を取り除く, 3: 抜けた時点の危険な名前を繰り返しの終わりの代入として加える, 4: else の節の代入は、条件付きの代入として残す]
 #   引数: [assigns: 範囲全体の代入（終わりの位置順）, loops: 範囲の繰り返し（for・while）]
 #   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 繰り返しの代入を置き換えた代入（終わりの位置順）]
-#   補足: [繰り返しの後に起動する場合も、周回をまたいで入った危険な値を引き継ぐ]
+#   補足: [繰り返しの後に起動する場合も、周回をまたいで入った危険な値を引き継ぐ。続けて書かれた繰り返しも、前の繰り返しの結果を見る]
 # }
 def with_loop_exits(
     assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
     loops: list[ast.AST],
 ) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
-    def span(node: ast.AST) -> tuple[tuple[int, int], tuple[int, int]]:
-        return (node.lineno, node.col_offset), (node.end_lineno or node.lineno, node.end_col_offset or 0)
-
     outermost = [
         loop
         for loop in loops
-        if not any(
-            span(other)[0] < span(loop)[0] and span(loop)[1] <= span(other)[1]
-            for other in loops
-            if other is not loop
-        )
+        if not any(_inside_loop(loop, other) for other in loops if other is not loop)
     ]
     result = list(assigns)
     for loop in outermost:
-        start, end = span(loop)
-        result = [entry for entry in result if not (start <= entry[0] <= end)]
-        top, loop_assigns = loop_top(loop, assigns)
+        start, end = _node_span(loop)
+        top, loop_assigns = loop_top(loop, result)
         exit_state = top | apply_assignments(top, loop_assigns, None)
         names = sorted({name for _, targets, _, _ in loop_assigns for name in targets})
-        for name in names:
-            value: ast.AST = (
-                ast.Call(func=ast.Name(id="venv_python", ctx=ast.Load()), args=[], keywords=[])
-                if name in exit_state
-                else ast.Constant(value=None)
+        kept = [entry for entry in result if not (start <= entry[0] <= end)]
+        added = [
+            (
+                end,
+                [name],
+                (
+                    ast.Call(func=ast.Name(id="venv_python", ctx=ast.Load()), args=[], keywords=[])
+                    if name in exit_state
+                    else ast.Constant(value=None)
+                ),
+                False,
             )
-            result.append((end, [name], value, False))
-    return sorted(result, key=lambda item: item[0])
+            for name in names
+        ]
+        else_assigns = [
+            entry
+            for statement in loop.orelse
+            for node in _suite_nodes(statement)
+            if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
+            for entry in assignment_entries(node, True)
+        ]
+        result = sorted(kept + added + else_assigns, key=lambda item: item[0])
+    return result
 
 
 # {

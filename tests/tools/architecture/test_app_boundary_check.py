@@ -617,6 +617,60 @@ class AppBoundaryFlowTests(unittest.TestCase):
         self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
 
     # {
+    #   責務: [test_suffix_replacement_keeps_python_interpreter: 拡張子を .exe に入れ替えても Python の実行ファイルのままなら危険を引き継ぐことを検証する]
+    #   処理: [venv_python の結果の拡張子を .exe にして起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_suffix_replacement_keeps_python_interpreter(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "executable = python.with_suffix('.exe')\n"
+            "subprocess.Popen([str(executable)])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_loop_else_is_not_loop_body: 繰り返しの else の節の代入を、繰り返しの本体の周回として扱わないことを検証する]
+    #   処理: [安全な値で繰り返し起動し、else で venv_python を代入するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_loop_else_is_not_loop_body(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "for _ in range(2):\n"
+            "    subprocess.Popen([str(python)])\n"
+            "else:\n"
+            "    python = venv_python(root)\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_consecutive_loops_carry_taint: 続けて書かれた繰り返しで、前の繰り返しの結果を引き継ぐことを検証する]
+    #   処理: [a と b を繰り返しで入れ替えてから、別の繰り返しで c に代入し、c を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_consecutive_loops_carry_taint(self):
+        source = (
+            "import subprocess\n"
+            "a = packaged_executable('A')\n"
+            "b = packaged_executable('B')\n"
+            "for _ in range(2):\n"
+            "    a = b\n"
+            "    b = venv_python(root)\n"
+            "for _ in range(2):\n"
+            "    c = a\n"
+            "subprocess.Popen([str(c), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

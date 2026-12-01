@@ -10,6 +10,7 @@ The Japanese version is canonical. If the two differ, the Japanese version takes
 - Status: Proposal (not approved, not implemented)
 - Last reviewed: 2026-12-01
 - Parent page: [ComfyUI support layer design](overview.md)
+- Child document: [Character prompt organization and enhancement](character_prompts.md)
 - Related: [Practical workflow presets](presets.md), [Automatic environment setup](environment_setup.md), [Weighted wildcard lines](../wildcard-weighted-lines.md)
 
 ## Background and scope
@@ -43,9 +44,13 @@ Examples of kinds the user has specified as publishable:
 - Character prompts and random-character-creator material
 - Character settings, outfits, expressions, and similar content
 
+Character prompts are organized by work, split into without-outfit and with-outfit versions, and strengthened by research ([Character prompts](character_prompts.md)). LoRA specifications are removed from everything that is published.
+
 Within adult-oriented content, explicit material is excluded from publication. Only the matching lines are removed, not the whole file. The remaining lines of the same file are published.
 
-Items whose status this design cannot decide, such as lists of artist names or collections originally distributed by third parties, are decided individually by the user.
+Lists of artist names are included in what may be published.
+
+Collections originally distributed by third parties are excluded from publication. The user manages in the allowlist which items in the original are third-party collections. Items of unknown origin are shown as "origin unconfirmed" in the candidate list and are not included by default.
 
 ### How it is made (Wildcard Publisher)
 
@@ -62,7 +67,7 @@ flowchart LR
 
 1. Candidate list: scan the original folders and files. Always exclude `.venv` and other runtime folders (their presence inside the original was confirmed).
 2. Allowlist: a settings file the user edits to name the folders and files to include. Anything not listed is not included.
-3. Per-line exclusion: remove lines matching a vocabulary list the user manages. The list is a settings file; this document does not write the words.
+3. Per-line exclusion: remove lines matching a vocabulary list the user manages. LoRA-calling syntax is also removed at this step (only the syntax is removed). The list is a settings file; this document does not write the words.
 4. Diff report: for each file, show the kept and removed lines by count and content.
 5. User review: nothing is written to `presets/` until the user approves.
 
@@ -112,6 +117,6 @@ Compare the originals' file hashes before and after a run. If they differ, disca
 
 ## Open questions
 
-1. Finalizing which kinds may be published (how to treat artist-name lists and third-party collections).
+1. The list of items in the original that count as third-party collections (managed by the user in the allowlist).
 2. The initial content of the vocabulary list and how it is updated (not written in this document).
 3. The size limit of the distribution and whether wildcards are split into separate packs.

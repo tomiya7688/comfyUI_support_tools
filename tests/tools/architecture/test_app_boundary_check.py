@@ -781,6 +781,49 @@ class AppBoundaryFlowTests(unittest.TestCase):
         rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
         self.assertEqual(rules, ["ARCH005"])
 
+# {
+#   責務: [AppBoundaryLoopTests: 繰り返し（else の節・内側の繰り返し）を通した ARCH005 の検証をまとめる]
+#   フィールド: [なし: 各testで入力のソースを作る]
+# }
+class AppBoundaryLoopTests(unittest.TestCase):
+    # {
+    #   責務: [test_else_conditional_reassignment_keeps_taint: else の節の中で条件付きに安全な値へ入れ替えても、危険が残ることを検証する]
+    #   処理: [venv_python を代入し、繰り返しの else で if の中だけ安全な値へ入れ替えてから起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_else_conditional_reassignment_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "for _ in range(2):\n"
+            "    pass\n"
+            "else:\n"
+            "    if flag:\n"
+            "        python = packaged_executable('Touka')\n"
+            "    subprocess.Popen([str(python)])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_inner_loop_launch_sees_its_own_assignment: 内側の繰り返しの中で、起動の前に入った venv のパスを、外側の繰り返しの中の起動が見ることを検証する]
+    #   処理: [外側の繰り返しの中の内側の繰り返しで venv_python を代入してから起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_inner_loop_launch_sees_its_own_assignment(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "for _ in range(2):\n"
+            "    for _ in range(2):\n"
+            "        python = venv_python(root)\n"
+            "        subprocess.Popen([str(python), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
     # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]

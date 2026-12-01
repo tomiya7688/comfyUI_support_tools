@@ -10,7 +10,7 @@ The Japanese version is canonical. If the two differ, the Japanese version takes
 - Status: Proposal (not approved, not implemented)
 - Last reviewed: 2026-12-01
 - Parent page: [ComfyUI support layer design](overview.md)
-- Child documents: [Character prompt organization and enhancement](character_prompts.md), [Many prompt pack](many_prompt.md)
+- Child documents: [Character prompt organization and enhancement](character_prompts.md), [Many prompt pack](many_prompt.md), [Style prompts](style_prompts.md)
 - Related: [Practical workflow presets](presets.md), [Automatic environment setup](environment_setup.md), [Weighted wildcard lines](../wildcard-weighted-lines.md)
 
 ## Background and scope
@@ -86,6 +86,21 @@ The plan is to use the existing `scripts/backend/wildcard_reference_index.py`, b
 ### Confirming the original did not change
 
 Compare the originals' file hashes before and after a run. If they differ, discard the result and stop. Output is deterministic: the same input and settings give the same output. Character encoding and line endings are kept as in the original.
+
+## Common rules for bias and duplicates
+
+These rules apply to every wildcard preset.
+
+| Rule | Content |
+| --- | --- |
+| No weighting by repetition | Selection likelihood is not expressed by repeating the same line. By default one item is one line, picked uniformly. When weights are needed, state them in the existing weighted-line syntax |
+| No personal tiers | Classifications that express personal taste, such as favorite tiers, are not distributed |
+| Remove exact duplicates | Keep one copy of identical lines within and across files |
+| Normalize spelling variants | Tidy differences in whitespace, trailing commas, and letter case |
+| Handling count differences | For groups whose sizes differ widely, provide both a version that picks items uniformly and a version that picks in proportion to count |
+| Record the changes | Put the number of changes per rule in the diff report |
+
+Prompt emphasis syntax (such as `(tag:1.2)`) is part of the prompt, not a selection weight. It is not changed.
 
 ## Initial exclusion list
 

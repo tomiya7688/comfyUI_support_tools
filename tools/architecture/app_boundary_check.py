@@ -67,6 +67,23 @@ def is_venv_python_source(value: ast.AST) -> bool:
 
 
 # {
+#   責務: [_string_value: 文字列の定数と、その連結から、1つの文字列の値を求める]
+#   処理: [1: 文字列の定数ならその値, 2: 足し算（+）の両側がどちらも文字列なら連結した値, 3: それ以外は None]
+#   引数: [node: 調べる式]
+#   戻り値: [str | None: 文字列の値（求められない時は None）]
+# }
+def _string_value(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _string_value(node.left)
+        right = _string_value(node.right)
+        if left is not None and right is not None:
+            return left + right
+    return None
+
+
+# {
 #   責務: [_path_constants: パスを作る式の中の文字列の部品を、書かれた順に集める]
 #   処理: [1: 式の中を見る, 2: 文字列の定数を集める, 3: パスを作らない呼び出し（is_file() など）の中は見ない, 4: 書かれた順に並べて返す]
 #   引数: [node: 調べる式]
@@ -78,6 +95,11 @@ def _path_constants(node: ast.AST) -> list[ast.Constant]:
     stack = [node]
     while stack:
         current = stack.pop()
+        if isinstance(current, ast.BinOp) and _string_value(current) is not None:
+            # 文字列の連結（'python' + '.exe'）は、1つの文字列の部品として扱う
+            text_value = _string_value(current)
+            found.append(ast.Constant(value=text_value, lineno=current.lineno, col_offset=current.col_offset))
+            continue
         if isinstance(current, ast.Constant) and isinstance(current.value, str):
             found.append(current)
         elif isinstance(current, ast.Call) and (
@@ -294,6 +316,33 @@ def loop_state_before(
 
 
 # {
+#   責務: [loop_else_state: 繰り返しの else の節の中の起動の時点で危険な名前を求める]
+#   処理: [1: 本体を抜けた時点の状態を求める, 2: else の節の代入を起動の位置まで順に反映する]
+#   引数: [loop: for または while の構文ノード, assigns: 範囲全体の代入（終わりの位置順）, position: 起動の位置（行・列）]
+#   戻り値: [set[str]: 起動の時点で危険な名前の集合]
+#   補足: [else の節は、本体が最後まで回った後に1回だけ実行されるため、本体の周回の先頭の状態は使わない]
+# }
+def loop_else_state(
+    loop: ast.AST,
+    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
+    position: tuple[int, int],
+) -> set[str]:
+    top, body_assigns = loop_top(loop, assigns)
+    exit_state = top | apply_assignments(top, body_assigns, None)
+    else_assigns = sorted(
+        (
+            entry
+            for statement in loop.orelse
+            for node in _suite_nodes(statement)
+            if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
+            for entry in assignment_entries(node, False)
+        ),
+        key=lambda item: item[0],
+    )
+    return apply_assignments(exit_state, else_assigns, position)
+
+
+# {
 #   責務: [with_loop_exits: 最も外側の繰り返しの範囲の代入を、繰り返しを抜けた後の状態に置き換える]
 #   処理: [1: 外側の繰り返しを順に、更新中の代入の列で処理する, 2: 範囲内の本体の代入を取り除く, 3: 抜けた時点の危険な名前を繰り返しの終わりの代入として加える, 4: else の節の代入は、条件付きの代入として残す]
 #   引数: [assigns: 範囲全体の代入（終わりの位置順）, loops: 範囲の繰り返し（for・while）]
@@ -336,7 +385,12 @@ def with_loop_exits(
             if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
             for entry in assignment_entries(node, True)
         ]
-        result = sorted(kept + added + else_assigns, key=lambda item: item[0])
+        # else の節の代入は、抜けた時点の代入の後に、一つずつ別の位置として並べる（同時の代入にしない）
+        else_entries = [
+            ((end[0], end[1] + 1 + index), entry[1], entry[2], entry[3])
+            for index, entry in enumerate(else_assigns)
+        ]
+        result = sorted(kept + added + else_entries, key=lambda item: item[0])
     return result
 
 
@@ -549,7 +603,10 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
                 (loop for loop in loops if any(sub is node for sub in ast.walk(loop))), None
             )
             if outer is not None:
-                tainted = loop_state_before(outer, assigns, position)
+                if any(sub is node for statement in outer.orelse for sub in ast.walk(statement)):
+                    tainted = loop_else_state(outer, assigns, position)
+                else:
+                    tainted = loop_state_before(outer, assigns, position)
             inline = any(inline_source(argument) for argument in arguments)
             if inline or any(references_any(argument, tainted) for argument in arguments):
                 found.append(

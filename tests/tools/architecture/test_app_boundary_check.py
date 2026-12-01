@@ -671,6 +671,60 @@ class AppBoundaryFlowTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_launch_in_else_suite_uses_interpreter_assigned_in_else: 繰り返しの else の節で venv の Python を代入して起動する場合も検出することを検証する]
+    #   処理: [安全な値で始め、else の節で venv_python を代入してから起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_launch_in_else_suite_uses_interpreter_assigned_in_else(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "for _ in range(2):\n"
+            "    pass\n"
+            "else:\n"
+            "    python = venv_python(root)\n"
+            "    subprocess.Popen([str(python)])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_else_alias_keeps_loop_exit_taint: else の節で、繰り返しの中で入った危険な値を別の名前へ代入した場合も追うことを検証する]
+    #   処理: [繰り返しの中で venv_python を入れ、else で別の名前へ代入してから、繰り返しの後で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_else_alias_keeps_loop_exit_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "exe = packaged_executable('Other')\n"
+            "for _ in range(2):\n"
+            "    python = venv_python(root)\n"
+            "else:\n"
+            "    exe = python\n"
+            "subprocess.Popen([exe, 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_string_concatenated_filename_is_detected: 文字列の連結で作った実行ファイル名（'python' + '.exe'）を検出することを検証する]
+    #   処理: [Path(root) / ('python' + '.exe') を変数に入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_string_concatenated_filename_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "exe = Path(root) / ('python' + '.exe')\n"
+            "subprocess.Popen([str(exe)])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

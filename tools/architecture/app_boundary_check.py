@@ -114,7 +114,14 @@ def scope_statements(scope: ast.AST) -> Iterator[ast.AST]:
 #   補足: [任意の関数の戻り値まで追うと、同じ起動を二重に数えるため、容器と包む呼び出しに限る]
 # }
 def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
-    if isinstance(value, (ast.List, ast.Tuple, ast.BinOp, ast.IfExp, ast.JoinedStr)) or (
+    if isinstance(value, ast.IfExp):
+        # 条件式は、選ばれうる2つの枝だけを見る（条件の真偽値は見ない）
+        return any(
+            references_any(branch, tainted)
+            or any(is_venv_python_source(sub) for sub in ast.walk(branch))
+            for branch in (value.body, value.orelse)
+        )
+    if isinstance(value, (ast.List, ast.Tuple, ast.BinOp, ast.JoinedStr)) or (
         isinstance(value, ast.Call) and _name(value.func).split(".")[-1] in PATH_PRODUCING_CALLS
     ):
         if references_any(value, tainted):
@@ -170,14 +177,10 @@ def loop_state_before(
     direct_body = {id(statement) for statement in loop.body}
     loop_assigns = sorted(
         (
-            (
-                (node.end_lineno or node.lineno, node.end_col_offset or 0),
-                assigned_names(node),
-                node.value,
-                id(node) not in direct_body,
-            )
+            entry
             for node in ast.walk(loop)
             if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
+            for entry in assignment_entries(node, id(node) not in direct_body)
         ),
         key=lambda item: item[0],
     )
@@ -274,9 +277,33 @@ def scan_source(path: str, source: str) -> list[Violation]:
 #   戻り値: [list[str]: 左辺の名前の一覧]
 # }
 def assigned_names(node: ast.Assign | ast.AnnAssign) -> list[str]:
-    if isinstance(node, ast.AnnAssign):
-        return [node.target.id] if isinstance(node.target, ast.Name) else []
-    return [target.id for target in node.targets if isinstance(target, ast.Name)]
+    targets = [node.target] if isinstance(node, ast.AnnAssign) else node.targets
+    return [sub.id for target in targets for sub in ast.walk(target) if isinstance(sub, ast.Name)]
+
+
+# {
+#   責務: [assignment_entries: 代入文を、追跡の単位（名前・右辺・条件分岐の中か）の列にする]
+#   処理: [1: 左辺と右辺が同じ長さの組（a, b = x, y）なら、組ごとに分ける, 2: それ以外は左辺の名前全体と右辺を1つにする]
+#   引数: [node: 代入文, conditional: 条件分岐や入れ子の中の代入か]
+#   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 終わりの位置・名前・右辺・条件分岐の中か]
+# }
+def assignment_entries(
+    node: ast.Assign | ast.AnnAssign, conditional: bool
+) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
+    end = (node.end_lineno or node.lineno, node.end_col_offset or 0)
+    if (
+        isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], (ast.Tuple, ast.List))
+        and isinstance(node.value, (ast.Tuple, ast.List))
+        and len(node.targets[0].elts) == len(node.value.elts)
+    ):
+        return [
+            (end, [target.id], value, conditional)
+            for target, value in zip(node.targets[0].elts, node.value.elts)
+            if isinstance(target, ast.Name)
+        ]
+    return [(end, assigned_names(node), node.value, conditional)]
 
 
 # {
@@ -301,9 +328,10 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
         # 代入は文の終わりの位置で反映する（同じ行の「代入; 起動」も、起動より前なら効く）
         assigns = sorted(
             (
-                ((node.end_lineno or node.lineno, node.end_col_offset or 0), assigned_names(node), node.value, id(node) not in direct)
+                entry
                 for node in nodes
                 if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
+                for entry in assignment_entries(node, id(node) not in direct)
             ),
             key=lambda item: item[0],
         )

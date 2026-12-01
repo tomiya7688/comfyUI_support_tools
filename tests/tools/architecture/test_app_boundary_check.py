@@ -415,6 +415,36 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_condition_only_does_not_taint_choice: 条件式の判定にだけ venv のパスを使い、選ぶのが安全な実行ファイルなら誤検出しないことを検証する]
+    #   処理: [venv_python の結果を条件に使い、両枝が packaged_executable の条件式を起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_condition_only_does_not_taint_choice(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "executable = packaged_executable('A') if python.is_file() else packaged_executable('B')\n"
+            "subprocess.Popen([str(executable)])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_tuple_unpacking_is_tracked: 組の代入（a, b = x, y）で venv のパスを追うことを検証する]
+    #   処理: [venv_python の結果を組の代入で受けて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_tuple_unpacking_is_tracked(self):
+        source = (
+            "import subprocess\n"
+            "python, script = venv_python(root), 'other.py'\n"
+            "subprocess.Popen([str(python), script])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

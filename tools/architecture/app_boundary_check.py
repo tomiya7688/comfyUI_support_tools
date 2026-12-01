@@ -84,7 +84,7 @@ def scope_statements(scope: ast.AST) -> Iterator[ast.AST]:
 #   補足: [任意の関数の戻り値まで追うと、同じ起動を二重に数えるため、容器と包む呼び出しに限る]
 # }
 def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
-    if isinstance(value, (ast.List, ast.Tuple, ast.BinOp)) or (
+    if isinstance(value, (ast.List, ast.Tuple, ast.BinOp, ast.IfExp)) or (
         isinstance(value, ast.Call) and _name(value.func) in WRAPPER_CALLS
     ):
         if references_any(value, tainted):

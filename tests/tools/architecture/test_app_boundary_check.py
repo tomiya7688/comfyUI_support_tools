@@ -217,6 +217,22 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_conditional_expression_keeps_taint: 条件式で venv の Python を選んで起動する場合も検出することを検証する]
+    #   処理: [条件式の一方の枝に venv_python を入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_conditional_expression_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "executable = pythonw if pythonw.is_file() else venv_python(root)\n"
+            "command = [str(executable), 'run.py']\n"
+            "subprocess.Popen(command)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

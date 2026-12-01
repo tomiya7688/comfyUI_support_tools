@@ -17,6 +17,12 @@
       "rule": "ARCH005",
       "max_count": 1,
       "reason": "既存: PixAI Tagger の venv の Python で api_server.py を起動している。別アプリのAPI化は別Issueで行う"
+    },
+    {
+      "path": "scripts/backend/taggui_controller.py",
+      "rule": "ARCH005",
+      "max_count": 1,
+      "reason": "既存: TagGUI の venv の Python（pythonw または python）で TagGUI を起動している。別アプリのAPI化は別Issueで行う"
     }
   ]
 }

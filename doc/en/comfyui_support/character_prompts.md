@@ -30,16 +30,59 @@ The Japanese version is canonical. If the two differ, the Japanese version takes
 
 ### Output layout
 
+The set is built from four kinds of files.
+
+| Kind | File | Content |
+| --- | --- | --- |
+| Name list | `names.txt` | One character name per line, with the work name where needed (for example `name \(work\)`) |
+| Character prompt | `<character-id>.base.txt` | Without outfit (the character's own features only) |
+| Prompt + outfit | `<character-id>.outfit.txt` | With outfit (one line = own features + one outfit) |
+| Random pick | `random.txt` | Randomly picks between the without-outfit and with-outfit versions |
+
 ```text
-presets/wildcards/characters/<series-id>/
-  _series.json                  # work name (Japanese and English), aliases, tag notation
-  <character-id>.base.txt       # without outfit (the character's own features only)
-  <character-id>.outfit.txt     # with outfit (one line = own features + one outfit)
-  <character-id>.meta.json      # outfit list, sources, and coverage status
-  index.txt                     # references to all characters in the work (for random pick)
+presets/wildcards/characters/
+  names.txt                     # names of all characters (with work names)
+  random.txt                    # picks one character uniformly from all
+  random_by_series.txt          # picks a work uniformly, then one character in it
+  <series-id>/
+    _series.json                # work name (Japanese and English), aliases, tag notation
+    names.txt                   # character names in the work
+    random.txt                  # picks one character uniformly within the work
+    <character-id>.base.txt     # without outfit
+    <character-id>.outfit.txt   # with outfit
+    <character-id>.meta.json    # outfit list, sources, coverage status
 ```
 
-One index that covers all works is placed outside the work folders. The reference syntax between files follows the existing wildcard syntax (the specification of `wildcard_reference_index.py` is unverified).
+In `random.txt`, one character is one line. Each line chooses between that character's without-outfit and with-outfit files with `{...|...}`.
+
+```text
+{__characters/<series-id>/<character-id>.base__|__characters/<series-id>/<character-id>.outfit__}
+```
+
+References between files (`__name__`, `__folder/name__`) and the `{a|b}` syntax follow what the original wildcards use. Whether this repository's resolver (`wildcard_prompt_resolution`) handles the same syntax is unverified.
+
+## Mapping from the original and removing bias
+
+The original is already close to this structure. The mapping found in the investigation is as follows.
+
+| Original (confirmed) | Handling in the distribution |
+| --- | --- |
+| `anime_character/<work>/<character>.txt` (108 work folders) | Split into `<series-id>/<character-id>.base.txt` and `.outfit.txt` |
+| `anime_character_name.txt` (3211 lines; leading spaces, trailing commas, duplicates) | Tidy spaces and commas, merge duplicates, and write `names.txt` |
+| `anime_character_hub.txt`, `many_prompt_character_hub.txt` | Replaced by `random.txt` |
+| `anime_character/artist/` (90 files; not characters) | Removed from the character output (handled separately as artist names) |
+| Work folders with no files (5, including Genshin) | Not output; listed in the report |
+
+For distribution, bias from the author's personal taste is corrected as follows.
+
+| Kind of bias | What was found in the original | Correction for distribution |
+| --- | --- | --- |
+| Which characters get picked | `anime_character_hub.txt` weights by repeating lines (up to 12 repeats), and `favorite_character_tier0` to `tier3` (446 lines in total) are used as favorite tiers | One line per character, picked uniformly. The favorite tiers are not distributed |
+| Characters per work | File counts per work differ widely (maximum 27, minimum 0) | Provide both `random.txt` (proportional to character count) and `random_by_series.txt` (uniform over works) |
+| Body-shape specifications | Character files list height and weight sentences and chest and waist size tags that contradict each other | Keep only what official settings confirm and remove unconfirmed body-shape tags |
+| Outfits | `anime_character_hub.txt` adds outfits from the author's `__clothes__` list | The distributed with-outfit files (`.outfit.txt`) are built from the character's outfits in the work. A generic outfit list is separated into its own wildcard |
+
+The bias removal is reported in the diff report as counts per kind of change (weight equalization, body-shape tag removal, and so on).
 
 ### How works are classified
 

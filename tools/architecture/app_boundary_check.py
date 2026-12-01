@@ -23,6 +23,8 @@ WRAPPER_CALLS = {"str", "Path", "os.fspath", "repr"}
 PATH_PRODUCING_CALLS = frozenset(
     {"Path", "join", "str", "fspath", "repr", "resolve", "joinpath", "with_name", "with_suffix", "absolute", "expanduser"}
 )
+# 受け手のファイル名や拡張子を入れ替える呼び出し（受け手の危険を引き継がない）
+FILENAME_REPLACING_CALLS = frozenset({"with_name", "with_suffix"})
 
 
 @dataclass(frozen=True)
@@ -129,6 +131,12 @@ def scope_statements(scope: ast.AST) -> Iterator[ast.AST]:
 #   補足: [任意の関数の戻り値まで追うと、同じ起動を二重に数えるため、容器と包む呼び出しに限る]
 # }
 def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
+    if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] in FILENAME_REPLACING_CALLS:
+        # 名前や拡張子を入れ替える呼び出しは、受け手のパスを引き継がない（引数だけ見る）
+        return any(
+            references_any(argument, tainted)
+            for argument in [*value.args, *(keyword.value for keyword in value.keywords)]
+        )
     if isinstance(value, ast.Name):
         # 危険な名前をそのまま別の名前へ代入した場合は、危険を引き継ぐ
         return value.id in tainted
@@ -204,11 +212,10 @@ def tainted_before(
 #   戻り値: [set[str]: 起動の時点で危険な名前の集合]
 #   補足: [本体の直下の安全な代入は、起動より前なら危険を外す。条件分岐の中の代入は外さない]
 # }
-def loop_state_before(
+def loop_top(
     loop: ast.AST,
     assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
-    position: tuple[int, int],
-) -> set[str]:
+) -> tuple[set[str], list[tuple[tuple[int, int], list[str], ast.AST, bool]]]:
     start = tainted_before(assigns, (loop.lineno, loop.col_offset))
     direct_body = {id(statement) for statement in loop.body}
     loop_assigns = sorted(
@@ -227,7 +234,56 @@ def loop_state_before(
         if grown == top:
             break
         top = grown
+    return top, loop_assigns
+
+
+def loop_state_before(
+    loop: ast.AST,
+    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
+    position: tuple[int, int],
+) -> set[str]:
+    top, loop_assigns = loop_top(loop, assigns)
     return apply_assignments(top, loop_assigns, position)
+
+
+# {
+#   責務: [with_loop_exits: 最も外側の繰り返しの範囲の代入を、繰り返しを抜けた後の状態に置き換える]
+#   処理: [1: 外側の繰り返しごとに、範囲内の代入を取り除く, 2: 繰り返しを抜けた時点の危険な名前を求める, 3: 名前ごとに、危険か安全な値を繰り返しの終わりの代入として加える]
+#   引数: [assigns: 範囲全体の代入（終わりの位置順）, loops: 範囲の繰り返し（for・while）]
+#   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 繰り返しの代入を置き換えた代入（終わりの位置順）]
+#   補足: [繰り返しの後に起動する場合も、周回をまたいで入った危険な値を引き継ぐ]
+# }
+def with_loop_exits(
+    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
+    loops: list[ast.AST],
+) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
+    def span(node: ast.AST) -> tuple[tuple[int, int], tuple[int, int]]:
+        return (node.lineno, node.col_offset), (node.end_lineno or node.lineno, node.end_col_offset or 0)
+
+    outermost = [
+        loop
+        for loop in loops
+        if not any(
+            span(other)[0] < span(loop)[0] and span(loop)[1] <= span(other)[1]
+            for other in loops
+            if other is not loop
+        )
+    ]
+    result = list(assigns)
+    for loop in outermost:
+        start, end = span(loop)
+        result = [entry for entry in result if not (start <= entry[0] <= end)]
+        top, loop_assigns = loop_top(loop, assigns)
+        exit_state = top | apply_assignments(top, loop_assigns, None)
+        names = sorted({name for _, targets, _, _ in loop_assigns for name in targets})
+        for name in names:
+            value: ast.AST = (
+                ast.Call(func=ast.Name(id="venv_python", ctx=ast.Load()), args=[], keywords=[])
+                if name in exit_state
+                else ast.Constant(value=None)
+            )
+            result.append((end, [name], value, False))
+    return sorted(result, key=lambda item: item[0])
 
 
 # {
@@ -427,6 +483,7 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
             (node for node in nodes if isinstance(node, (ast.For, ast.AsyncFor, ast.While))),
             key=lambda node: (node.lineno, node.col_offset),
         )
+        assigns = with_loop_exits(assigns, loops)
         for node in nodes:
             if not isinstance(node, ast.Call) or not is_launch_call(node):
                 continue

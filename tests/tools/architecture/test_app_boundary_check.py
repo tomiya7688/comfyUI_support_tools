@@ -233,6 +233,35 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_formatted_message_is_not_a_python_path: python.exe を文中に含むメッセージを、Python のパスとして誤検出しないことを検証する]
+    #   処理: [python.exe と書いた整形済みのメッセージを、パッケージ済みの実行ファイルに渡すソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_formatted_message_is_not_a_python_path(self):
+        source = (
+            "import subprocess\n"
+            "message = f'python.exe was not found in {root}'\n"
+            "subprocess.run([packaged_executable('Touka'), '--message', message])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_python_exe_component_is_detected: パスの部品として python.exe を組み立てた場合を検出することを検証する]
+    #   処理: [Path(root) / 'python.exe' を変数に入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_python_exe_component_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = Path(root) / 'python.exe'\n"
+            "subprocess.run([str(python), 'tool.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

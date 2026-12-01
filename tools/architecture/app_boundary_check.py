@@ -25,6 +25,8 @@ PATH_PRODUCING_CALLS = frozenset(
 )
 # 受け手のファイル名や拡張子を入れ替える呼び出し（受け手の危険を引き継がない）
 FILENAME_REPLACING_CALLS = frozenset({"with_name", "with_suffix"})
+# ディレクトリを指す属性（その下の名前は、実行ファイルの名前ではない）
+DIRECTORY_ATTRIBUTES = frozenset({"parent", "parents"})
 
 
 @dataclass(frozen=True)
@@ -294,8 +296,10 @@ def _inside_loop(inner: ast.AST, outer: ast.AST) -> bool:
 def loop_top(
     loop: ast.AST,
     assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
+    start: set[str] | None = None,
 ) -> tuple[set[str], list[tuple[tuple[int, int], list[str], ast.AST, bool]]]:
-    start = tainted_before(assigns, (loop.lineno, loop.col_offset))
+    if start is None:
+        start = tainted_before(assigns, (loop.lineno, loop.col_offset))
     direct_body = {id(statement) for statement in loop.body}
     body_assigns = [
         entry
@@ -323,6 +327,25 @@ def loop_top(
 
 
 # {
+#   責務: [_raw_body_entries: 繰り返しの本体の代入を、内側の繰り返しを置き換えずに文の順に並べる]
+#   処理: [1: 本体の文と、その中の節を順に見る, 2: 代入と for の対象を追跡の単位にする, 3: 終わりの位置順に並べる]
+#   引数: [loop: for または while の構文ノード]
+#   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 本体の追跡の単位（終わりの位置順）]
+# }
+def _raw_body_entries(loop: ast.AST) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
+    direct_body = {id(statement) for statement in loop.body}
+    return sorted(
+        (
+            entry
+            for statement in loop.body
+            for node in _suite_nodes(statement)
+            for entry in binding_entries(node, id(node) not in direct_body)
+        ),
+        key=lambda item: item[0],
+    )
+
+
+# {
 #   責務: [loop_state_before: 繰り返しの中の起動の時点で危険な名前を求める（前の周回で後から入った値も含める）]
 #   処理: [1: 周回の先頭の状態と本体の代入を求める, 2: 本体の代入を起動の位置まで順に反映する]
 #   引数: [loop: for または while の構文ノード, assigns: 範囲全体の代入（終わりの位置順）, position: 起動の位置（行・列）]
@@ -332,8 +355,9 @@ def loop_state_before(
     loop: ast.AST,
     assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
     position: tuple[int, int],
+    start: set[str] | None = None,
 ) -> set[str]:
-    top, loop_assigns = loop_top(loop, assigns)
+    top, loop_assigns = loop_top(loop, assigns, start)
     return apply_assignments(top, loop_assigns, position)
 
 
@@ -348,8 +372,9 @@ def loop_else_state(
     loop: ast.AST,
     assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
     position: tuple[int, int],
+    start: set[str] | None = None,
 ) -> set[str]:
-    top, body_assigns = loop_top(loop, assigns)
+    top, body_assigns = loop_top(loop, assigns, start)
     exit_state = top | apply_assignments(top, body_assigns, None)
     direct_else = {id(statement) for statement in loop.orelse}
     else_assigns = sorted(
@@ -375,10 +400,11 @@ def _loop_state_for_call(
     call: ast.AST,
     assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
     position: tuple[int, int],
+    start: set[str] | None = None,
 ) -> set[str]:
     if any(sub is call for statement in loop.orelse for sub in ast.walk(statement)):
-        return loop_else_state(loop, assigns, position)
-    return loop_state_before(loop, assigns, position)
+        return loop_else_state(loop, assigns, position, start)
+    return loop_state_before(loop, assigns, position, start)
 
 
 # {
@@ -460,6 +486,9 @@ def _path_nodes(node: ast.AST) -> Iterator[ast.AST]:
     while stack:
         current = stack.pop()
         yield current
+        if isinstance(current, ast.Attribute) and current.attr in DIRECTORY_ATTRIBUTES:
+            # ディレクトリを指す属性（python.parent）の中の名前は、実行ファイルの名前として数えない
+            continue
         if isinstance(current, ast.Call) and _name(current.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
             stack.extend([*current.args, *(keyword.value for keyword in current.keywords)])
         else:
@@ -640,12 +669,19 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
             # 繰り返しの中の起動は、周回をまたぐ代入まで含めて求める（最も外側の繰り返しで）
             containing = [loop for loop in loops if any(sub is node for sub in ast.walk(loop))]
             if containing:
-                # 最も外側と最も内側の繰り返しの状態を合わせる（内側の本体の代入は、置き換えずに見る）
+                # 最も外側の繰り返しの周回の状態から、内側の繰り返しに入る時点の状態を求め、その内側で起動を判定する
                 outer = min(containing, key=lambda loop: (loop.lineno, loop.col_offset))
                 inner = max(containing, key=lambda loop: (loop.lineno, loop.col_offset))
-                tainted = _loop_state_for_call(outer, node, assigns, position)
-                if inner is not outer:
-                    tainted = tainted | _loop_state_for_call(inner, node, raw_assigns, position)
+                if inner is outer:
+                    tainted = _loop_state_for_call(outer, node, assigns, position)
+                else:
+                    outer_top, _ = loop_top(outer, assigns)
+                    inner_start = apply_assignments(
+                        outer_top,
+                        _raw_body_entries(outer),
+                        (inner.lineno, inner.col_offset),
+                    )
+                    tainted = _loop_state_for_call(inner, node, assigns, position, inner_start)
             inline = any(inline_source(argument) for argument in arguments)
             if inline or any(references_any(argument, tainted) for argument in arguments):
                 found.append(

@@ -825,6 +825,38 @@ class AppBoundaryLoopTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_inner_safe_reassignment_clears_outer_taint: 内側の繰り返しで起動の前に安全な値へ入れ替えた場合、外側の状態で危険が戻らないことを検証する]
+    #   処理: [venv_python を入れてから、二重の繰り返しの内側で packaged_executable に入れ替えて起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_inner_safe_reassignment_clears_outer_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "for _ in range(2):\n"
+            "    for _ in range(2):\n"
+            "        python = packaged_executable('Touka')\n"
+            "        subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_parent_directory_is_not_interpreter: venv の Python の親ディレクトリに別の実行ファイル名を付けた場合は誤検出しないことを検証する]
+    #   処理: [python.parent に Touka.exe を付けて起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_parent_directory_is_not_interpreter(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "exe = python.parent / 'Touka.exe'\n"
+            "subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

@@ -56,7 +56,8 @@ def is_venv_python_source(value: ast.AST) -> bool:
         ),
         key=lambda sub: (sub.lineno, sub.col_offset),
     )
-    parts = [sub.value for sub in constants]
+    # Windows の区切り（\）も「/」に直してから見る
+    parts = [sub.value.replace("\\", "/") for sub in constants]
     joined = "/".join(parts)
     # 目印は「パスの部品」として現れた時だけ数える（メッセージ文中の python.exe は数えない）
     if any(part.strip("/") == "python.exe" for part in parts) or "/python.exe" in joined:

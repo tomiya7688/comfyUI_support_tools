@@ -262,6 +262,21 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_windows_separator_path_is_detected: Windows の区切り（\）で書いた Scripts\python.exe を検出することを検証する]
+    #   処理: [Path(root) / r'Scripts\python.exe' を変数に入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_windows_separator_path_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = Path(root) / r'Scripts\\python.exe'\n"
+            "subprocess.Popen([str(python), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

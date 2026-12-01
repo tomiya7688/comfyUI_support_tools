@@ -246,6 +246,23 @@ def _suite_nodes(statement: ast.AST) -> Iterator[ast.AST]:
 
 
 # {
+#   責務: [binding_entries: 代入文や for 文から、名前が値を受け取る追跡の単位を作る]
+#   処理: [1: for 文は、対象の名前を反復する式（iter）の値で受け取る, 2: 代入文は値のあるものだけ、assignment_entries で作る, 3: それ以外は作らない]
+#   引数: [node: 文の構文ノード, conditional: 条件分岐や入れ子の中の文か]
+#   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 追跡の単位（終わりの位置・名前・値・条件分岐の中か）]
+# }
+def binding_entries(
+    node: ast.AST, conditional: bool
+) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
+    if isinstance(node, (ast.For, ast.AsyncFor)):
+        end = (node.iter.end_lineno or node.iter.lineno, node.iter.end_col_offset or 0)
+        return [(end, _target_names(node.target), node.iter, conditional)]
+    if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+        return assignment_entries(node, conditional)
+    return []
+
+
+# {
 #   責務: [_node_span: 節の開始と終了の位置（行・列）を求める]
 #   処理: [1: 開始の行と列を取る, 2: 終了の行と列を取る（無ければ開始）]
 #   引数: [node: 構文ノード]
@@ -280,16 +297,21 @@ def loop_top(
 ) -> tuple[set[str], list[tuple[tuple[int, int], list[str], ast.AST, bool]]]:
     start = tainted_before(assigns, (loop.lineno, loop.col_offset))
     direct_body = {id(statement) for statement in loop.body}
-    loop_assigns = sorted(
-        (
-            entry
-            for statement in loop.body
-            for node in _suite_nodes(statement)
-            if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
-            for entry in assignment_entries(node, id(node) not in direct_body)
-        ),
-        key=lambda item: item[0],
-    )
+    body_assigns = [
+        entry
+        for statement in loop.body
+        for node in _suite_nodes(statement)
+        for entry in binding_entries(node, id(node) not in direct_body)
+    ]
+    # 繰り返し自身の対象（for の変数）は、周回ごとに受け取る。内側の繰り返しは、その抜けた後の状態に置き換える
+    own = binding_entries(loop, False)
+    nested = [
+        node
+        for statement in loop.body
+        for node in _suite_nodes(statement)
+        if isinstance(node, (ast.For, ast.AsyncFor, ast.While))
+    ]
+    loop_assigns = sorted(own + with_loop_exits(body_assigns, nested), key=lambda item: item[0])
     # 周回の先頭の状態が変わらなくなるまで、本体を繰り返し反映する（何周目で危険になるかは問わない）
     top = set(start)
     while True:
@@ -334,8 +356,7 @@ def loop_else_state(
             entry
             for statement in loop.orelse
             for node in _suite_nodes(statement)
-            if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
-            for entry in assignment_entries(node, False)
+            for entry in binding_entries(node, False)
         ),
         key=lambda item: item[0],
     )
@@ -382,8 +403,7 @@ def with_loop_exits(
             entry
             for statement in loop.orelse
             for node in _suite_nodes(statement)
-            if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
-            for entry in assignment_entries(node, True)
+            for entry in binding_entries(node, True)
         ]
         # else の節の代入は、抜けた時点の代入の後に、一つずつ別の位置として並べる（同時の代入にしない）
         else_entries = [
@@ -579,12 +599,7 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
         direct = {id(statement) for statement in getattr(scope, "body", [])}
         # 代入は文の終わりの位置で反映する（同じ行の「代入; 起動」も、起動より前なら効く）
         assigns = sorted(
-            (
-                entry
-                for node in nodes
-                if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
-                for entry in assignment_entries(node, id(node) not in direct)
-            ),
+            (entry for node in nodes for entry in binding_entries(node, id(node) not in direct)),
             key=lambda item: item[0],
         )
         loops = sorted(

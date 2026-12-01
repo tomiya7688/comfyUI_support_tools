@@ -725,6 +725,41 @@ class AppBoundaryFlowTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_for_target_takes_interpreter_from_iterable: for の対象が venv の Python を受け取って起動する場合も検出することを検証する]
+    #   処理: [venv_python を入れた一覧を for で回し、対象の名前で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_for_target_takes_interpreter_from_iterable(self):
+        source = (
+            "import subprocess\n"
+            "for python in [venv_python(root)]:\n"
+            "    subprocess.Popen([str(python), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_nested_loop_exit_is_computed_before_outer_body: 内側の繰り返しで周回をまたいで入った危険な値を、外側の本体の起動が見ることを検証する]
+    #   処理: [内側の繰り返しで a と b を入れ替えてから、外側の繰り返しの中で a を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_nested_loop_exit_is_computed_before_outer_body(self):
+        source = (
+            "import subprocess\n"
+            "a = packaged_executable('A')\n"
+            "b = packaged_executable('B')\n"
+            "for _ in range(2):\n"
+            "    for _ in range(2):\n"
+            "        a = b\n"
+            "        b = venv_python(root)\n"
+            "    subprocess.Popen([str(a)])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

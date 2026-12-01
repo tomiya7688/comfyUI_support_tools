@@ -129,6 +129,9 @@ def scope_statements(scope: ast.AST) -> Iterator[ast.AST]:
 #   補足: [任意の関数の戻り値まで追うと、同じ起動を二重に数えるため、容器と包む呼び出しに限る]
 # }
 def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
+    if isinstance(value, ast.Name):
+        # 危険な名前をそのまま別の名前へ代入した場合は、危険を引き継ぐ
+        return value.id in tainted
     if isinstance(value, ast.IfExp):
         # 条件式は、選ばれうる2つの枝だけを見る（条件の真偽値は見ない）
         return any(

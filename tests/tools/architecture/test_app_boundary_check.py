@@ -551,6 +551,38 @@ class AppBoundaryFlowTests(unittest.TestCase):
         self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
 
     # {
+    #   責務: [test_direct_alias_keeps_taint: 危険な名前をそのまま別の名前へ代入した場合も、危険として追うことを検証する]
+    #   処理: [venv_python の結果を別の名前へ代入し、その名前を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_direct_alias_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "executable = python\n"
+            "subprocess.Popen([str(executable), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_command_list_alias_keeps_taint: 危険なコマンドの一覧を別の名前へ代入しても、危険として追うことを検証する]
+    #   処理: [venv_python を含む一覧を別の名前へ代入し、その名前で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_command_list_alias_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "command = [str(venv_python(root)), 'other.py']\n"
+            "args = command\n"
+            "subprocess.Popen(args)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

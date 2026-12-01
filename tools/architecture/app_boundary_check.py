@@ -45,9 +45,9 @@ def _name(node: ast.AST) -> str:
 def is_venv_python_source(value: ast.AST) -> bool:
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] == "venv_python":
         return True
-    if not isinstance(value, (ast.BinOp, ast.Call)):
+    if not isinstance(value, (ast.BinOp, ast.Call, ast.JoinedStr)):
         return False
-    # 文字列の部品を書かれた順に「/」でつなぎ、'bin' / 'python' のように分けた組み立ても同じ目印で見る
+    # 文字列の部品を書かれた順に「/」でつなぎ、'bin' / 'python' や f"{root}/bin/python" のように分けた組み立ても同じ目印で見る
     constants = sorted(
         (
             sub
@@ -94,16 +94,18 @@ def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
 
 
 # {
-#   責務: [tainted_before: ある行より前の代入を順に反映し、その時点で危険な Python パスの名前を求める]
-#   処理: [1: 代入を行順に見る, 2: 右辺が危険な式か、危険な値を引き継ぐ容器なら左辺を危険にする, 3: 同じ範囲の直線の流れでの安全な代入だけ危険を外す]
-#   引数: [assigns: 行順の代入（行番号・左辺の名前・右辺・条件分岐の中か）, lineno: 調べる行]
-#   戻り値: [set[str]: その行の時点で危険な名前の集合]
-#   補足: [条件分岐や入れ子の中の安全な代入では危険を外さない（実行されないかもしれないため、保守的に残す）]
+#   責務: [tainted_before: 起動より前に終わった代入を順に反映し、その時点で危険な Python パスの名前を求める]
+#   処理: [1: 代入を終わりの位置順に見る, 2: 起動の位置より後に終わる代入は無視する, 3: 右辺が危険な式か、危険な値を引き継ぐ容器なら左辺を危険にする, 4: 同じ範囲の直線の流れでの安全な代入だけ危険を外す]
+#   引数: [assigns: 終わりの位置（行・列）順の代入（左辺の名前・右辺・条件分岐の中か）, position: 起動の位置（行・列）]
+#   戻り値: [set[str]: その起動の時点で危険な名前の集合]
+#   補足: [条件分岐や入れ子の中の安全な代入では危険を外さない（実行されないかもしれないため、保守的に残す）。同じ行の「代入; 起動」も正しく扱う]
 # }
-def tainted_before(assigns: list[tuple[int, list[str], ast.AST, bool]], lineno: int) -> set[str]:
+def tainted_before(
+    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]], position: tuple[int, int]
+) -> set[str]:
     tainted: set[str] = set()
-    for assign_line, targets, value, conditional in assigns:
-        if assign_line >= lineno:
+    for assign_end, targets, value, conditional in assigns:
+        if assign_end > position:
             break
         value_tainted = is_venv_python_source(value) or propagates_taint(value, tainted)
         for name in targets:
@@ -225,9 +227,10 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
         nodes = list(scope_statements(scope))
         # 範囲の直下の文だけが、必ず実行される代入（条件分岐の中は含めない）
         direct = {id(statement) for statement in getattr(scope, "body", [])}
+        # 代入は文の終わりの位置で反映する（同じ行の「代入; 起動」も、起動より前なら効く）
         assigns = sorted(
             (
-                (node.lineno, assigned_names(node), node.value, id(node) not in direct)
+                ((node.end_lineno or node.lineno, node.end_col_offset or 0), assigned_names(node), node.value, id(node) not in direct)
                 for node in nodes
                 if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
             ),
@@ -237,7 +240,7 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
             if not isinstance(node, ast.Call) or not is_launch_call(node):
                 continue
             arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
-            tainted = tainted_before(assigns, node.lineno)
+            tainted = tainted_before(assigns, (node.lineno, node.col_offset))
             inline = any(
                 is_venv_python_source(sub) for argument in arguments for sub in ast.walk(argument)
             )

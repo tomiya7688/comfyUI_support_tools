@@ -191,6 +191,32 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_fstring_path_is_detected: f-string で組み立てた venv の Python のパスを検出することを検証する]
+    #   処理: [f"{root}/bin/python" を変数に入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_fstring_path_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = f'{root}/bin/python'\n"
+            "subprocess.Popen([python, 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_same_line_assignment_then_launch_is_detected: 同じ行で「代入; 起動」と書いた場合も検出することを検証する]
+    #   処理: [venv_python の代入と起動を1行に書いたソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_same_line_assignment_then_launch_is_detected(self):
+        source = "import subprocess\npython = venv_python(root); subprocess.Popen([str(python), 'other.py'])\n"
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

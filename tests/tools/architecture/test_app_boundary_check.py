@@ -29,6 +29,51 @@ class AppBoundaryCheckTests(unittest.TestCase):
         source = "import subprocess\nimport requests\nsubprocess.Popen(['OtherService.exe', '--port', '8188'])\nrequests.get('http://127.0.0.1:8188/health')\n"
         self.assertEqual(app_boundary_check.scan_source("scripts/example.py", source), [])
 
+    def test_detects_venv_python_used_as_executable(self):
+        # Issue #446 の NG 例1: venv_python の結果を実行ファイルにする
+        source = (
+            "import subprocess\n"
+            "from pathlib import Path\n"
+            "python = venv_python(path)\n"
+            "script = path / 'launch.py'\n"
+            "subprocess.Popen([str(python), str(script)])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    def test_detects_python_exe_path_variable(self):
+        # Issue #446 の NG 例2: Scripts/python.exe を組み立てて実行する
+        source = (
+            "import subprocess\n"
+            "python = Path(root) / 'Scripts/python.exe'\n"
+            "subprocess.run([str(python), 'tool.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    def test_detects_venv_python_through_helper_call(self):
+        # #129 の現行パターン: venv の Python を起動用の組み立て関数へ渡す
+        source = (
+            "import subprocess\n"
+            "python_path = venv_python(RUNTIME_DIR / 'venv')\n"
+            "launch_py = RUNTIME_DIR / 'launch.py'\n"
+            "cmd = build_launch_command(str(python_path), str(launch_py), flags)\n"
+            "subprocess.Popen(cmd)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    def test_allows_packaged_executable_helper_and_plain_messages(self):
+        # OK 例: パッケージ済みの実行ファイル、メッセージ文字列
+        source = (
+            "import subprocess\n"
+            "exe = packaged_executable('Touka')\n"
+            "subprocess.Popen([str(exe), '--port', '8188'])\n"
+            "message = 'python.exe が見つかりません'\n"
+            "log(message)\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
     def test_baseline_blocks_new_violation_and_requires_reduction(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

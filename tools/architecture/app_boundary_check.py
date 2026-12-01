@@ -10,6 +10,10 @@ from pathlib import Path
 
 FORBIDDEN_IMPORT_PREFIXES = ("nuno", "modules", "webui")
 PYTHON_COMMANDS = {"python", "python3", "py", "python.exe", "pythonw.exe"}
+# venv や実行環境の Python を指す経路の目印（パスの組み立てに現れる語）
+PYTHON_PATH_MARKERS = ("python.exe", "bin/python", "Scripts/python")
+# 値をそのまま包むだけの呼び出し。ここを通る経路の値は、起動の引数まで追跡する
+WRAPPER_CALLS = {"str", "Path", "os.fspath", "repr"}
 
 
 @dataclass(frozen=True)
@@ -28,6 +32,70 @@ def _name(node: ast.AST) -> str:
     if isinstance(node, ast.Name):
         parts.append(node.id)
     return ".".join(reversed(parts))
+
+
+# {
+#   責務: [is_venv_python_source: 値が venv や実行環境の Python のパスを作っているかを判定する]
+#   処理: [1: runtime_python.venv_python の呼び出しなら真, 2: パスを組み立てる式（連結や呼び出し）の中に Python 実行ファイルの目印があれば真]
+#   引数: [value: 代入の右辺の式]
+#   戻り値: [bool: Python 実行環境のパスなら真]
+#   補足: [文字列の定数だけの値（メッセージなど）は、パスとみなさない]
+# }
+def is_venv_python_source(value: ast.AST) -> bool:
+    if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] == "venv_python":
+        return True
+    if not isinstance(value, (ast.BinOp, ast.Call)):
+        return False
+    for sub in ast.walk(value):
+        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+            if any(marker in sub.value for marker in PYTHON_PATH_MARKERS):
+                return True
+    return False
+
+
+# {
+#   責務: [find_tainted_names: venv や実行環境の Python のパスを代入された変数名を集める]
+#   処理: [1: 代入文を順に見る, 2: 右辺が Python 実行環境のパスなら左辺の名前を集める]
+#   引数: [tree: 解析済みの構文木]
+#   戻り値: [set[str]: 変数名の集合]
+# }
+def find_tainted_names(tree: ast.AST) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and is_venv_python_source(node.value):
+            names.update(target.id for target in node.targets if isinstance(target, ast.Name))
+    return names
+
+
+# 起動を表す呼び出し名の目印（小文字で比べる）。例外の生成やログ出力は起動ではないので含めない
+LAUNCH_NAME_MARKERS = ("launch", "spawn", "command", "popen", "exec", "run")
+
+
+# {
+#   責務: [is_launch_call: 呼び出しが別のプログラムを起動するものかを判定する]
+#   処理: [1: subprocess の関数なら真, 2: 呼び出し名の末尾に起動を表す語（launch・command など）があれば真, 3: 値を包むだけの呼び出しや例外の生成は偽]
+#   引数: [node: 呼び出しの構文ノード]
+#   戻り値: [bool: 起動に関係する呼び出しなら真]
+#   補足: [名前による判定なので、起動を表さない名前の関数に渡す経路は検出できない。その時は baseline ではなく規則の追加で扱う]
+# }
+def is_launch_call(node: ast.Call) -> bool:
+    called = _name(node.func)
+    if called in WRAPPER_CALLS or called.split(".")[-1].endswith(("Error", "Exception")):
+        return False
+    if called.startswith("subprocess."):
+        return True
+    last = called.split(".")[-1].lower()
+    return any(marker in last for marker in LAUNCH_NAME_MARKERS)
+
+
+# {
+#   責務: [references_any: 式の中に指定した変数名のどれかが現れるかを調べる]
+#   処理: [式の中の名前を順に見て、集合に含まれれば真を返す]
+#   引数: [node: 調べる式, names: 変数名の集合]
+#   戻り値: [bool: 含まれれば真]
+# }
+def references_any(node: ast.AST, names: set[str]) -> bool:
+    return any(isinstance(sub, ast.Name) and sub.id in names for sub in ast.walk(node))
 
 
 def scan_source(path: str, source: str) -> list[Violation]:
@@ -67,6 +135,23 @@ def scan_source(path: str, source: str) -> list[Violation]:
                         violations.append(Violation(path, node.lineno, "ARCH003", f"PATH Python subprocess is forbidden: {first.value}"))
                     if _name(first) == "sys.executable":
                         violations.append(Violation(path, node.lineno, "ARCH004", "sys.executable must not launch another app/script"))
+
+    if runtime_scope:
+        tainted = find_tainted_names(tree)
+        if tainted:
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call) or not is_launch_call(node):
+                    continue
+                arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
+                if any(references_any(argument, tainted) for argument in arguments):
+                    violations.append(
+                        Violation(
+                            path,
+                            node.lineno,
+                            "ARCH005",
+                            "venv/runtime Python path is passed to a call; another app must be launched through its API",
+                        )
+                    )
 
     return violations
 

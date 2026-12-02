@@ -48,6 +48,11 @@ def _locally_bound_names(tree: ast.AST) -> set[str]:
     return bound
 
 
+# {
+#   責務: [StarImportPrivateNamesTest: スター import で取り込まれない `_` 始まりの名前の明示importを検査する]
+#   フィールド: [なし]
+#   処理: [scripts配下を解析し、未importの名前があれば失敗させる]
+# }
 class StarImportPrivateNamesTest(unittest.TestCase):
     # {
     #   責務: [test_private_names_from_star_imports_are_imported_explicitly: スター import 元の `_` 始まりの名前が明示importされているか検査する]

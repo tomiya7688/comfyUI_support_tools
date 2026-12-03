@@ -625,6 +625,34 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_replaced_filename_is_not_a_path_constant: with_name で捨てられる元の実行ファイル名を、起動する名前として数えないことを検証する]
+    #   処理: [python.exe を with_name で Touka.exe に替えた値を起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_replaced_filename_is_not_a_path_constant(self):
+        source = (
+            "import subprocess\n"
+            "exe = (Path(root) / 'python.exe').with_name('Touka.exe')\n"
+            "subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_filter_before_next_generator_sees_walrus: 前の for 節の条件で束縛された危険が、後の for 節の反復対象に伝わることを検証する]
+    #   処理: [安全な名前から始め、前の条件で venv_python を束縛し、後の for 節でその名前を反復して起動する内包表記を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_filter_before_next_generator_sees_walrus(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "[subprocess.Popen([str(exe)]) for _ in [0] if (python := venv_python(root)) for exe in [python]]\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

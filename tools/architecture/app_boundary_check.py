@@ -261,7 +261,7 @@ def _assigned_values(
             current = _state_after_bindings(element_value, current)
         return pairs
     # 並び・内包表記は、評価した時点の危険で判定する（後の要素や後の for 節の再束縛の影響を受けない）
-    if isinstance(value, (ast.List, ast.Tuple, ast.Set, *COMPREHENSION_NODES)):
+    if isinstance(value, (ast.List, ast.Tuple, ast.Set, ast.BinOp, *COMPREHENSION_NODES)):
         _, tainted = _scan_value(value, state, _Flow(aliases={}))
     else:
         # 右辺の中の代入式（:=）を反映した後の状態で、右辺の危険を判定する
@@ -444,6 +444,8 @@ def _scan(node: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]
     current = running
     for child in ast.iter_child_nodes(node):
         current = _scan(child, current, flow)
+        # 式の途中で例外が起きうるので、子式を評価した後の状態を try の記録へ残す
+        _record(flow, current)
     return current
 
 
@@ -460,6 +462,8 @@ def _scan_call(node: ast.Call, running: frozenset[str], flow: _Flow) -> frozense
     for argument in _call_arguments(node):
         current, tainted = _scan_value(argument, current, flow)
         tainted_arguments.append(tainted)
+        # 引数の評価の途中で例外が起きうるので、引数を評価した後の状態を try の記録へ残す
+        _record(flow, current)
     if is_launch_call(node) and any(tainted_arguments):
         flow.flagged[id(node)] = node
     name = _mutated_name(node)
@@ -483,7 +487,15 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
         for element in node.elts:
             current, element_tainted = _scan_value(element, current, flow)
             tainted = tainted or element_tainted
+            _record(flow, current)
         return current, tainted
+    if isinstance(node, ast.BinOp):
+        # 右辺の再束縛で左辺の値の危険を失わないよう、左辺を評価した直後の状態でも判定する（既存の規則の判定に和を取るだけなので、検出を減らさない）
+        left_after = _scan(node.left, running, flow)
+        _record(flow, left_after)
+        after = _scan(node.right, left_after, flow)
+        tainted = expression_tainted(node, left_after) or expression_tainted(node, after)
+        return after, tainted
     after = _scan(node, running, flow)
     # 内包表記は、評価の順に内側の束縛を使って結果の値を判定する（評価後の外側の束縛で判定しない）
     if isinstance(node, COMPREHENSION_NODES):

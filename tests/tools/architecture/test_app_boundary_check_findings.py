@@ -960,6 +960,37 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_binary_operand_keeps_left_taint_before_right_rebinding:二項演算の左辺の危険が、右辺の再束縛で失われないことを検証する]
+    #   処理: [venv_python を束縛し、左辺に危険を置き右辺で再束縛する連結を起動の引数に渡し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_binary_operand_keeps_left_taint_before_right_rebinding(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "subprocess.Popen([str(python)] + (python := []))\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_exception_inside_expression_reaches_handler:式の途中で起きる例外の時点の危険が、except の中の起動に伝わることを検証する]
+    #   処理: [途中で危険を束縛し、後で安全に戻す式を try の中に置き、except で起動して ARCH005 が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_exception_inside_expression_reaches_handler(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "try:\n"
+            "    result = ((python := venv_python(root)), 1 / 0, (python := packaged_executable('Touka')))\n"
+            "except ZeroDivisionError:\n"
+            "    subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

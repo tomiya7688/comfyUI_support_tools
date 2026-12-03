@@ -240,6 +240,38 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_optional_walrus_does_not_erase_interpreter_taint: and の右辺にある、実行されないかもしれない代入式が、venv のパスを消さないことを検証する]
+    #   処理: [venv_python を入れた後、and の右辺で安全な代入式を書き、起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_optional_walrus_does_not_erase_interpreter_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "if flag and (python := packaged_executable('Touka')):\n"
+            "    pass\n"
+            "subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_container_append_in_condition_reaches_launch: if の条件の中で容器に入れた venv のパスが、後の起動に届くことを検証する]
+    #   処理: [容器を作り、if の条件で append に venv_python を入れてから起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_container_append_in_condition_reaches_launch(self):
+        source = (
+            "import subprocess\n"
+            "command = []\n"
+            "if command.append(str(venv_python(root))):\n"
+            "    pass\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

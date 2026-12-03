@@ -379,16 +379,7 @@ def _simple_effects(
         for target in statement.targets:
             if isinstance(target, ast.Name):
                 new.discard(target.id)
-    for sub in _expression_nodes(statement):
-        if isinstance(sub, ast.NamedExpr):
-            _apply_target(new, sub.target, _value_tainted(sub.value, state))
-        elif isinstance(sub, ast.Call):
-            name = _mutated_name(sub)
-            if name is not None and any(
-                expression_tainted(argument, state) for argument in _call_arguments(sub)
-            ):
-                new.update(aliases.get(name, frozenset({name})))
-    return frozenset(new)
+    return _expression_effects(statement, frozenset(new), aliases)
 
 
 # {
@@ -403,20 +394,52 @@ def _apply_pairs(new: set[str], target: ast.AST, value: ast.AST, state: frozense
 
 
 # {
-#   責務: [_expression_effects: 式の中の代入式（:=）を反映した、式の後の危険な名前の集合を求める]
-#   処理: [1: 到達しない状態（None）はそのまま返す, 2: 式の中の代入式を順に反映する, 3: 結果を凍結した集合で返す]
-#   引数: [node: 調べる式, state: 式の前の危険な名前の集合（到達しない時は None）]
+#   責務: [_expression_effects: 式の中の代入式（:=）と容器への追加を反映した、式の後の危険な名前の集合を求める]
+#   処理: [1: 到達しない状態（None）はそのまま返す, 2: 代入式を反映する（and・or の右辺と三項演算子の枝の中は、危険を加えるだけで外さない）, 3: 容器に危険な値を入れた呼び出しは、その容器と別名を危険にする]
+#   引数: [node: 調べる式, state: 式の前の危険な名前の集合（到達しない時は None）, aliases: 名前から同じ容器を指しうる名前の集まりへの対応]
 #   戻り値: [frozenset[str] | None: 式の後の危険な名前の集合（到達しない時は None）]
-#   補足: [条件式や反復の式の中で代入された値は、続く分岐や本体の文から見える]
+#   補足: [条件式や反復の式の中で代入・追加された値は、続く分岐や本体の文から見える]
 # }
-def _expression_effects(node: ast.AST, state: frozenset[str] | None) -> frozenset[str] | None:
+def _expression_effects(
+    node: ast.AST, state: frozenset[str] | None, aliases: dict[str, frozenset[str]]
+) -> frozenset[str] | None:
     if state is None:
         return None
     new: set[str] = set(state)
+    conditional = _conditional_node_ids(node)
     for sub in _expression_nodes(node):
         if isinstance(sub, ast.NamedExpr):
-            _apply_target(new, sub.target, _value_tainted(sub.value, state))
+            tainted = _value_tainted(sub.value, state)
+            # 実行されないかもしれない位置の代入は、危険を加えるだけで、安全にして外さない
+            if tainted or id(sub) not in conditional:
+                _apply_target(new, sub.target, tainted)
+        elif isinstance(sub, ast.Call):
+            name = _mutated_name(sub)
+            if name is not None and any(
+                expression_tainted(argument, state) for argument in _call_arguments(sub)
+            ):
+                new.update(aliases.get(name, frozenset({name})))
     return frozenset(new)
+
+
+# {
+#   責務: [_conditional_node_ids: 式の中で、実行されないかもしれない位置（and・or の右辺、三項演算子の枝）の節の識別子を集める]
+#   処理: [1: and・or の右辺（先頭以外）の節を集める, 2: 三項演算子の本体と else の節を集める, 3: 識別子の集合を返す]
+#   引数: [node: 調べる式]
+#   戻り値: [set[int]: 実行されないかもしれない節の識別子]
+# }
+def _conditional_node_ids(node: ast.AST) -> set[int]:
+    ids: set[int] = set()
+    for sub in _expression_nodes(node):
+        if isinstance(sub, ast.BoolOp):
+            parts: list[ast.AST] = list(sub.values[1:])
+        elif isinstance(sub, ast.IfExp):
+            parts = [sub.body, sub.orelse]
+        else:
+            continue
+        for part in parts:
+            ids.update(id(inner) for inner in _expression_nodes(part))
+    return ids
 
 
 # {
@@ -533,7 +556,7 @@ def _run_statement(
         return state
     if isinstance(statement, ast.If):
         _check(statement.test, current, flow)
-        test_state = _expression_effects(statement.test, state)
+        test_state = _expression_effects(statement.test, state, flow.aliases)
         then_out = _run_block(statement.body, test_state, flow)
         else_out = (
             _run_block(statement.orelse, test_state, flow) if statement.orelse else test_state
@@ -591,11 +614,11 @@ def _run_loop(
     frame = _LoopFrame()
     flow.loops.append(frame)
     # for の反復の式は、繰り返しに入る前に1回だけ評価する。while の条件は、周回ごとに評価する
-    head = _expression_effects(header, state) if target is not None else state
+    head = _expression_effects(header, state, flow.aliases) if target is not None else state
     while True:
         _check(header, head if head is not None else frozenset(), flow)
         if target is None:
-            body_in = _expression_effects(header, head)
+            body_in = _expression_effects(header, head, flow.aliases)
         elif head is not None:
             body_in = _bind(head, target, _value_tainted(header, head))
         else:
@@ -606,7 +629,7 @@ def _run_loop(
             break
         head = new_head
     flow.loops.pop()
-    exit_state = _expression_effects(header, head) if target is None else head
+    exit_state = _expression_effects(header, head, flow.aliases) if target is None else head
     exit_out = _run_block(loop.orelse, exit_state, flow) if loop.orelse else exit_state
     return _join(exit_out, frame.breaks)
 
@@ -625,7 +648,7 @@ def _run_with(
     inner = state
     for item in statement.items:
         _check(item.context_expr, state if state is not None else frozenset(), flow)
-        inner = _expression_effects(item.context_expr, inner)
+        inner = _expression_effects(item.context_expr, inner, flow.aliases)
         if inner is not None and item.optional_vars is not None:
             tainted = _value_tainted(item.context_expr, inner)
             inner = _bind(inner, item.optional_vars, tainted)
@@ -687,7 +710,7 @@ def _run_match(
 ) -> frozenset[str] | None:
     current = state if state is not None else frozenset()
     _check(statement.subject, current, flow)
-    subject_state = _expression_effects(statement.subject, state)
+    subject_state = _expression_effects(statement.subject, state, flow.aliases)
     tainted = _value_tainted(statement.subject, current)
     out = subject_state
     for case in statement.cases:

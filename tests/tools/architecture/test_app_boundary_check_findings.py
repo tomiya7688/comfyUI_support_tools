@@ -884,6 +884,52 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), [])
 
     # {
+    #   責務: [test_attribute_container_mutation_keeps_interpreter_taint:属性の容器へ危険な値を追加した後の起動を検出することを検証する]
+    #   処理: [self.command を作り、venv_python を append してから起動し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_attribute_container_mutation_keeps_interpreter_taint(self):
+        source = (
+            "import subprocess\n"
+            "class Runner:\n"
+            "    def start(self, root):\n"
+            "        self.command = []\n"
+            "        self.command.append(str(venv_python(root)))\n"
+            "        subprocess.Popen(self.command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_augmented_assignment_keeps_target_taint_before_rhs:増分代入で、右辺が対象を再束縛しても対象の危険を失わないことを検証する]
+    #   処理: [venv_python を含むリストへ、再束縛する右辺で += し、起動の結果が ARCH005 になることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_augmented_assignment_keeps_target_taint_before_rhs(self):
+        source = (
+            "import subprocess\n"
+            "command = [str(venv_python(root))]\n"
+            "command += (command := [])\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_dict_entries_are_evaluated_in_order:辞書の要素を書かれた順に評価し、後のキーの再束縛が前の起動の判定を変えないことを検証する]
+    #   処理: [venv_python を束縛し、起動を含む値の後で危険を消すキーを置く辞書を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_dict_entries_are_evaluated_in_order(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "result = {'proc': subprocess.Popen([str(python)]), (python := 'safe'): 0}\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

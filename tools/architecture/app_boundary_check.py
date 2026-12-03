@@ -365,18 +365,15 @@ def _call_arguments(call: ast.Call) -> list[ast.AST]:
 
 
 # {
-#   責務: [_mutated_name: 容器に値を入れる呼び出し（x.append(...) など）の、容器の名前を求める]
-#   処理: [1: 呼び出しの名前が append・extend・insert・add・update・setdefault なら、受け手の名前を返す, 2: それ以外は None]
+#   責務: [_mutated_name: 容器に値を入れる呼び出し（x.append(...)・self.x.append(...)・x[0].append(...) など）の、容器の元の名前を求める]
+#   処理: [1: 呼び出しの名前が append・extend・insert・add・update・setdefault なら、受け手の根の名前を返す（属性・添字は根へたどる）, 2: 根が名前でなければ None]
 #   引数: [call: 呼び出しの構文ノード]
-#   戻り値: [str | None: 値を入れられる容器の名前（該当しなければ None）]
+#   戻り値: [str | None: 値を入れられる容器の根の名前（該当しなければ None）]
+#   補足: [属性や添字の容器も根の名前で追う。添字や属性への代入を根の名前で追うのと同じ規則にそろえる]
 # }
 def _mutated_name(call: ast.Call) -> str | None:
-    if (
-        isinstance(call.func, ast.Attribute)
-        and call.func.attr in CONTAINER_MUTATORS
-        and isinstance(call.func.value, ast.Name)
-    ):
-        return call.func.value.id
+    if isinstance(call.func, ast.Attribute) and call.func.attr in CONTAINER_MUTATORS:
+        return _root_name(call.func.value)
     return None
 
 
@@ -428,6 +425,14 @@ def _scan(node: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]
         return _scan_comprehension(node, running, flow)
     if isinstance(node, ast.Lambda):
         return _scan_definition(node, running, flow) or frozenset()
+    if isinstance(node, ast.Dict):
+        # 辞書は、キーと値を書かれた順（キー、値、次のキー……）に評価する。後のキーの再束縛が前の値の判定を変えないように、順に調べる
+        current = running
+        for key, value in zip(node.keys, node.values):
+            if key is not None:
+                current = _scan(key, current, flow)
+            current = _scan(value, current, flow)
+        return current
     if isinstance(node, ast.NamedExpr):
         after_value = _scan(node.value, running, flow)
         tainted = _value_tainted(node.value, after_value)
@@ -597,8 +602,10 @@ def _simple_effects(
     elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
         _apply_pairs(new, statement.target, statement.value, state)
     elif isinstance(statement, ast.AugAssign):
-        combined = ast.BinOp(left=statement.target, op=statement.op, right=statement.value)
-        tainted = expression_tainted(combined, scanned)
+        # 対象の値は右辺より前に読まれるので、対象は実行前の状態、右辺は評価後の状態で判定する（右辺の再束縛で対象の危険を失わない）
+        tainted = expression_tainted(statement.target, state or frozenset()) or expression_tainted(
+            statement.value, scanned
+        )
         for leaf in _target_leaves(statement.target):
             _apply_target(new, leaf, tainted)
     elif isinstance(statement, ast.Delete):

@@ -685,6 +685,37 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_augmented_assignment_on_alias_reaches_original: 別名への += による容器の変更（リストの拡張）が、元の名前の起動に届くことを検証する]
+    #   処理: [空の容器を別名に代入し、別名へ += で venv_python を入れてから、元の名前で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_augmented_assignment_on_alias_reaches_original(self):
+        source = (
+            "import subprocess\n"
+            "command = []\n"
+            "alias = command\n"
+            "alias += [str(venv_python(root))]\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_assert_message_does_not_clear_interpreter: assert の失敗メッセージの中の代入が、成功した時に続く状態を消さないことを検証する]
+    #   処理: [venv_python で束縛してから、メッセージの中で別の値へ代入する assert を経て起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_assert_message_does_not_clear_interpreter(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "assert True, (python := packaged_executable('Touka'))\n"
+            "subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

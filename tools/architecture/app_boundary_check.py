@@ -725,6 +725,8 @@ def _run_statement(
     if isinstance(statement, (ast.Break, ast.Continue)):
         _jump(statement, state, flow)
         return None
+    if isinstance(statement, ast.Assert):
+        return _run_assert(statement, state, flow)
     scanned = _scan_expression(statement, state, flow)
     if isinstance(statement, (ast.Return, ast.Raise)):
         # 戻る・投げる時の式の効果は、途中で抜ける経路（try の例外側の finally）へ記録してから到達しないとする
@@ -752,7 +754,8 @@ def _spread_to_aliases(statement: ast.AST, after: frozenset[str], flow: _Flow) -
     spread: set[str] = set()
     for target in targets:
         for leaf in _target_leaves(target):
-            if isinstance(leaf, ast.Name):
+            # 複合代入（+= など）は、リストなら同じ容器を変えるので、名前の対象も別名へ伝える
+            if isinstance(leaf, ast.Name) and not isinstance(statement, ast.AugAssign):
                 continue
             root = _root_name(leaf)
             if root is not None and root in after:
@@ -834,6 +837,23 @@ def _run_with(
             tainted = _value_tainted(item.context_expr, inner)
             inner = _bind(inner, item.optional_vars, tainted)
     return _run_block(statement.body, inner, flow)
+
+
+# {
+#   責務: [_run_assert: assert 文の条件と失敗メッセージを解析し、成功した時に続く危険な名前の集合を求める]
+#   処理: [1: 条件を調べ、その後の状態を成功した時の続きとする, 2: 失敗メッセージは条件が偽の時だけ評価されるので、その効果は例外側へだけ記録する]
+#   引数: [statement: assert 文, state: 文の前の危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
+#   戻り値: [frozenset[str] | None: 条件の後の危険な名前の集合（到達しない時は None）]
+#   補足: [失敗メッセージの中の代入が、成功した時に続く束縛を消さないようにするため]
+# }
+def _run_assert(
+    statement: ast.Assert, state: frozenset[str] | None, flow: _Flow
+) -> frozenset[str] | None:
+    after_test = _scan_expression(statement.test, state, flow)
+    if statement.msg is not None:
+        message_out = _scan_expression(statement.msg, after_test, flow)
+        _record(flow, message_out)
+    return after_test
 
 
 # {

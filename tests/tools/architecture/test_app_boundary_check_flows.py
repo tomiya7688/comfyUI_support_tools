@@ -920,6 +920,54 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_finally_exception_path_does_not_restore_taint: finally の例外の経路で戻った危険を、通常の続きの起動の判定に使わないことを検証する]
+    #   処理: [危険な値を安全な値に入れ替えた try の後で起動し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_finally_exception_path_does_not_restore_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "try:\n"
+            "    python = packaged_executable('Touka')\n"
+            "finally:\n"
+            "    cleanup()\n"
+            "subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_assignment_expression_in_if_condition_reaches_body: if の条件の中の代入式で入れた venv のパスが、本体の起動に届くことを検証する]
+    #   処理: [if の条件で venv_python を代入式に入れ、本体で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_assignment_expression_in_if_condition_reaches_body(self):
+        source = (
+            "import subprocess\n"
+            "if (python := venv_python(root)):\n"
+            "    subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_match_capture_keeps_subject_interpreter_taint: match の主語の venv のパスを、捕まえた名前から起動できることを検証する]
+    #   処理: [主語が venv_python の match で、捕まえた名前を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_match_capture_keeps_subject_interpreter_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "match python:\n"
+            "    case exe:\n"
+            "        subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -400,6 +400,60 @@ def _apply_pairs(new: set[str], target: ast.AST, value: ast.AST, state: frozense
 
 
 # {
+#   責務: [_expression_effects: 式の中の代入式（:=）を反映した、式の後の危険な名前の集合を求める]
+#   処理: [1: 到達しない状態（None）はそのまま返す, 2: 式の中の代入式を順に反映する, 3: 結果を凍結した集合で返す]
+#   引数: [node: 調べる式, state: 式の前の危険な名前の集合（到達しない時は None）]
+#   戻り値: [frozenset[str] | None: 式の後の危険な名前の集合（到達しない時は None）]
+#   補足: [条件式や反復の式の中で代入された値は、続く分岐や本体の文から見える]
+# }
+def _expression_effects(node: ast.AST, state: frozenset[str] | None) -> frozenset[str] | None:
+    if state is None:
+        return None
+    new: set[str] = set(state)
+    for sub in _expression_nodes(node):
+        if isinstance(sub, ast.NamedExpr):
+            _apply_target(new, sub.target, _value_tainted(sub.value, state))
+    return frozenset(new)
+
+
+# {
+#   責務: [_pattern_names: match の case の型パターンが捕まえる名前を集める]
+#   処理: [1: as・* の名前を集める, 2: 辞書パターンの残りの名前を集める, 3: 名前の一覧を返す]
+#   引数: [pattern: case のパターンの構文ノード]
+#   戻り値: [list[str]: 捕まえる名前の一覧]
+# }
+def _pattern_names(pattern: ast.AST) -> list[str]:
+    names: list[str] = []
+    for sub in ast.walk(pattern):
+        if isinstance(sub, (ast.MatchAs, ast.MatchStar)) and sub.name:
+            names.append(sub.name)
+        elif isinstance(sub, ast.MatchMapping) and sub.rest:
+            names.append(sub.rest)
+    return names
+
+
+# {
+#   責務: [_bind_captures: match の case が捕まえる名前を、主語の危険に合わせて反映する]
+#   処理: [1: 到達しない状態（None）はそのまま返す, 2: 捕まえる名前を、主語が危険なら加え、安全なら外す, 3: 結果を凍結した集合で返す]
+#   引数: [state: case の前の危険な名前の集合（到達しない時は None）, pattern: case のパターン, tainted: 主語が危険か]
+#   戻り値: [frozenset[str] | None: 捕まえた名前を反映した集合（到達しない時は None）]
+#   補足: [case x: の x は主語そのもの。主語が venv のパスなら、x も危険として追う]
+# }
+def _bind_captures(
+    state: frozenset[str] | None, pattern: ast.AST, tainted: bool
+) -> frozenset[str] | None:
+    if state is None:
+        return None
+    new: set[str] = set(state)
+    for name in _pattern_names(pattern):
+        if tainted:
+            new.add(name)
+        else:
+            new.discard(name)
+    return frozenset(new)
+
+
+# {
 #   責務: [_record: 文の前後の危険な名前を、解析中の try の文すべてに集める（例外で途中で抜ける経路を見るため）]
 #   処理: [1: 到達しない状態（None）は集めない, 2: 解析中の try の集合すべてに加える]
 #   引数: [flow: 解析中の状態, state: その時点の危険な名前の集合（None は到達しない）]
@@ -443,8 +497,11 @@ def _run_statement(
         return state
     if isinstance(statement, ast.If):
         _check(statement.test, current, flow)
-        then_out = _run_block(statement.body, state, flow)
-        else_out = _run_block(statement.orelse, state, flow) if statement.orelse else state
+        test_state = _expression_effects(statement.test, state)
+        then_out = _run_block(statement.body, test_state, flow)
+        else_out = (
+            _run_block(statement.orelse, test_state, flow) if statement.orelse else test_state
+        )
         return _join(then_out, else_out)
     if isinstance(statement, (ast.For, ast.AsyncFor)):
         return _run_loop(statement, state, flow, statement.iter, statement.target)
@@ -497,19 +554,24 @@ def _run_loop(
 ) -> frozenset[str] | None:
     frame = _LoopFrame()
     flow.loops.append(frame)
-    head = state
+    # for の反復の式は、繰り返しに入る前に1回だけ評価する。while の条件は、周回ごとに評価する
+    head = _expression_effects(header, state) if target is not None else state
     while True:
         _check(header, head if head is not None else frozenset(), flow)
-        body_in = head
-        if target is not None and head is not None:
+        if target is None:
+            body_in = _expression_effects(header, head)
+        elif head is not None:
             body_in = _bind(head, target, _value_tainted(header, head))
+        else:
+            body_in = None
         body_out = _run_block(loop.body, body_in, flow)
         new_head = _join(head, _join(body_out, frame.continues))
         if new_head == head:
             break
         head = new_head
     flow.loops.pop()
-    exit_out = _run_block(loop.orelse, head, flow) if loop.orelse else head
+    exit_state = _expression_effects(header, head) if target is None else head
+    exit_out = _run_block(loop.orelse, exit_state, flow) if loop.orelse else exit_state
     return _join(exit_out, frame.breaks)
 
 
@@ -527,6 +589,7 @@ def _run_with(
     inner = state
     for item in statement.items:
         _check(item.context_expr, state if state is not None else frozenset(), flow)
+        inner = _expression_effects(item.context_expr, inner)
         if inner is not None and item.optional_vars is not None:
             tainted = _value_tainted(item.context_expr, inner)
             inner = _bind(inner, item.optional_vars, tainted)
@@ -554,7 +617,9 @@ def _run_try(
     for handler in statement.handlers:
         out = _join(out, _run_block(handler.body, handler_in, flow))
     if statement.finalbody:
-        out = _run_block(statement.finalbody, _join(out, handler_in), flow)
+        # 例外で抜ける経路は、finally の中の起動を調べるだけで、後の文へは続かない
+        _run_block(statement.finalbody, handler_in, flow)
+        out = _run_block(statement.finalbody, out, flow)
     return out
 
 
@@ -569,11 +634,15 @@ def _run_match(
 ) -> frozenset[str] | None:
     current = state if state is not None else frozenset()
     _check(statement.subject, current, flow)
-    out = state
+    subject_state = _expression_effects(statement.subject, state)
+    tainted = _value_tainted(statement.subject, current)
+    out = subject_state
     for case in statement.cases:
+        case_state = _bind_captures(subject_state, case.pattern, tainted)
+        case_current = case_state if case_state is not None else frozenset()
         if case.guard is not None:
-            _check(case.guard, current, flow)
-        out = _join(out, _run_block(case.body, state, flow))
+            _check(case.guard, case_current, flow)
+        out = _join(out, _run_block(case.body, case_state, flow))
     return out
 
 

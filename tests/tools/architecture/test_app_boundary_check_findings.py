@@ -1084,6 +1084,20 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_format_spec_expression_is_scanned_for_launches:f 文字列の書式指定の中の起動を、数えることを検証する]
+    #   処理: [venv_python を束縛し、書式指定の中で起動を行う f 文字列を print に渡して解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_format_spec_expression_is_scanned_for_launches(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "print(f'{0:{subprocess.Popen([str(python)])}}')\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

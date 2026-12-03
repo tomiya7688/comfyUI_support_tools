@@ -516,6 +516,10 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
                 current, part_tainted = _scan_value(part.value, current, flow)
                 tainted = tainted or part_tainted
                 _record(flow, current)
+                # 書式指定（{x:{...}}）の中の式も実行されるので、欄の値の後に調べる（起動と束縛を記録する）
+                if part.format_spec is not None:
+                    current = _scan(part.format_spec, current, flow)
+                    _record(flow, current)
         return current, tainted or expression_tainted(node, current)
     if isinstance(node, ast.BinOp):
         # 左右の値は、それぞれ評価した時点の危険で判定する。式全体は、評価の後の状態での既存の規則（文字列連結のパスなど）と和を取る

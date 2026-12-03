@@ -272,6 +272,64 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_empty_suffix_replacement_keeps_interpreter_taint: 拡張子を消す with_suffix('') が、実行ファイルの名前を変えないので危険を消さないことを検証する]
+    #   処理: [bin/python の経路を with_suffix('') で入れ替えた値を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_empty_suffix_replacement_keeps_interpreter_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = Path(root) / 'bin' / 'python'\n"
+            "exe = python.with_suffix('')\n"
+            "subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_match_guard_assignment_reaches_case_body: match の guard の中の代入式で入れた venv のパスが、選ばれた case の本体の起動に届くことを検証する]
+    #   処理: [guard で venv_python を代入式に入れ、本体で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_match_guard_assignment_reaches_case_body(self):
+        source = (
+            "import subprocess\n"
+            "match value:\n"
+            "    case _ if (python := venv_python(root)):\n"
+            "        subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_dependent_walrus_in_condition_is_evaluated_in_order: 同じ条件の中で、先に書かれた代入式の値を後の代入式が使う場合も届くことを検証する]
+    #   処理: [if の条件で、venv_python の代入式の後に、その名前を使う代入式を書き、後の名前で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_dependent_walrus_in_condition_is_evaluated_in_order(self):
+        source = (
+            "import subprocess\n"
+            "if (python := venv_python(root)) and (exe := python):\n"
+            "    subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_launch_inside_condition_sees_earlier_walrus: 同じ条件の中で、先に書かれた代入式の後の起動が、その値を見ることを検証する]
+    #   処理: [if の条件で venv_python の代入式を書き、その後の式で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_launch_inside_condition_sees_earlier_walrus(self):
+        source = (
+            "import subprocess\n"
+            "if (python := venv_python(root)) and subprocess.Popen([str(python)]):\n"
+            "    pass\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

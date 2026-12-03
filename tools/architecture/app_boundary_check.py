@@ -342,29 +342,52 @@ def _mutated_name(call: ast.Call) -> str | None:
 
 
 # {
-#   責務: [_check: 節の中の起動の呼び出しで、危険な値を引数に渡すものを見つけて記録する]
-#   処理: [1: 節の中を見る, 2: 起動の呼び出しなら、その引数のどれかが危険かを調べる, 3: 危険なら記録する]
-#   引数: [node: 調べる節, state: その時点で危険な名前の集合, flow: 解析中の状態]
-#   戻り値: [None]
+#   責務: [_scan_expression: 式を実行の順に1回だけ調べ、起動の判定と、代入式・容器への追加の反映を同時に行う]
+#   処理: [1: 式の中の節を書かれた位置の順に見る, 2: 起動の呼び出しは、その時点の危険な名前で引数を調べ、危険なら記録する, 3: 代入式と容器への追加は、その時点の状態に反映する, 4: 最後の危険な名前の集合を返す]
+#   引数: [node: 調べる式, state: 式の前の危険な名前の集合（到達しない時は None）, flow: 解析中の状態（別名の集まりと記録を持つ）]
+#   戻り値: [frozenset[str] | None: 式の後の危険な名前の集合（到達しない時は None）]
+#   補足: [実行されないかもしれない位置（and・or の右辺、三項演算子の枝）の代入式は、危険を加えるだけで外さない。到達しない時も起動は調べる]
 # }
-def _check(node: ast.AST, state: frozenset[str], flow: _Flow) -> None:
-    for sub in _expression_nodes(node):
-        if not isinstance(sub, ast.Call) or not is_launch_call(sub):
-            continue
-        if any(expression_tainted(argument, state) for argument in _call_arguments(sub)):
-            flow.flagged[id(sub)] = sub
+def _scan_expression(
+    node: ast.AST, state: frozenset[str] | None, flow: _Flow
+) -> frozenset[str] | None:
+    running: set[str] = set(state) if state is not None else set()
+    conditional = _conditional_node_ids(node)
+    ordered = sorted(
+        _expression_nodes(node),
+        key=lambda sub: (getattr(sub, "lineno", 0), getattr(sub, "col_offset", 0)),
+    )
+    for sub in ordered:
+        current = frozenset(running)
+        if isinstance(sub, ast.Call):
+            arguments = _call_arguments(sub)
+            if is_launch_call(sub) and any(
+                expression_tainted(argument, current) for argument in arguments
+            ):
+                flow.flagged[id(sub)] = sub
+            name = _mutated_name(sub)
+            if name is not None and any(
+                expression_tainted(argument, current) for argument in arguments
+            ):
+                running.update(flow.aliases.get(name, frozenset({name})))
+        elif isinstance(sub, ast.NamedExpr):
+            tainted = _value_tainted(sub.value, current)
+            # 実行されないかもしれない位置の代入は、危険を加えるだけで、安全にして外さない
+            if tainted or id(sub) not in conditional:
+                _apply_target(running, sub.target, tainted)
+    return None if state is None else frozenset(running)
 
 
 # {
-#   責務: [_simple_effects: 代入や削除などの単純な文を実行した後の、危険な名前の集合を求める]
-#   処理: [1: 代入と拡張代入の左辺を右辺の危険で書き換える, 2: del は名前を外す, 3: 代入式（:=）と容器への追加を反映する]
-#   引数: [statement: 単純な文の構文ノード, state: 文の前の危険な名前の集合]
+#   責務: [_simple_effects: 代入や削除などの単純な文の、代入の反映を行い、文の後の危険な名前の集合を求める]
+#   処理: [1: 代入と拡張代入の左辺を右辺の危険で書き換える（右辺は文の前の状態で評価する）, 2: del は名前を外す, 3: 式の中で反映された結果に、これを重ねる]
+#   引数: [statement: 単純な文の構文ノード, state: 文の前の危険な名前の集合, scanned: 式を調べて反映した後の危険な名前の集合]
 #   戻り値: [frozenset[str]: 文の後の危険な名前の集合]
 # }
 def _simple_effects(
-    statement: ast.AST, state: frozenset[str], aliases: dict[str, frozenset[str]]
+    statement: ast.AST, state: frozenset[str], scanned: frozenset[str]
 ) -> frozenset[str]:
-    new: set[str] = set(state)
+    new: set[str] = set(scanned)
     if isinstance(statement, ast.Assign):
         for target in statement.targets:
             _apply_pairs(new, target, statement.value, state)
@@ -379,7 +402,7 @@ def _simple_effects(
         for target in statement.targets:
             if isinstance(target, ast.Name):
                 new.discard(target.id)
-    return _expression_effects(statement, frozenset(new), aliases)
+    return frozenset(new)
 
 
 # {
@@ -391,35 +414,6 @@ def _simple_effects(
 def _apply_pairs(new: set[str], target: ast.AST, value: ast.AST, state: frozenset[str]) -> None:
     for leaf, tainted in _assigned_values(target, value, state):
         _apply_target(new, leaf, tainted)
-
-
-# {
-#   責務: [_expression_effects: 式の中の代入式（:=）と容器への追加を反映した、式の後の危険な名前の集合を求める]
-#   処理: [1: 到達しない状態（None）はそのまま返す, 2: 代入式を反映する（and・or の右辺と三項演算子の枝の中は、危険を加えるだけで外さない）, 3: 容器に危険な値を入れた呼び出しは、その容器と別名を危険にする]
-#   引数: [node: 調べる式, state: 式の前の危険な名前の集合（到達しない時は None）, aliases: 名前から同じ容器を指しうる名前の集まりへの対応]
-#   戻り値: [frozenset[str] | None: 式の後の危険な名前の集合（到達しない時は None）]
-#   補足: [条件式や反復の式の中で代入・追加された値は、続く分岐や本体の文から見える]
-# }
-def _expression_effects(
-    node: ast.AST, state: frozenset[str] | None, aliases: dict[str, frozenset[str]]
-) -> frozenset[str] | None:
-    if state is None:
-        return None
-    new: set[str] = set(state)
-    conditional = _conditional_node_ids(node)
-    for sub in _expression_nodes(node):
-        if isinstance(sub, ast.NamedExpr):
-            tainted = _value_tainted(sub.value, state)
-            # 実行されないかもしれない位置の代入は、危険を加えるだけで、安全にして外さない
-            if tainted or id(sub) not in conditional:
-                _apply_target(new, sub.target, tainted)
-        elif isinstance(sub, ast.Call):
-            name = _mutated_name(sub)
-            if name is not None and any(
-                expression_tainted(argument, state) for argument in _call_arguments(sub)
-            ):
-                new.update(aliases.get(name, frozenset({name})))
-    return frozenset(new)
 
 
 # {
@@ -551,12 +545,10 @@ def _run_block(
 def _run_statement(
     statement: ast.stmt, state: frozenset[str] | None, flow: _Flow
 ) -> frozenset[str] | None:
-    current = state if state is not None else frozenset()
     if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return state
     if isinstance(statement, ast.If):
-        _check(statement.test, current, flow)
-        test_state = _expression_effects(statement.test, state, flow.aliases)
+        test_state = _scan_expression(statement.test, state, flow)
         then_out = _run_block(statement.body, test_state, flow)
         else_out = (
             _run_block(statement.orelse, test_state, flow) if statement.orelse else test_state
@@ -575,10 +567,12 @@ def _run_statement(
     if isinstance(statement, (ast.Break, ast.Continue)):
         _jump(statement, state, flow)
         return None
-    _check(statement, current, flow)
+    scanned = _scan_expression(statement, state, flow)
     if isinstance(statement, (ast.Return, ast.Raise)):
         return None
-    return None if state is None else _simple_effects(statement, state, flow.aliases)
+    if state is None or scanned is None:
+        return None
+    return _simple_effects(statement, state, scanned)
 
 
 # {
@@ -614,11 +608,10 @@ def _run_loop(
     frame = _LoopFrame()
     flow.loops.append(frame)
     # for の反復の式は、繰り返しに入る前に1回だけ評価する。while の条件は、周回ごとに評価する
-    head = _expression_effects(header, state, flow.aliases) if target is not None else state
+    head = _scan_expression(header, state, flow) if target is not None else state
     while True:
-        _check(header, head if head is not None else frozenset(), flow)
         if target is None:
-            body_in = _expression_effects(header, head, flow.aliases)
+            body_in = _scan_expression(header, head, flow)
         elif head is not None:
             body_in = _bind(head, target, _value_tainted(header, head))
         else:
@@ -629,7 +622,7 @@ def _run_loop(
             break
         head = new_head
     flow.loops.pop()
-    exit_state = _expression_effects(header, head, flow.aliases) if target is None else head
+    exit_state = _scan_expression(header, head, flow) if target is None else head
     exit_out = _run_block(loop.orelse, exit_state, flow) if loop.orelse else exit_state
     return _join(exit_out, frame.breaks)
 
@@ -647,8 +640,7 @@ def _run_with(
 ) -> frozenset[str] | None:
     inner = state
     for item in statement.items:
-        _check(item.context_expr, state if state is not None else frozenset(), flow)
-        inner = _expression_effects(item.context_expr, inner, flow.aliases)
+        inner = _scan_expression(item.context_expr, inner, flow)
         if inner is not None and item.optional_vars is not None:
             tainted = _value_tainted(item.context_expr, inner)
             inner = _bind(inner, item.optional_vars, tainted)
@@ -708,18 +700,18 @@ def _run_try(
 def _run_match(
     statement: ast.Match, state: frozenset[str] | None, flow: _Flow
 ) -> frozenset[str] | None:
-    current = state if state is not None else frozenset()
-    _check(statement.subject, current, flow)
-    subject_state = _expression_effects(statement.subject, state, flow.aliases)
-    tainted = _value_tainted(statement.subject, current)
+    subject_state = _scan_expression(statement.subject, state, flow)
+    tainted = _value_tainted(statement.subject, state if state is not None else frozenset())
     out = subject_state
+    fallthrough: frozenset[str] | None = None
     for case in statement.cases:
-        case_state = _bind_captures(subject_state, case.pattern, tainted)
-        case_current = case_state if case_state is not None else frozenset()
-        if case.guard is not None:
-            _check(case.guard, case_current, flow)
-        out = _join(out, _run_block(case.body, case_state, flow))
-    return out
+        case_state = _bind_captures(_join(subject_state, fallthrough), case.pattern, tainted)
+        guard_state = (
+            _scan_expression(case.guard, case_state, flow) if case.guard is not None else case_state
+        )
+        out = _join(out, _run_block(case.body, guard_state, flow))
+        fallthrough = _join(fallthrough, guard_state)
+    return _join(out, fallthrough)
 
 
 # {
@@ -781,7 +773,7 @@ def _is_safe_replacement(call: ast.Call) -> bool:
     if not names or len(names) != len(call.args):
         return False
     if call.func.attr == "with_suffix":
-        return all(name.lower() != ".exe" for name in names)
+        return all(name.lower() not in {".exe", ""} for name in names)
     return not any(is_python_path_text([name]) for name in names)
 
 

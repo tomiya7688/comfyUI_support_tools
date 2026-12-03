@@ -529,6 +529,52 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_conditional_test_binding_reaches_true_branch_launch: 条件式の判定で束縛された危険が、真の枝の起動に伝わることを検証する]
+    #   処理: [安全な名前を用意し、条件式の判定で venv_python を束縛して、真の枝で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_conditional_test_binding_reaches_true_branch_launch(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "proc = subprocess.Popen([str(python)]) if (python := venv_python(root)) else None\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_argument_value_is_taken_before_later_rebinding: 引数の値を、後の引数の再束縛より前の危険で判定することを検証する]
+    #   処理: [venv_python を先の引数で使い、後の引数で別の値に束縛して起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_argument_value_is_taken_before_later_rebinding(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "subprocess.Popen([str(python), (python := 'other.py')])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_return_expression_binding_reaches_finally: return の式で束縛された危険が、try の finally の起動に伝わることを検証する]
+    #   処理: [安全な名前から始め、try の中で return の式により venv_python を束縛し、finally で起動する関数を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_return_expression_binding_reaches_finally(self):
+        source = (
+            "import subprocess\n"
+            "def f():\n"
+            "    python = packaged_executable('Touka')\n"
+            "    try:\n"
+            "        return (python := venv_python(root))\n"
+            "    finally:\n"
+            "        subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

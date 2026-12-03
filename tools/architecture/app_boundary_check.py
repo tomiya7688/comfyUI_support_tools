@@ -252,24 +252,13 @@ def _assigned_values(
 
 # {
 #   責務: [_state_after_bindings: 式の中の代入式（:=）の反映だけを、書かれた順に求める]
-#   処理: [1: 代入式を位置の順に見る, 2: 値の危険を判定して対象へ反映する（実行されないかもしれない位置の安全な代入は外さない）, 3: 反映後の集合を返す]
+#   処理: [1: 評価の順に式を調べる（_scan を使う）, 2: 起動の記録は捨てる（作業用の解析範囲で行う）, 3: 反映後の集合を返す]
 #   引数: [node: 調べる式, state: 式の前の危険な名前の集合]
-#   戻り値: [frozenset[str]: 代入式を反映した後の危険な名前の集合]
-#   補足: [起動の判定や容器への追加は含めない。タプルの要素ごとに、前の要素の代入式の結果を次の要素の判定へ渡すためのもの]
+#   戻り値: [frozenset[str]: 式を調べた後の危険な名前の集合]
+#   補足: [タプルの要素ごとに、前の要素の代入式の結果を次の要素の判定へ渡すためのもの]
 # }
 def _state_after_bindings(node: ast.AST, state: frozenset[str]) -> frozenset[str]:
-    running: set[str] = set(state)
-    conditional = _conditional_node_ids(node)
-    ordered = sorted(
-        _expression_nodes(node),
-        key=lambda sub: (getattr(sub, "lineno", 0), getattr(sub, "col_offset", 0)),
-    )
-    for sub in ordered:
-        if isinstance(sub, ast.NamedExpr):
-            tainted = _value_tainted(sub.value, frozenset(running))
-            if tainted or id(sub) not in conditional:
-                _apply_target(running, sub.target, tainted)
-    return frozenset(running)
+    return _scan(node, state, _Flow(aliases={}))
 
 
 # {
@@ -350,25 +339,6 @@ COMPREHENSION_NODES = (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp
 
 
 # {
-#   責務: [_expression_nodes: 文や式の中の節を、内側の関数・クラス・lambda・内包表記に入らずに順に集める]
-#   処理: [1: 節を積んで取り出す, 2: 内側の関数・クラス・lambda・内包表記の中は見ない（内包表記は _scan_comprehension で調べる）, 3: 取り出した節を返す]
-#   引数: [node: 調べる構文ノード]
-#   戻り値: [Iterator[ast.AST]: 見た節]
-# }
-def _expression_nodes(node: ast.AST) -> Iterator[ast.AST]:
-    stack = [node]
-    while stack:
-        current = stack.pop()
-        yield current
-        if isinstance(
-            current,
-            (ast.Lambda, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, *COMPREHENSION_NODES),
-        ):
-            continue
-        stack.extend(ast.iter_child_nodes(current))
-
-
-# {
 #   責務: [_call_arguments: 呼び出しの位置引数とキーワード引数の式を、まとめて返す]
 #   処理: [1: 位置引数を並べる, 2: キーワード引数の値を続ける]
 #   引数: [call: 呼び出しの構文ノード]
@@ -404,63 +374,85 @@ def _mutated_name(call: ast.Call) -> str | None:
 def _scan_expression(
     node: ast.AST, state: frozenset[str] | None, flow: _Flow
 ) -> frozenset[str] | None:
-    running: set[str] = set(state) if state is not None else set()
-    conditional = _conditional_node_ids(node)
-    ordered = sorted(
-        _expression_nodes(node),
-        key=lambda sub: (getattr(sub, "lineno", 0), getattr(sub, "col_offset", 0)),
-    )
-    # 起動は、引数の中の代入式を全て反映した後の状態で判定するため、呼び出しの後ろの節に入った時点で調べる
-    pending: list[ast.Call] = []
-    for sub in ordered:
-        _flush_launches(
-            pending, (getattr(sub, "lineno", 0), getattr(sub, "col_offset", 0)), running, flow
-        )
-        current = frozenset(running)
-        if isinstance(sub, ast.Call):
-            if is_launch_call(sub):
-                pending.append(sub)
-            arguments = _call_arguments(sub)
-            name = _mutated_name(sub)
-            if name is not None and any(
-                expression_tainted(argument, current) for argument in arguments
-            ):
-                running.update(flow.aliases.get(name, frozenset({name})))
-        elif isinstance(sub, ast.NamedExpr):
-            tainted = _value_tainted(sub.value, current)
-            # 実行されないかもしれない位置の代入は、危険を加えるだけで、安全にして外さない
-            if tainted or id(sub) not in conditional:
-                _apply_target(running, sub.target, tainted)
-        elif isinstance(sub, COMPREHENSION_NODES):
-            running = set(_scan_comprehension(sub, frozenset(running), flow))
-        elif isinstance(sub, ast.Lambda):
-            running = set(_scan_definition(sub, frozenset(running), flow) or frozenset())
-    _flush_launches(pending, None, running, flow)
-    return None if state is None else frozenset(running)
+    # 到達しない時も起動は調べるため、状態は空の集合で走査し、結果だけ None にする
+    scanned = _scan(node, state if state is not None else frozenset(), flow)
+    return None if state is None else scanned
 
 
 # {
-#   責務: [_flush_launches: 呼び出しの引数の中がすべて処理された起動を、その時点の危険な名前で判定する]
-#   処理: [1: position が無ければ全て判定する, 2: 呼び出しの終わりが position 以前のものを判定して記録する, 3: まだ途中のものは待機の一覧に残す]
-#   引数: [pending: 判定を待つ起動の呼び出しの一覧（書き換える）, position: 次に処理する節の開始位置（無ければ全て）, running: その時点の危険な名前の集合, flow: 解析中の状態（記録先）]
-#   戻り値: [None]
-#   補足: [引数の中の代入式（:=）が危険を反映した後に判定するため、起動は呼び出しの後で調べる]
+#   責務: [_scan: 式を評価の順に再帰的に調べ、危険な名前の集合を進める]
+#   処理: [1: 条件式は条件を先に調べ、本体と else の結果を和で合わせる, 2: and・or は左から調べ、右の枝は実行されないかもしれないので和で合わせる, 3: 代入式は値を調べてから対象へ反映する, 4: 呼び出しは関数と引数を順に調べる, 5: 内包表記・ラムダは専用の解析へ渡す, 6: それ以外は子を順に調べる]
+#   引数: [node: 調べる構文ノード, running: 調べる前の危険な名前の集合, flow: 解析中の状態（起動の記録と別名を持つ）]
+#   戻り値: [frozenset[str]: 調べた後の危険な名前の集合]
+#   補足: [評価の順に状態を進めるので、条件式や引数の中の代入式を、その後の値が正しく見える]
 # }
-def _flush_launches(
-    pending: list[ast.Call],
-    position: tuple[int, int] | None,
-    running: set[str],
-    flow: _Flow,
-) -> None:
-    waiting: list[ast.Call] = []
-    state = frozenset(running)
-    for call in pending:
-        ended = position is None or (call.end_lineno, call.end_col_offset) <= position
-        if not ended:
-            waiting.append(call)
-        elif any(expression_tainted(argument, state) for argument in _call_arguments(call)):
-            flow.flagged[id(call)] = call
-    pending[:] = waiting
+def _scan(node: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]:
+    if isinstance(node, ast.IfExp):
+        after_test = _scan(node.test, running, flow)
+        return _scan(node.body, after_test, flow) | _scan(node.orelse, after_test, flow)
+    if isinstance(node, ast.BoolOp):
+        current = _scan(node.values[0], running, flow)
+        result = current
+        for value in node.values[1:]:
+            current = _scan(value, current, flow)
+            result = result | current
+        return result
+    if isinstance(node, COMPREHENSION_NODES):
+        return _scan_comprehension(node, running, flow)
+    if isinstance(node, ast.Lambda):
+        return _scan_definition(node, running, flow) or frozenset()
+    if isinstance(node, ast.NamedExpr):
+        after_value = _scan(node.value, running, flow)
+        tainted = _value_tainted(node.value, after_value)
+        new: set[str] = set(after_value)
+        _apply_target(new, node.target, tainted)
+        return frozenset(new)
+    if isinstance(node, ast.Call):
+        return _scan_call(node, running, flow)
+    current = running
+    for child in ast.iter_child_nodes(node):
+        current = _scan(child, current, flow)
+    return current
+
+
+# {
+#   責務: [_scan_call: 呼び出しを評価の順に調べ、起動の判定と容器への追加を行う]
+#   処理: [1: 関数の式を調べる, 2: 引数を左から順に調べ、各引数は調べた時点の危険で記録する, 3: 起動なら、危険な引数があれば記録する, 4: 容器への追加なら、危険な引数の時に別名も危険にする]
+#   引数: [node: 呼び出しの構文ノード, running: 呼び出しの前の危険な名前の集合, flow: 解析中の状態]
+#   戻り値: [frozenset[str]: 呼び出しの後の危険な名前の集合]
+#   補足: [引数の値は、その引数が評価された時点（引数の中の代入式を反映した後）の危険で判定する]
+# }
+def _scan_call(node: ast.Call, running: frozenset[str], flow: _Flow) -> frozenset[str]:
+    current = _scan(node.func, running, flow)
+    tainted_arguments: list[bool] = []
+    for argument in _call_arguments(node):
+        current, tainted = _scan_value(argument, current, flow)
+        tainted_arguments.append(tainted)
+    if is_launch_call(node) and any(tainted_arguments):
+        flow.flagged[id(node)] = node
+    name = _mutated_name(node)
+    if name is not None and any(tainted_arguments):
+        current = current | frozenset(flow.aliases.get(name, frozenset({name})))
+    return current
+
+
+# {
+#   責務: [_scan_value: 式を評価し、評価の後の危険な名前と、評価した時点の値が危険かを同時に求める]
+#   処理: [1: 並び（リスト・タプル・集合）は要素を順に評価し、要素のどれかが評価した時点で危険なら危険とする, 2: それ以外は評価の後の状態で値の危険を判定する]
+#   引数: [node: 評価する式, running: 評価の前の危険な名前の集合, flow: 解析中の状態]
+#   戻り値: [tuple[frozenset[str], bool]: 評価の後の危険な名前の集合と、値が危険かどうか]
+#   補足: [引数の値は、各要素が評価された時点の危険で判定するため、後の要素の再束縛の影響を受けない]
+# }
+def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[frozenset[str], bool]:
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        current = running
+        tainted = False
+        for element in node.elts:
+            current, element_tainted = _scan_value(element, current, flow)
+            tainted = tainted or element_tainted
+        return current, tainted
+    after = _scan(node, running, flow)
+    return after, expression_tainted(node, after)
 
 
 # {
@@ -551,26 +543,6 @@ def _simple_effects(
 def _apply_pairs(new: set[str], target: ast.AST, value: ast.AST, state: frozenset[str]) -> None:
     for leaf, tainted in _assigned_values(target, value, state):
         _apply_target(new, leaf, tainted)
-
-
-# {
-#   責務: [_conditional_node_ids: 式の中で、実行されないかもしれない位置（and・or の右辺、三項演算子の枝）の節の識別子を集める]
-#   処理: [1: and・or の右辺（先頭以外）の節を集める, 2: 三項演算子の本体と else の節を集める, 3: 識別子の集合を返す]
-#   引数: [node: 調べる式]
-#   戻り値: [set[int]: 実行されないかもしれない節の識別子]
-# }
-def _conditional_node_ids(node: ast.AST) -> set[int]:
-    ids: set[int] = set()
-    for sub in _expression_nodes(node):
-        if isinstance(sub, ast.BoolOp):
-            parts: list[ast.AST] = list(sub.values[1:])
-        elif isinstance(sub, ast.IfExp):
-            parts = [sub.body, sub.orelse]
-        else:
-            continue
-        for part in parts:
-            ids.update(id(inner) for inner in _expression_nodes(part))
-    return ids
 
 
 # {
@@ -724,6 +696,8 @@ def _run_statement(
         return None
     scanned = _scan_expression(statement, state, flow)
     if isinstance(statement, (ast.Return, ast.Raise)):
+        # 戻る・投げる時の式の効果は、途中で抜ける経路（try の例外側の finally）へ記録してから到達しないとする
+        _record(flow, scanned)
         return None
     if state is None or scanned is None:
         return None

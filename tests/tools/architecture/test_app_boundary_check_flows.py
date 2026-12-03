@@ -771,5 +771,76 @@ class AppBoundaryLoopTests(unittest.TestCase):
             self.assertTrue(any("baseline can be reduced" in error for error in errors))
 
 
+# {
+#   責務: [AppBoundaryReviewFindingTests: レビューで見つかった抜け穴と誤検出（論理式・安全な名前替えの包み・兄弟の繰り返し）を検証する]
+#   フィールド: [なし: 各testで入力のソースを作る]
+# }
+class AppBoundaryReviewFindingTests(unittest.TestCase):
+    # {
+    #   責務: [_rules: ソースを解析し、見つかった規則の一覧を返す]
+    #   処理: [scan_source を呼び、違反の規則名を順に集める]
+    #   引数: [source: 解析するソース]
+    #   戻り値: [list[str]: 違反の規則名の一覧]
+    # }
+    def _rules(self, source: str) -> list[str]:
+        return [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
+
+    # {
+    #   責務: [test_boolean_fallback_keeps_interpreter_taint: or の右辺に危険なパスを渡しても、起動の検出が落ちないことを検証する]
+    #   処理: [venv_python の結果を or で選び、その変数を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_boolean_fallback_keeps_interpreter_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "exe = python or packaged_executable('Touka')\n"
+            "subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_wrapped_safe_replacement_is_not_tainted: str で包んだ安全な名前替えを、危険として誤検出しないことを検証する]
+    #   処理: [venv_python の with_name('Touka.exe') を str で包んで起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_wrapped_safe_replacement_is_not_tainted(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "exe = str(python.with_name('Touka.exe'))\n"
+            "subprocess.Popen([exe])\n"
+            "subprocess.Popen([str(python.with_name('Touka.exe'))])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_sibling_loop_exit_state_reaches_next_nested_loop: 先に終わった繰り返しの出口の状態を、次の繰り返しの中の起動が見ることを検証する]
+    #   処理: [外側の繰り返しで、内側の繰り返しが危険な値を入れ替え、その後の内側の繰り返しで起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_sibling_loop_exit_state_reaches_next_nested_loop(self):
+        source = (
+            "import subprocess\n"
+            "a = packaged_executable('Touka')\n"
+            "b = packaged_executable('Touka')\n"
+            "for _ in range(2):\n"
+            "    a = packaged_executable('Touka')\n"
+            "    b = packaged_executable('Touka')\n"
+            "    for _ in range(2):\n"
+            "        a = b\n"
+            "        b = venv_python(root)\n"
+            "    for _ in range(2):\n"
+            "        subprocess.Popen([str(a)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,7 +21,19 @@ PYTHON_BINARY_NAME = re.compile(r"^python(3(\.\d+)?)?w?$")
 WRAPPER_CALLS = {"str", "Path", "os.fspath", "repr"}
 # パスを作る（または包む）呼び出しの名前。真偽値を返す is_file() などは含めない
 PATH_PRODUCING_CALLS = frozenset(
-    {"Path", "join", "str", "fspath", "repr", "resolve", "joinpath", "with_name", "with_suffix", "absolute", "expanduser"}
+    {
+        "Path",
+        "join",
+        "str",
+        "fspath",
+        "repr",
+        "resolve",
+        "joinpath",
+        "with_name",
+        "with_suffix",
+        "absolute",
+        "expanduser",
+    }
 )
 # 受け手のファイル名や拡張子を入れ替える呼び出し（受け手の危険を引き継がない）
 FILENAME_REPLACING_CALLS = frozenset({"with_name", "with_suffix"})
@@ -100,7 +112,9 @@ def _path_constants(node: ast.AST) -> list[ast.Constant]:
         if isinstance(current, ast.BinOp) and _string_value(current) is not None:
             # 文字列の連結（'python' + '.exe'）は、1つの文字列の部品として扱う
             text_value = _string_value(current)
-            found.append(ast.Constant(value=text_value, lineno=current.lineno, col_offset=current.col_offset))
+            found.append(
+                ast.Constant(value=text_value, lineno=current.lineno, col_offset=current.col_offset)
+            )
             continue
         if isinstance(current, ast.Constant) and isinstance(current.value, str):
             found.append(current)
@@ -164,9 +178,15 @@ def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
         arguments = [*value.args, *(keyword.value for keyword in value.keywords)]
         if any(references_any(argument, tainted) for argument in arguments):
             return True
-        if not isinstance(value.func, ast.Attribute) or not references_any(value.func.value, tainted):
+        if not isinstance(value.func, ast.Attribute) or not references_any(
+            value.func.value, tainted
+        ):
             return False
-        names = [arg.value for arg in value.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)]
+        names = [
+            arg.value
+            for arg in value.args
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+        ]
         if _name(value.func).split(".")[-1] == "with_suffix":
             return any(name.lower() == ".exe" for name in names)
         return any(is_python_path_text([name]) for name in names)
@@ -176,11 +196,10 @@ def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
     if isinstance(value, ast.IfExp):
         # 条件式は、選ばれうる2つの枝だけを見る（条件の真偽値は見ない）
         return any(
-            references_any(branch, tainted)
-            or inline_source(branch)
+            references_any(branch, tainted) or inline_source(branch)
             for branch in (value.body, value.orelse)
         )
-    if isinstance(value, (ast.List, ast.Tuple, ast.BinOp, ast.JoinedStr)) or (
+    if isinstance(value, (ast.List, ast.Tuple, ast.BinOp, ast.BoolOp, ast.JoinedStr)) or (
         isinstance(value, ast.Call) and _name(value.func).split(".")[-1] in PATH_PRODUCING_CALLS
     ):
         if references_any(value, tainted):
@@ -288,7 +307,10 @@ def _venv_value() -> ast.AST:
 #   戻り値: [tuple[tuple[int, int], tuple[int, int]]: 開始と終了の位置]
 # }
 def _node_span(node: ast.AST) -> tuple[tuple[int, int], tuple[int, int]]:
-    return (node.lineno, node.col_offset), (node.end_lineno or node.lineno, node.end_col_offset or 0)
+    return (node.lineno, node.col_offset), (
+        node.end_lineno or node.lineno,
+        node.end_col_offset or 0,
+    )
 
 
 # {
@@ -509,6 +531,28 @@ def inline_source(node: ast.AST) -> bool:
 
 
 # {
+#   責務: [_is_safe_replacement: 受け手の名前を安全な名前へ入れ替える呼び出し（with_name('Touka.exe') など）かを判定する]
+#   処理: [1: with_name・with_suffix の属性呼び出しか調べる, 2: 文字列の引数が全て安全な名前（Python の実行ファイル名でない）なら真]
+#   引数: [call: 調べる呼び出しの構文ノード]
+#   戻り値: [bool: 受け手の危険を引き継がない入れ替えなら真]
+#   補足: [引数が文字列でない時は安全と言えないので偽。引数の中の危険な値は、呼び出し側で別に数える]
+# }
+def _is_safe_replacement(call: ast.Call) -> bool:
+    if not isinstance(call.func, ast.Attribute) or call.func.attr not in FILENAME_REPLACING_CALLS:
+        return False
+    names = [
+        arg.value
+        for arg in call.args
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+    ]
+    if not names or len(names) != len(call.args):
+        return False
+    if call.func.attr == "with_suffix":
+        return all(name.lower() != ".exe" for name in names)
+    return not any(is_python_path_text([name]) for name in names)
+
+
+# {
 #   責務: [_path_nodes: 式の中の節を、パスの値として意味のある範囲だけ順に集める]
 #   処理: [1: 式の中を見る, 2: パスを作らない呼び出し（is_file() など）は、引数だけ見て、呼び出し先（受け手）は見ない, 3: それ以外は子を全部見る]
 #   引数: [node: 調べる式]
@@ -527,7 +571,14 @@ def _path_nodes(node: ast.AST) -> Iterator[ast.AST]:
             # 条件式は、選ばれうる2つの枝だけを見る（条件の判定に使われたパスは、起動される値ではない）
             stack.extend([current.body, current.orelse])
             continue
-        if isinstance(current, ast.Call) and _name(current.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
+        if isinstance(current, ast.Call) and _is_safe_replacement(current):
+            # 安全な名前への入れ替え（with_name('Touka.exe')）は、受け手の危険を引き継がない。引数だけ見る
+            stack.extend([*current.args, *(keyword.value for keyword in current.keywords)])
+            continue
+        if (
+            isinstance(current, ast.Call)
+            and _name(current.func).split(".")[-1] not in PATH_PRODUCING_CALLS
+        ):
             stack.extend([*current.args, *(keyword.value for keyword in current.keywords)])
         else:
             stack.extend(ast.iter_child_nodes(current))
@@ -575,7 +626,11 @@ def scan_source(path: str, source: str) -> list[Violation]:
     try:
         tree = ast.parse(source, filename=path)
     except SyntaxError as exc:
-        return [Violation(path, exc.lineno or 0, "ARCH000", "Python syntax error prevents boundary analysis")]
+        return [
+            Violation(
+                path, exc.lineno or 0, "ARCH000", "Python syntax error prevents boundary analysis"
+            )
+        ]
 
     violations: list[Violation] = []
     runtime_scope = path.replace("\\", "/").startswith("scripts/")
@@ -585,29 +640,84 @@ def scan_source(path: str, source: str) -> list[Violation]:
         if runtime_scope and isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.split(".")[0] in FORBIDDEN_IMPORT_PREFIXES:
-                    violations.append(Violation(path, node.lineno, "ARCH001", f"direct import of external app namespace: {alias.name}"))
+                    violations.append(
+                        Violation(
+                            path,
+                            node.lineno,
+                            "ARCH001",
+                            f"direct import of external app namespace: {alias.name}",
+                        )
+                    )
         elif runtime_scope and isinstance(node, ast.ImportFrom) and node.module:
             if node.module.split(".")[0] in FORBIDDEN_IMPORT_PREFIXES:
-                violations.append(Violation(path, node.lineno, "ARCH001", f"direct import of external app namespace: {node.module}"))
+                violations.append(
+                    Violation(
+                        path,
+                        node.lineno,
+                        "ARCH001",
+                        f"direct import of external app namespace: {node.module}",
+                    )
+                )
 
         if tab_scope and isinstance(node, ast.Attribute) and _name(node) == "sys.executable":
-            violations.append(Violation(path, node.lineno, "ARCH002", "runtime tab depends on sys.executable; launch a packaged exe or use an API instead"))
+            violations.append(
+                Violation(
+                    path,
+                    node.lineno,
+                    "ARCH002",
+                    "runtime tab depends on sys.executable; launch a packaged exe or use an API instead",
+                )
+            )
 
         if isinstance(node, ast.Call):
             called = _name(node.func)
             if called == "shutil.which" and node.args and isinstance(node.args[0], ast.Constant):
                 value = str(node.args[0].value).lower()
                 if value in PYTHON_COMMANDS:
-                    violations.append(Violation(path, node.lineno, "ARCH003", f"PATH Python discovery is forbidden: {value}"))
+                    violations.append(
+                        Violation(
+                            path,
+                            node.lineno,
+                            "ARCH003",
+                            f"PATH Python discovery is forbidden: {value}",
+                        )
+                    )
 
-            if called in {"subprocess.Popen", "subprocess.run", "subprocess.call", "subprocess.check_call", "subprocess.check_output"} and node.args:
+            if (
+                called
+                in {
+                    "subprocess.Popen",
+                    "subprocess.run",
+                    "subprocess.call",
+                    "subprocess.check_call",
+                    "subprocess.check_output",
+                }
+                and node.args
+            ):
                 command = node.args[0]
                 if isinstance(command, (ast.List, ast.Tuple)) and command.elts:
                     first = command.elts[0]
-                    if isinstance(first, ast.Constant) and str(first.value).lower() in PYTHON_COMMANDS:
-                        violations.append(Violation(path, node.lineno, "ARCH003", f"PATH Python subprocess is forbidden: {first.value}"))
+                    if (
+                        isinstance(first, ast.Constant)
+                        and str(first.value).lower() in PYTHON_COMMANDS
+                    ):
+                        violations.append(
+                            Violation(
+                                path,
+                                node.lineno,
+                                "ARCH003",
+                                f"PATH Python subprocess is forbidden: {first.value}",
+                            )
+                        )
                     if _name(first) == "sys.executable":
-                        violations.append(Violation(path, node.lineno, "ARCH004", "sys.executable must not launch another app/script"))
+                        violations.append(
+                            Violation(
+                                path,
+                                node.lineno,
+                                "ARCH004",
+                                "sys.executable must not launch another app/script",
+                            )
+                        )
 
     if runtime_scope:
         violations.extend(_launch_violations(path, tree))
@@ -726,10 +836,11 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
                 if inner is outer:
                     tainted = _loop_state_for_call(outer, node, assigns, position)
                 else:
-                    outer_top, _ = loop_top(outer, assigns)
+                    # 外側の繰り返しの代入（内側の繰り返しの出口を含む）を、内側に入る位置まで反映する
+                    outer_top, outer_assigns = loop_top(outer, assigns)
                     inner_start = apply_assignments(
                         outer_top,
-                        _raw_body_entries(outer),
+                        outer_assigns,
                         (inner.lineno, inner.col_offset),
                     )
                     tainted = _loop_state_for_call(inner, node, assigns, position, inner_start)
@@ -756,8 +867,12 @@ def load_baseline(path: Path) -> dict[tuple[str, str], tuple[int, str]]:
     return result
 
 
-def scan_repository(root: Path, baseline_path: Path | None = None) -> tuple[list[Violation], list[str]]:
-    baseline = load_baseline(baseline_path or root / "tools/architecture/app_boundary_baseline.json")
+def scan_repository(
+    root: Path, baseline_path: Path | None = None
+) -> tuple[list[Violation], list[str]]:
+    baseline = load_baseline(
+        baseline_path or root / "tools/architecture/app_boundary_baseline.json"
+    )
     found: list[Violation] = []
     for path in sorted((root / "scripts").rglob("*.py")):
         rel = path.relative_to(root).as_posix()
@@ -779,12 +894,18 @@ def scan_repository(root: Path, baseline_path: Path | None = None) -> tuple[list
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Enforce API-only boundaries between packaged apps/services.")
+    parser = argparse.ArgumentParser(
+        description="Enforce API-only boundaries between packaged apps/services."
+    )
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--baseline", type=Path)
     args = parser.parse_args(argv)
     root = args.root.resolve()
-    baseline = args.baseline.resolve() if args.baseline else root / "tools/architecture/app_boundary_baseline.json"
+    baseline = (
+        args.baseline.resolve()
+        if args.baseline
+        else root / "tools/architecture/app_boundary_baseline.json"
+    )
     found, errors = scan_repository(root, baseline)
     for item in found:
         print(f"[{item.rule}] {item.path}:{item.line}: {item.message}")

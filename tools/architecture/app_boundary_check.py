@@ -174,6 +174,7 @@ class _Flow:
     flagged: dict[int, ast.Call] = field(default_factory=dict)
     loops: list[_LoopFrame] = field(default_factory=list)
     tries: list[set[str]] = field(default_factory=list)
+    aliases: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 # {
@@ -360,7 +361,9 @@ def _check(node: ast.AST, state: frozenset[str], flow: _Flow) -> None:
 #   引数: [statement: 単純な文の構文ノード, state: 文の前の危険な名前の集合]
 #   戻り値: [frozenset[str]: 文の後の危険な名前の集合]
 # }
-def _simple_effects(statement: ast.AST, state: frozenset[str]) -> frozenset[str]:
+def _simple_effects(
+    statement: ast.AST, state: frozenset[str], aliases: dict[str, frozenset[str]]
+) -> frozenset[str]:
     new: set[str] = set(state)
     if isinstance(statement, ast.Assign):
         for target in statement.targets:
@@ -384,7 +387,7 @@ def _simple_effects(statement: ast.AST, state: frozenset[str]) -> frozenset[str]
             if name is not None and any(
                 expression_tainted(argument, state) for argument in _call_arguments(sub)
             ):
-                new.add(name)
+                new.update(aliases.get(name, frozenset({name})))
     return frozenset(new)
 
 
@@ -454,6 +457,39 @@ def _bind_captures(
 
 
 # {
+#   責務: [_alias_groups: 範囲の中で代入によってつながる名前の集まり（同じ容器を指しうる名前）を求める]
+#   処理: [1: x = y の代入から、両方の名前の結び付きを集める, 2: 結び付きをたどって、つながる名前の集まりを作る, 3: 名前ごとに、その集まりを返す]
+#   引数: [scope: 範囲の構文ノード]
+#   戻り値: [dict[str, frozenset[str]]: 名前から、同じ容器を指しうる名前の集まりへの対応]
+#   補足: [流れを見ない保守的な近似。誤検出は起こりうるが、別名を経由した見逃しは起こさない]
+# }
+def _alias_groups(scope: ast.AST) -> dict[str, frozenset[str]]:
+    links: dict[str, set[str]] = {}
+    for node in ast.walk(scope):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    links.setdefault(target.id, set()).add(node.value.id)
+                    links.setdefault(node.value.id, set()).add(target.id)
+    groups: dict[str, frozenset[str]] = {}
+    for name in links:
+        if name in groups:
+            continue
+        group = {name}
+        stack = [name]
+        while stack:
+            current = stack.pop()
+            for other in links.get(current, set()):
+                if other not in group:
+                    group.add(other)
+                    stack.append(other)
+        frozen = frozenset(group)
+        for member in group:
+            groups[member] = frozen
+    return groups
+
+
+# {
 #   責務: [_record: 文の前後の危険な名前を、解析中の try の文すべてに集める（例外で途中で抜ける経路を見るため）]
 #   処理: [1: 到達しない状態（None）は集めない, 2: 解析中の try の集合すべてに加える]
 #   引数: [flow: 解析中の状態, state: その時点の危険な名前の集合（None は到達しない）]
@@ -519,7 +555,7 @@ def _run_statement(
     _check(statement, current, flow)
     if isinstance(statement, (ast.Return, ast.Raise)):
         return None
-    return None if state is None else _simple_effects(statement, state)
+    return None if state is None else _simple_effects(statement, state, flow.aliases)
 
 
 # {
@@ -608,6 +644,11 @@ def _run_try(
     state: frozenset[str] | None,
     flow: _Flow,
 ) -> frozenset[str] | None:
+    frame = flow.loops[-1] if flow.loops else None
+    outer_jumps = (frame.breaks, frame.continues) if frame is not None else (None, None)
+    if frame is not None:
+        # try の中の break・continue は、いったん枠の外に集めて、finally を通してから戻す
+        frame.breaks, frame.continues = None, None
     seen: set[str] = set(state) if state is not None else set()
     flow.tries.append(seen)
     body_out = _run_block(statement.body, state, flow)
@@ -616,10 +657,22 @@ def _run_try(
     handler_in = frozenset(seen)
     for handler in statement.handlers:
         out = _join(out, _run_block(handler.body, handler_in, flow))
+    pending = (frame.breaks, frame.continues) if frame is not None else (None, None)
+    if frame is not None:
+        frame.breaks, frame.continues = outer_jumps
     if statement.finalbody:
         # 例外で抜ける経路は、finally の中の起動を調べるだけで、後の文へは続かない
         _run_block(statement.finalbody, handler_in, flow)
         out = _run_block(statement.finalbody, out, flow)
+        pending_breaks, pending_continues = pending
+        if pending_breaks is not None:
+            pending_breaks = _run_block(statement.finalbody, pending_breaks, flow)
+        if pending_continues is not None:
+            pending_continues = _run_block(statement.finalbody, pending_continues, flow)
+        pending = (pending_breaks, pending_continues)
+    if frame is not None:
+        frame.breaks = _join(frame.breaks, pending[0])
+        frame.continues = _join(frame.continues, pending[1])
     return out
 
 
@@ -662,7 +715,7 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     )
     for scope in scopes:
-        flow = _Flow()
+        flow = _Flow(aliases=_alias_groups(scope))
         _run_block(scope.body, frozenset(), flow)
         found.extend(
             Violation(

@@ -256,12 +256,12 @@ def _assigned_values(
         pairs: list[tuple[ast.AST, bool]] = []
         current = state
         for element, element_value in zip(target.elts, value.elts):
-            # 要素は左から順に評価されるので、前の要素までの代入式の結果を次の要素の判定に使う
-            current = _state_after_bindings(element_value, current)
+            # 要素は左から順に評価される。その要素の判定は、要素自身の代入式を反映する前の状態で行い、次の要素へは反映後の状態を渡す
             pairs.extend(_assigned_values(element, element_value, current))
+            current = _state_after_bindings(element_value, current)
         return pairs
-    # 並び（リスト・タプル・集合）は、要素ごとに評価した時点の危険で判定する（後の要素の再束縛の影響を受けない）
-    if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
+    # 並び・内包表記は、評価した時点の危険で判定する（後の要素や後の for 節の再束縛の影響を受けない）
+    if isinstance(value, (ast.List, ast.Tuple, ast.Set, *COMPREHENSION_NODES)):
         _, tainted = _scan_value(value, state, _Flow(aliases={}))
     else:
         # 右辺の中の代入式（:=）を反映した後の状態で、右辺の危険を判定する
@@ -334,23 +334,20 @@ def _value_tainted(value: ast.AST, state: frozenset[str]) -> bool:
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
         return is_venv_python_source(value)
     if isinstance(value, COMPREHENSION_NODES):
-        return _comprehension_tainted(value, state)
+        return _comprehension_taint(value, state)
     return expression_tainted(value, state)
 
 
 # {
-#   責務: [_comprehension_tainted: 内包表記の結果の値が危険かを、内包表記の中の束縛を使って判定する]
-#   処理: [1: 各 for 節の反復対象の危険を対象へ束縛する, 2: 要素（key・value・elt）が束縛後の危険な名前を使うかを調べる]
+#   責務: [_comprehension_taint: 内包表記の結果の値が危険かを、評価の順に求める]
+#   処理: [1: _comprehension_run で、各要素を評価した時点の危険を調べる, 2: 1回でも危険な要素があれば真]
 #   引数: [node: 内包表記の構文ノード, state: 内包表記の前の危険な名前の集合]
 #   戻り値: [bool: 内包表記の結果が危険なら真]
-#   補足: [対象の名前は内包表記の中だけの名前なので、外の同名の危険を結果へ持ち込まない]
+#   補足: [結果の名前は内包表記の中だけの名前なので、外の同名の危険を結果へ持ち込まない。作業用の解析範囲で走査し、起動の記録は別に行う]
 # }
-def _comprehension_tainted(node: ast.AST, state: frozenset[str]) -> bool:
-    inner = state
-    for generator in getattr(node, "generators", []):
-        inner = _bind(inner, generator.target, _value_tainted(generator.iter, inner))
-    elements = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
-    return any(expression_tainted(element, inner) for element in elements)
+def _comprehension_taint(node: ast.AST, state: frozenset[str]) -> bool:
+    _, tainted = _comprehension_run(node, state, _Flow(aliases={}))
+    return tainted
 
 
 # 内包表記の種類。内側は束縛を伴うので、_scan_comprehension で順に調べる
@@ -483,9 +480,9 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
             tainted = tainted or element_tainted
         return current, tainted
     after = _scan(node, running, flow)
-    # 内包表記は内側の束縛を使って結果の値を判定する（代入と同じ規則にそろえる）
+    # 内包表記は、評価の順に内側の束縛を使って結果の値を判定する（評価後の外側の束縛で判定しない）
     if isinstance(node, COMPREHENSION_NODES):
-        return after, _comprehension_tainted(node, after)
+        return after, _comprehension_taint(node, running)
     return after, expression_tainted(node, after)
 
 
@@ -497,30 +494,53 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
 #   補足: [内包表記の対象は内包表記の中だけの名前なので、外の同名の危険は変えない。実行されないかもしれない内包表記の中の安全な代入で、外の危険を消さない]
 # }
 def _scan_comprehension(node: ast.AST, state: frozenset[str], flow: _Flow) -> frozenset[str]:
+    after, _ = _comprehension_run(node, state, flow)
+    return after
+
+
+# {
+#   責務: [_comprehension_run: 内包表記を評価の順に調べ、後の危険な名前と、結果の値が危険かを同時に求める]
+#   処理: [1: 最初の for 節の反復対象は、内包表記の前の状態で一度だけ評価する, 2: 2つ目以降の for 節・条件・要素は、繰り返しごとに書かれた順に調べる, 3: 要素を評価した直後の危険を結果の危険に加える, 4: 危険な名前が増えなくなるまで繰り返す]
+#   引数: [node: 内包表記の構文ノード, state: 内包表記の前の危険な名前の集合, flow: 解析中の状態]
+#   戻り値: [tuple[frozenset[str], bool]: 内包表記の後の危険な名前の集合（対象の名前は外の状態を保つ）と、結果の値が危険か]
+#   補足: [最初の反復対象は外の範囲で一度だけ評価されるため、後の再束縛で変わらない。内包表記は1回も回らないかもしれないので、実行前の危険も残す]
+# }
+def _comprehension_run(
+    node: ast.AST, state: frozenset[str], flow: _Flow
+) -> tuple[frozenset[str], bool]:
+    generators = getattr(node, "generators", [])
     targets: set[str] = set()
-    for generator in getattr(node, "generators", []):
+    for generator in generators:
         targets.update(
             leaf.id for leaf in _target_leaves(generator.target) if isinstance(leaf, ast.Name)
         )
     elements = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
-    # 繰り返しは前の回の効果を引き継ぐので、危険が増えなくなるまで、for 節と条件と要素を書かれた順に調べる
-    body_in = state
+    first = generators[0]
+    # 最初の反復対象は外の範囲で一度だけ評価する（内包表記の中の再束縛の影響を受けない）
+    before = _scan_expression(first.iter, state, flow) or frozenset()
+    first_tainted = _value_tainted(first.iter, before)
+    body_in = before
+    result_tainted = False
+    # 繰り返しは前の回の効果を引き継ぐので、危険が増えなくなるまで、条件と要素を書かれた順に調べる
     while True:
-        current = body_in
-        for generator in getattr(node, "generators", []):
+        current = _bind(body_in, first.target, first_tainted)
+        for condition in first.ifs:
+            current = _scan_expression(condition, current, flow) or frozenset()
+        for generator in generators[1:]:
             current = _scan_expression(generator.iter, current, flow) or frozenset()
-            tainted = _value_tainted(generator.iter, current)
-            current = _bind(current, generator.target, tainted)
+            current = _bind(current, generator.target, _value_tainted(generator.iter, current))
             for condition in generator.ifs:
                 current = _scan_expression(condition, current, flow) or frozenset()
         for element in elements:
             current = _scan_expression(element, current, flow) or frozenset()
+            result_tainted = result_tainted or expression_tainted(element, current)
         merged = body_in | current
         if merged == body_in:
             break
         body_in = merged
-    # 内包表記は1回も回らないかもしれないので、実行前の危険と、繰り返しで変わった危険を合わせる（対象の名前は外へ残さない）
-    return frozenset(set(state) | (set(body_in) - targets))
+    # 内包表記は1回も回らないかもしれないので、実行前の危険と繰り返しで変わった危険を合わせる（対象の名前は外へ残さない）
+    after = frozenset(set(state) | (set(body_in) - targets))
+    return after, result_tainted
 
 
 # {

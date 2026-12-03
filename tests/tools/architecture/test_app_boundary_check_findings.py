@@ -854,6 +854,36 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_unpacked_list_keeps_element_taint_before_later_rebinding:組の代入で、リストの要素の危険を要素ごとの評価時点で判定することを検証する]
+    #   処理: [venv_python を束縛し、組の代入の左辺の要素に入るリストの中で、後の要素が再束縛する場合の起動を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_unpacked_list_keeps_element_taint_before_later_rebinding(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "command, other = [str(python), (python := 'other.py')], 0\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_comprehension_first_iterable_ignores_later_filter_rebinding:最初の反復対象が内包表記の条件の再束縛の影響を受けないことを検証する]
+    #   処理: [安全な実行ファイルを束縛し、条件の中で venv_python を束縛する内包表記を作って起動し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_comprehension_first_iterable_ignores_later_filter_rebinding(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "command = [exe for exe in [python] if (python := venv_python(root))]\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

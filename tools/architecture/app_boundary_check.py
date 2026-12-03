@@ -116,8 +116,10 @@ def _path_constants(node: ast.AST) -> list[ast.Constant]:
     stack = [node]
     while stack:
         current = stack.pop()
-        if isinstance(current, ast.Attribute) and current.attr in DIRECTORY_ATTRIBUTES:
-            # ディレクトリを指す属性（python.parent）の中の部品は、起動する実行ファイルの名前として数えない
+        if isinstance(current, ast.Attribute) and current.attr in (
+            DIRECTORY_ATTRIBUTES | NON_EXECUTABLE_ATTRIBUTES
+        ):
+            # ディレクトリを指す属性（python.parent）や拡張子の属性（python.suffix）の中の部品は、起動する実行ファイルの名前として数えない
             continue
         if isinstance(current, ast.BinOp) and _string_value(current) is not None:
             # 文字列の連結（'python' + '.exe'）は、1つの文字列の部品として扱う
@@ -709,8 +711,12 @@ def _simple_effects(
         _apply_pairs(new, statement.target, statement.value, state)
     elif isinstance(statement, ast.AugAssign):
         # 対象の値は右辺より前に読まれるので、対象は実行前の状態、右辺は評価後の状態で判定する（右辺の再束縛で対象の危険を失わない）
-        tainted = expression_tainted(statement.target, state or frozenset()) or expression_tainted(
-            statement.value, scanned
+        # 右辺は、並びの要素ごとに評価した時点の危険でも判定する（右辺の後の要素の再束縛で失わない）
+        _, rhs_tainted = _scan_value(statement.value, state or frozenset(), _Flow(aliases={}))
+        tainted = (
+            expression_tainted(statement.target, state or frozenset())
+            or rhs_tainted
+            or expression_tainted(statement.value, scanned)
         )
         for leaf in _target_leaves(statement.target):
             _apply_target(new, leaf, tainted)

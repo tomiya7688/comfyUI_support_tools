@@ -1132,6 +1132,36 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_augmented_rhs_element_keeps_taint_before_later_rebinding:増分代入の右辺の並びの要素の危険が、後の要素の再束縛で失われないことを検証する]
+    #   処理: [venv_python を束縛し、右辺の並びの前の要素に危険を置き後の要素で再束縛する増分代入の後に起動して、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_augmented_rhs_element_keeps_taint_before_later_rebinding(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "command = []\n"
+            "command += [str(python), (python := 'other.py')]\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_path_suffix_inside_str_is_not_interpreter_path:文字列化した拡張子の属性を、実行ファイルの名前として数えないことを検証する]
+    #   処理: [実行ファイルと、パスの拡張子を str で包んで起動の引数に渡し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_path_suffix_inside_str_is_not_interpreter_path(self):
+        source = (
+            "import subprocess\n"
+            "from pathlib import Path\n"
+            "subprocess.Popen([packaged_executable('Touka'), '--suffix', str((Path(root) / 'python.exe').suffix)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

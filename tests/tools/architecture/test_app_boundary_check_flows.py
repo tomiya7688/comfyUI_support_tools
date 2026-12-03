@@ -841,6 +841,30 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_boolean_probe_of_interpreter_is_not_a_launch_value: 真偽値を返す判定（bool）に venv のパスを渡しても、起動の値として誤検出しないことを検証する]
+    #   処理: [安全な実行ファイルの引数に、venv_python の bool を文字列にして加えた起動を解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_boolean_probe_of_interpreter_is_not_a_launch_value(self):
+        source = (
+            "import subprocess\n"
+            "command = [packaged_executable('Touka'), str(bool(venv_python(root)))]\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_wrapped_unknown_call_keeps_interpreter_taint: 知らない関数で包んだ venv のパスは、起動の値として検出し続けることを検証する]
+    #   処理: [make_cmd(venv_python(root)) を str で包んで起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_wrapped_unknown_call_keeps_interpreter_taint(self):
+        source = "import subprocess\nsubprocess.Popen([str(make_cmd(venv_python(root)))])\n"
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

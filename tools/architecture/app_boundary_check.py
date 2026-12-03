@@ -39,6 +39,8 @@ PATH_PRODUCING_CALLS = frozenset(
 FILENAME_REPLACING_CALLS = frozenset({"with_name", "with_suffix"})
 # ディレクトリを指す属性（その下の名前は、実行ファイルの名前ではない）
 DIRECTORY_ATTRIBUTES = frozenset({"parent", "parents"})
+# 真偽値や数を返す呼び出し（その中のパスは、起動される値にならない）
+NON_PATH_VALUE_CALLS = frozenset({"bool", "isinstance", "issubclass", "hasattr", "callable", "len"})
 
 
 @dataclass(frozen=True)
@@ -566,6 +568,12 @@ def _path_nodes(node: ast.AST) -> Iterator[ast.AST]:
         yield current
         if isinstance(current, ast.Attribute) and current.attr in DIRECTORY_ATTRIBUTES:
             # ディレクトリを指す属性（python.parent）の中の名前は、実行ファイルの名前として数えない
+            continue
+        if isinstance(current, ast.Compare) or (
+            isinstance(current, ast.Call)
+            and _name(current.func).split(".")[-1] in NON_PATH_VALUE_CALLS
+        ):
+            # 比較や真偽値・数を返す呼び出しは、起動される値（パス）にならないので中を見ない
             continue
         if isinstance(current, ast.IfExp):
             # 条件式は、選ばれうる2つの枝だけを見る（条件の判定に使われたパスは、起動される値ではない）

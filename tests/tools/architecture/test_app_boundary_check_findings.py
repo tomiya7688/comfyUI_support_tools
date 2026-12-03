@@ -425,6 +425,35 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_parent_directory_name_is_not_a_launch_target: .parent の中の実行ファイル名を、起動する実行ファイルとして数えないことを検証する]
+    #   処理: [python.exe の親ディレクトリに Touka.exe を並べて起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_parent_directory_name_is_not_a_launch_target(self):
+        source = (
+            "import subprocess\n"
+            "exe = (Path(root) / 'python.exe').parent / 'Touka.exe'\n"
+            "subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_comprehension_result_uses_local_binding: 内包表記の対象が外の危険な変数と同名でも、結果の値の危険を内包表記の中の束縛で判定することを検証する]
+    #   処理: [venv_python の変数と同名の対象で、安全な値だけを並べた内包表記の結果を起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_comprehension_result_uses_local_binding(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "command = [python for python in [packaged_executable('Touka')]]\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

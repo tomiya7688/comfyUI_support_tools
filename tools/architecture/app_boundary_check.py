@@ -103,16 +103,19 @@ def _string_value(node: ast.AST) -> str | None:
 
 # {
 #   責務: [_path_constants: パスを作る式の中の文字列の部品を、書かれた順に集める]
-#   処理: [1: 式の中を見る, 2: 文字列の定数を集める, 3: パスを作らない呼び出し（is_file() など）の中は見ない, 4: 書かれた順に並べて返す]
+#   処理: [1: 式の中を見る, 2: 文字列の定数を集める, 3: パスを作らない呼び出し（is_file() など）の中と、ディレクトリを指す属性（.parent など）の中は見ない, 4: 書かれた順に並べて返す]
 #   引数: [node: 調べる式]
 #   戻り値: [list[ast.Constant]: 文字列の定数（書かれた順）]
-#   補足: [真偽値を返す呼び出しの受け手にあるパスは、パスの部品として数えない]
+#   補足: [真偽値を返す呼び出しの受け手にあるパスは、パスの部品として数えない。ディレクトリの中の部品は、起動される実行ファイルの名前ではない]
 # }
 def _path_constants(node: ast.AST) -> list[ast.Constant]:
     found: list[ast.Constant] = []
     stack = [node]
     while stack:
         current = stack.pop()
+        if isinstance(current, ast.Attribute) and current.attr in DIRECTORY_ATTRIBUTES:
+            # ディレクトリを指す属性（python.parent）の中の部品は、起動する実行ファイルの名前として数えない
+            continue
         if isinstance(current, ast.BinOp) and _string_value(current) is not None:
             # 文字列の連結（'python' + '.exe'）は、1つの文字列の部品として扱う
             text_value = _string_value(current)
@@ -297,7 +300,24 @@ def expression_tainted(node: ast.AST, state: frozenset[str]) -> bool:
 def _value_tainted(value: ast.AST, state: frozenset[str]) -> bool:
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
         return is_venv_python_source(value)
+    if isinstance(value, COMPREHENSION_NODES):
+        return _comprehension_tainted(value, state)
     return expression_tainted(value, state)
+
+
+# {
+#   責務: [_comprehension_tainted: 内包表記の結果の値が危険かを、内包表記の中の束縛を使って判定する]
+#   処理: [1: 各 for 節の反復対象の危険を対象へ束縛する, 2: 要素（key・value・elt）が束縛後の危険な名前を使うかを調べる]
+#   引数: [node: 内包表記の構文ノード, state: 内包表記の前の危険な名前の集合]
+#   戻り値: [bool: 内包表記の結果が危険なら真]
+#   補足: [対象の名前は内包表記の中だけの名前なので、外の同名の危険を結果へ持ち込まない]
+# }
+def _comprehension_tainted(node: ast.AST, state: frozenset[str]) -> bool:
+    inner = state
+    for generator in getattr(node, "generators", []):
+        inner = _bind(inner, generator.target, _value_tainted(generator.iter, inner))
+    elements = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
+    return any(expression_tainted(element, inner) for element in elements)
 
 
 # 内包表記の種類。内側は束縛を伴うので、_scan_comprehension で順に調べる

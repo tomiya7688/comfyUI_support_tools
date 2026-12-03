@@ -468,6 +468,35 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_negated_interpreter_is_not_a_launch_value: not で真偽値にした危険な名前を、起動される値として数えないことを検証する]
+    #   処理: [venv_python を not で判定し、その結果の文字列を起動の引数に含めるソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_negated_interpreter_is_not_a_launch_value(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "subprocess.Popen([packaged_executable('Touka'), str(not python)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_tuple_element_uses_bindings_from_earlier_elements: タプルの代入で、前の要素の値が後の要素の代入式で上書きされる前の危険を保つことを検証する]
+    #   処理: [venv_python を左の要素に入れ、右の要素で安全な値を束縛するタプル代入の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_tuple_element_uses_bindings_from_earlier_elements(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "exe, ignored = python, (python := packaged_executable('Touka'))\n"
+            "subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

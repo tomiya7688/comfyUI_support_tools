@@ -238,13 +238,38 @@ def _assigned_values(
         and isinstance(value, (ast.Tuple, ast.List))
         and len(target.elts) == len(value.elts)
     ):
-        return [
-            pair
-            for element, element_value in zip(target.elts, value.elts)
-            for pair in _assigned_values(element, element_value, state)
-        ]
-    tainted = _value_tainted(value, state)
+        pairs: list[tuple[ast.AST, bool]] = []
+        current = state
+        for element, element_value in zip(target.elts, value.elts):
+            # 要素は左から順に評価されるので、前の要素までの代入式の結果を次の要素の判定に使う
+            current = _state_after_bindings(element_value, current)
+            pairs.extend(_assigned_values(element, element_value, current))
+        return pairs
+    # 右辺の中の代入式（:=）を反映した後の状態で、右辺の危険を判定する
+    tainted = _value_tainted(value, _state_after_bindings(value, state))
     return [(leaf, tainted) for leaf in _target_leaves(target)]
+
+
+# {
+#   責務: [_state_after_bindings: 式の中の代入式（:=）の反映だけを、書かれた順に求める]
+#   処理: [1: 代入式を位置の順に見る, 2: 値の危険を判定して対象へ反映する（実行されないかもしれない位置の安全な代入は外さない）, 3: 反映後の集合を返す]
+#   引数: [node: 調べる式, state: 式の前の危険な名前の集合]
+#   戻り値: [frozenset[str]: 代入式を反映した後の危険な名前の集合]
+#   補足: [起動の判定や容器への追加は含めない。タプルの要素ごとに、前の要素の代入式の結果を次の要素の判定へ渡すためのもの]
+# }
+def _state_after_bindings(node: ast.AST, state: frozenset[str]) -> frozenset[str]:
+    running: set[str] = set(state)
+    conditional = _conditional_node_ids(node)
+    ordered = sorted(
+        _expression_nodes(node),
+        key=lambda sub: (getattr(sub, "lineno", 0), getattr(sub, "col_offset", 0)),
+    )
+    for sub in ordered:
+        if isinstance(sub, ast.NamedExpr):
+            tainted = _value_tainted(sub.value, frozenset(running))
+            if tainted or id(sub) not in conditional:
+                _apply_target(running, sub.target, tainted)
+    return frozenset(running)
 
 
 # {
@@ -474,9 +499,9 @@ def _simple_effects(
     new: set[str] = set(scanned)
     if isinstance(statement, ast.Assign):
         for target in statement.targets:
-            _apply_pairs(new, target, statement.value, scanned)
+            _apply_pairs(new, target, statement.value, state)
     elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
-        _apply_pairs(new, statement.target, statement.value, scanned)
+        _apply_pairs(new, statement.target, statement.value, state)
     elif isinstance(statement, ast.AugAssign):
         combined = ast.BinOp(left=statement.target, op=statement.op, right=statement.value)
         tainted = expression_tainted(combined, scanned)
@@ -901,11 +926,15 @@ def _path_nodes(node: ast.AST) -> Iterator[ast.AST]:
         if isinstance(current, ast.Attribute) and current.attr in DIRECTORY_ATTRIBUTES:
             # ディレクトリを指す属性（python.parent）の中の名前は、実行ファイルの名前として数えない
             continue
-        if isinstance(current, ast.Compare) or (
-            isinstance(current, ast.Call)
-            and _name(current.func).split(".")[-1] in NON_PATH_VALUE_CALLS
+        if (
+            isinstance(current, ast.Compare)
+            or (isinstance(current, ast.UnaryOp) and isinstance(current.op, ast.Not))
+            or (
+                isinstance(current, ast.Call)
+                and _name(current.func).split(".")[-1] in NON_PATH_VALUE_CALLS
+            )
         ):
-            # 比較や真偽値・数を返す呼び出しは、起動される値（パス）にならないので中を見ない
+            # 比較・否定や真偽値・数を返す呼び出しは、起動される値（パス）にならないので中を見ない
             continue
         if isinstance(current, ast.IfExp):
             # 条件式は、選ばれうる2つの枝だけを見る（条件の判定に使われたパスは、起動される値ではない）

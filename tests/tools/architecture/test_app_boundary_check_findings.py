@@ -794,6 +794,35 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_boolean_comparison_inside_str_is_not_a_path: str で包んだ比較の結果が、パスの部品として数えられないことを検証する]
+    #   処理: [パスの部品を比較し、その結果を str で包んで起動の引数に渡すソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_boolean_comparison_inside_str_is_not_a_path(self):
+        source = (
+            "import subprocess\n"
+            "subprocess.Popen([packaged_executable('Touka'), str((Path(root) / 'python.exe') == candidate)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_match_subject_sees_binding_in_its_own_expression: match の対象の式の中で束縛された危険が、捕まえた名前の危険に反映されることを検証する]
+    #   処理: [安全な値から始め、match の対象の条件式の中で venv_python を束縛し、捕まえた名前で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_match_subject_sees_binding_in_its_own_expression(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "match python if (python := venv_python(root)) else packaged_executable('Touka'):\n"
+            "    case exe:\n"
+            "        subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

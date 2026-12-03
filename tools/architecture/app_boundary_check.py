@@ -124,6 +124,16 @@ def _path_constants(node: ast.AST) -> list[ast.Constant]:
                 ast.Constant(value=text_value, lineno=current.lineno, col_offset=current.col_offset)
             )
             continue
+        if isinstance(current, (ast.Compare, ast.UnaryOp)) and (
+            isinstance(current, ast.Compare) or isinstance(current.op, ast.Not)
+        ):
+            # 比較や not の結果は真偽値なので、中のパスの部品は起動される値の部品にならない
+            continue
+        if (
+            isinstance(current, ast.Call)
+            and _name(current.func).split(".")[-1] in NON_PATH_VALUE_CALLS
+        ):
+            continue
         if isinstance(current, ast.Constant) and isinstance(current.value, str):
             found.append(current)
         elif isinstance(current, ast.Call) and _is_safe_replacement(current):
@@ -959,7 +969,10 @@ def _run_match(
     statement: ast.Match, state: frozenset[str] | None, flow: _Flow
 ) -> frozenset[str] | None:
     subject_state = _scan_expression(statement.subject, state, flow)
-    tainted = _value_tainted(statement.subject, state if state is not None else frozenset())
+    # 対象の危険は、対象の式の中の束縛（:=）を反映した後の状態で判定する
+    tainted = _value_tainted(
+        statement.subject, subject_state if subject_state is not None else frozenset()
+    )
     out = subject_state
     fallthrough: frozenset[str] | None = None
     for case in statement.cases:

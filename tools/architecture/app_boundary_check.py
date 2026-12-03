@@ -6,7 +6,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -41,6 +41,8 @@ FILENAME_REPLACING_CALLS = frozenset({"with_name", "with_suffix"})
 DIRECTORY_ATTRIBUTES = frozenset({"parent", "parents"})
 # 真偽値や数を返す呼び出し（その中のパスは、起動される値にならない）
 NON_PATH_VALUE_CALLS = frozenset({"bool", "isinstance", "issubclass", "hasattr", "callable", "len"})
+# 値を入れる容器の操作（x.append(venv) など）。受け手の名前に危険を加える
+CONTAINER_MUTATORS = frozenset({"append", "extend", "insert", "add", "update", "setdefault"})
 
 
 @dataclass(frozen=True)
@@ -153,372 +155,456 @@ def is_python_path_text(parts: list[str]) -> bool:
 #   引数: [scope: 関数定義またはモジュールの構文ノード]
 #   戻り値: [Iterator[ast.AST]: その範囲の節]
 # }
-def scope_statements(scope: ast.AST) -> Iterator[ast.AST]:
-    stack = list(ast.iter_child_nodes(scope))
-    while stack:
-        node = stack.pop()
-        yield node
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
-            continue
-        stack.extend(ast.iter_child_nodes(node))
+# {
+#   責務: [_LoopFrame: 繰り返しの中で、break と continue で抜けた時点の危険な名前を集める]
+#   フィールド: [breaks: break で抜けた時点の危険な名前（無ければ None）, continues: continue で次の周回へ渡る危険な名前（無ければ None）]
+# }
+@dataclass
+class _LoopFrame:
+    breaks: frozenset[str] | None = None
+    continues: frozenset[str] | None = None
 
 
 # {
-#   責務: [propagates_taint: 代入の右辺が、危険な Python パスを入れた容器や包む呼び出しかを判定する]
-#   処理: [1: リスト・タプル・連結式なら、中に危険な名前があれば真, 2: str などの包む呼び出しも同じ, 3: 任意の関数の戻り値は追跡しない]
-#   引数: [value: 代入の右辺, tainted: その時点で危険な名前の集合]
-#   戻り値: [bool: 危険な値を引き継ぐなら真]
-#   補足: [任意の関数の戻り値まで追うと、同じ起動を二重に数えるため、容器と包む呼び出しに限る]
+#   責務: [_Flow: 1つの範囲（モジュール・関数・クラス）の解析中の状態を持つ]
+#   フィールド: [flagged: 危険な値を渡す起動の呼び出し（id から呼び出しへ）, loops: 解析中の繰り返しの枠（内側が末尾）, tries: 解析中の try の文ごとに、途中で入った危険な名前の集合]
 # }
-def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
-    if isinstance(value, ast.Subscript):
-        # 危険な容器の要素（command[0]）は、容器の危険を引き継ぐ（要素ごとの追跡はしない）
-        return references_any(value.value, tainted)
-    if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] in FILENAME_REPLACING_CALLS:
-        # 名前や拡張子を入れ替える呼び出し: 引数に危険な値があれば危険。受け手が危険でも、入れ替え後も
-        # Python の実行ファイル名のままなら危険を引き継ぐ（例: with_suffix('.exe')）
-        arguments = [*value.args, *(keyword.value for keyword in value.keywords)]
-        if any(references_any(argument, tainted) for argument in arguments):
-            return True
-        if not isinstance(value.func, ast.Attribute) or not references_any(
-            value.func.value, tainted
-        ):
-            return False
-        names = [
-            arg.value
-            for arg in value.args
-            if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
-        ]
-        if _name(value.func).split(".")[-1] == "with_suffix":
-            return any(name.lower() == ".exe" for name in names)
-        return any(is_python_path_text([name]) for name in names)
-    if isinstance(value, ast.Name):
-        # 危険な名前をそのまま別の名前へ代入した場合は、危険を引き継ぐ
-        return value.id in tainted
-    if isinstance(value, ast.IfExp):
-        # 条件式は、選ばれうる2つの枝だけを見る（条件の真偽値は見ない）
-        return any(
-            references_any(branch, tainted) or inline_source(branch)
-            for branch in (value.body, value.orelse)
-        )
-    if isinstance(value, (ast.List, ast.Tuple, ast.BinOp, ast.BoolOp, ast.JoinedStr)) or (
-        isinstance(value, ast.Call) and _name(value.func).split(".")[-1] in PATH_PRODUCING_CALLS
+@dataclass
+class _Flow:
+    flagged: dict[int, ast.Call] = field(default_factory=dict)
+    loops: list[_LoopFrame] = field(default_factory=list)
+    tries: list[set[str]] = field(default_factory=list)
+
+
+# {
+#   責務: [_join: 2つの流れの危険な名前を合わせる（片方が到達しない時は、もう片方をそのまま使う）]
+#   処理: [1: どちらかが None（到達しない）ならもう片方を返す, 2: 両方あれば和集合を返す]
+#   引数: [left: 一方の流れの危険な名前（到達しない時は None）, right: もう一方の流れの危険な名前]
+#   戻り値: [frozenset[str] | None: 合わせた危険な名前（両方到達しない時は None）]
+#   補足: [分岐や繰り返しの合流は、どちらかの経路で危険なら危険として残す（保守的に数える）]
+# }
+def _join(left: frozenset[str] | None, right: frozenset[str] | None) -> frozenset[str] | None:
+    if left is None:
+        return right
+    if right is None:
+        return left
+    return left | right
+
+
+# {
+#   責務: [_root_name: 添字や属性への代入先から、元になる名前を求める]
+#   処理: [1: 添字（x[0]）と属性（x.a）を、元の名前までたどる, 2: 名前にたどり着けばその名前を返す]
+#   引数: [target: 代入先の式]
+#   戻り値: [str | None: 元の名前（名前でなければ None）]
+# }
+def _root_name(target: ast.AST) -> str | None:
+    node = target
+    while isinstance(node, (ast.Subscript, ast.Attribute)):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
+# {
+#   責務: [_target_leaves: 代入の左辺から、値を入れる個々の対象（名前・添字・属性）を集める]
+#   処理: [1: 組・リストは要素ごとに再帰する, 2: 展開（*）は中身を見る, 3: それ以外はそのまま対象にする]
+#   引数: [target: 代入の左辺の式]
+#   戻り値: [list[ast.AST]: 値を入れる対象の一覧]
+# }
+def _target_leaves(target: ast.AST) -> list[ast.AST]:
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return [leaf for element in target.elts for leaf in _target_leaves(element)]
+    if isinstance(target, ast.Starred):
+        return _target_leaves(target.value)
+    return [target]
+
+
+# {
+#   責務: [_assigned_values: 代入の左辺と右辺を対応させ、対象ごとに値が危険かを求める]
+#   処理: [1: 左辺と右辺が同じ長さの組なら要素ごとに対応させる, 2: それ以外は右辺全体の危険を左辺のすべての対象に与える]
+#   引数: [target: 左辺, value: 右辺, state: 代入の前の危険な名前の集合]
+#   戻り値: [list[tuple[ast.AST, bool]]: 対象と、その値が危険かの組]
+#   補足: [同時の代入（a, b = b, a）は、右辺をすべて代入の前の状態で評価する]
+# }
+def _assigned_values(
+    target: ast.AST, value: ast.AST, state: frozenset[str]
+) -> list[tuple[ast.AST, bool]]:
+    if (
+        isinstance(target, (ast.Tuple, ast.List))
+        and isinstance(value, (ast.Tuple, ast.List))
+        and len(target.elts) == len(value.elts)
     ):
-        if references_any(value, tainted):
-            return True
-        return inline_source(value)
-    return False
-
-
-# {
-#   責務: [apply_assignments: 与えた状態から、代入を終わりの位置順に反映し、ある位置までの危険な名前の集合を求める]
-#   処理: [1: 与えた状態を複製する, 2: 停止の位置より後に終わる代入は無視する, 3: 右辺が危険な式か、危険な値を引き継ぐ容器なら左辺を危険にする, 4: 直線の流れでの安全な代入だけ危険を外す]
-#   引数: [state: 初めの危険な名前の集合, assigns: 終わりの位置（行・列）順の代入（左辺の名前・右辺・条件分岐の中か）, stop: 反映を止める位置（行・列）。None なら最後まで]
-#   戻り値: [set[str]: 停止の位置の時点で危険な名前の集合]
-#   補足: [条件分岐や入れ子の中の安全な代入では危険を外さない（実行されないかもしれないため、保守的に残す）。同じ行の「代入; 起動」も正しく扱う]
-# }
-def apply_assignments(
-    state: set[str],
-    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
-    stop: tuple[int, int] | None,
-) -> set[str]:
-    tainted = set(state)
-    index = 0
-    while index < len(assigns):
-        assign_end = assigns[index][0]
-        if stop is not None and assign_end > stop:
-            break
-        # 同じ文（同時の代入）の右辺は、文の前の状態に対して全部評価してから、左辺を更新する
-        group = []
-        while index < len(assigns) and assigns[index][0] == assign_end:
-            group.append(assigns[index])
-            index += 1
-        before = set(tainted)
-        decided = [
-            (targets, is_venv_python_source(value) or propagates_taint(value, before), conditional)
-            for _, targets, value, conditional in group
+        return [
+            pair
+            for element, element_value in zip(target.elts, value.elts)
+            for pair in _assigned_values(element, element_value, state)
         ]
-        for targets, value_tainted, conditional in decided:
-            for name in targets:
-                if value_tainted:
-                    tainted.add(name)
-                elif not conditional:
-                    tainted.discard(name)
-    return tainted
+    tainted = _value_tainted(value, state)
+    return [(leaf, tainted) for leaf in _target_leaves(target)]
 
 
 # {
-#   責務: [tainted_before: ある位置より前に終わった代入を順に反映し、その時点で危険な Python パスの名前を求める]
-#   処理: [1: 空の状態から始める, 2: 位置より後に終わる代入は無視する, 3: 代入を終わりの位置順に反映する]
-#   引数: [assigns: 終わりの位置（行・列）順の代入（左辺の名前・右辺・条件分岐の中か）, position: 調べる位置（行・列）]
-#   戻り値: [set[str]: その位置の時点で危険な名前の集合]
+#   責務: [_apply_target: 1つの対象へ、その値が危険かを反映する]
+#   処理: [1: 名前は、危険なら加え、安全なら外す, 2: 添字や属性への代入は、元の名前（容器）が危険な時だけ加える（外さない）]
+#   引数: [state: 危険な名前の集合（書き換える）, target: 対象, tainted: 値が危険か]
+#   戻り値: [None]
+#   補足: [容器の要素を安全な値にしても、容器の危険は残す（要素ごとには追わない）]
 # }
-def tainted_before(
-    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]], position: tuple[int, int]
-) -> set[str]:
-    return apply_assignments(set(), assigns, position)
+def _apply_target(state: set[str], target: ast.AST, tainted: bool) -> None:
+    if isinstance(target, ast.Name):
+        if tainted:
+            state.add(target.id)
+        else:
+            state.discard(target.id)
+        return
+    root = _root_name(target)
+    if tainted and root is not None:
+        state.add(root)
 
 
 # {
-#   責務: [_suite_nodes: 1つの文と、その中の節（内側の関数・クラス・lambda には入らない）を順に集める]
-#   処理: [1: 文そのものを返す, 2: 内側の関数・クラス・lambda でなければ、その中の節を返す]
-#   引数: [statement: 文の構文ノード]
-#   戻り値: [Iterator[ast.AST]: 文と、その中の節]
+#   責務: [_bind: 代入の左辺（for の対象や with の as）へ、値が危険かを反映した新しい状態を作る]
+#   処理: [1: 状態を複製する, 2: 左辺の対象ごとに _apply_target で反映する, 3: 結果を凍結した集合で返す]
+#   引数: [state: 代入の前の危険な名前の集合, target: 左辺の式, tainted: 値が危険か]
+#   戻り値: [frozenset[str]: 反映後の危険な名前の集合]
 # }
-def _suite_nodes(statement: ast.AST) -> Iterator[ast.AST]:
-    yield statement
-    if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
-        yield from scope_statements(statement)
+def _bind(state: frozenset[str], target: ast.AST, tainted: bool) -> frozenset[str]:
+    new = set(state)
+    for leaf in _target_leaves(target):
+        _apply_target(new, leaf, tainted)
+    return frozenset(new)
 
 
 # {
-#   責務: [binding_entries: 代入文や for 文から、名前が値を受け取る追跡の単位を作る]
-#   処理: [1: for 文は、対象の名前を反復する式（iter）の値で受け取る, 2: 代入文は値のあるものだけ、assignment_entries で作る, 3: それ以外は作らない]
-#   引数: [node: 文の構文ノード, conditional: 条件分岐や入れ子の中の文か]
-#   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 追跡の単位（終わりの位置・名前・値・条件分岐の中か）]
+#   責務: [expression_tainted: 式の値が、危険な Python のパスを受け取っているかを判定する]
+#   処理: [1: 式の中で、危険な名前が値として使われていれば真, 2: 式の中に venv のパスが直接書かれていれば真]
+#   引数: [node: 調べる式, state: その時点で危険な名前の集合]
+#   戻り値: [bool: 危険な値なら真]
+#   補足: [真偽値の判定や、安全な名前への入れ替えは、_path_nodes の規則で値として数えない]
 # }
-def binding_entries(
-    node: ast.AST, conditional: bool
-) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
-    if isinstance(node, (ast.For, ast.AsyncFor)):
-        end = (node.iter.end_lineno or node.iter.lineno, node.iter.end_col_offset or 0)
-        return [(end, _target_names(node.target), node.iter, conditional)]
-    if isinstance(node, ast.AugAssign):
-        # 拡張代入（x += y）は、対象の既存の値と右辺の両方を受け取る
-        end = (node.end_lineno or node.lineno, node.end_col_offset or 0)
-        combined = ast.BinOp(left=node.target, op=node.op, right=node.value)
-        return [(end, _target_names(node.target), combined, conditional)]
-    if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
-        return assignment_entries(node, conditional)
-    return []
+def expression_tainted(node: ast.AST, state: frozenset[str]) -> bool:
+    return references_any(node, set(state)) or inline_source(node)
 
 
 # {
-#   責務: [_venv_value: 危険な Python のパスを表す式（追跡用）を作る]
-#   処理: [venv_python(...) の呼び出しの式を作る]
-#   戻り値: [ast.AST: 危険な値を表す式]
+#   責務: [_value_tainted: 代入の右辺の値が危険かを判定する（パスを作らない関数の戻り値は、危険な引数があっても危険としない）]
+#   処理: [1: パスを作らない呼び出しなら、venv_python の呼び出しだけを危険とする, 2: それ以外は expression_tainted の規則で調べる]
+#   引数: [value: 右辺の式, state: その時点で危険な名前の集合]
+#   戻り値: [bool: 危険な値なら真]
+#   補足: [危険な引数を受け取った関数の戻り値まで追うと、同じ起動を二重に数えるため。その関数へ危険な値を渡す起動は、呼び出し側で ARCH005 になる]
 # }
-def _venv_value() -> ast.AST:
-    return ast.Call(func=ast.Name(id="venv_python", ctx=ast.Load()), args=[], keywords=[])
+def _value_tainted(value: ast.AST, state: frozenset[str]) -> bool:
+    if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
+        return is_venv_python_source(value)
+    return expression_tainted(value, state)
 
 
 # {
-#   責務: [_node_span: 節の開始と終了の位置（行・列）を求める]
-#   処理: [1: 開始の行と列を取る, 2: 終了の行と列を取る（無ければ開始）]
-#   引数: [node: 構文ノード]
-#   戻り値: [tuple[tuple[int, int], tuple[int, int]]: 開始と終了の位置]
+#   責務: [_expression_nodes: 文や式の中の節を、内側の関数・クラス・lambda に入らずに順に集める]
+#   処理: [1: 節を積んで取り出す, 2: 内側の関数・クラス・lambda の中は見ない, 3: 取り出した節を返す]
+#   引数: [node: 調べる構文ノード]
+#   戻り値: [Iterator[ast.AST]: 見た節]
 # }
-def _node_span(node: ast.AST) -> tuple[tuple[int, int], tuple[int, int]]:
-    return (node.lineno, node.col_offset), (
-        node.end_lineno or node.lineno,
-        node.end_col_offset or 0,
-    )
+def _expression_nodes(node: ast.AST) -> Iterator[ast.AST]:
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        yield current
+        if isinstance(current, (ast.Lambda, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        stack.extend(ast.iter_child_nodes(current))
 
 
 # {
-#   責務: [_inside_loop: ある繰り返しが、別の繰り返しの中に入っているかを判定する]
-#   処理: [1: 両方の位置を求める, 2: 内側の開始が外側の開始より後で、終了が外側以内なら真]
-#   引数: [inner: 内側かもしれない繰り返し, outer: 外側かもしれない繰り返し]
-#   戻り値: [bool: 内側が外側の中に入っていれば真]
+#   責務: [_call_arguments: 呼び出しの位置引数とキーワード引数の式を、まとめて返す]
+#   処理: [1: 位置引数を並べる, 2: キーワード引数の値を続ける]
+#   引数: [call: 呼び出しの構文ノード]
+#   戻り値: [list[ast.AST]: 引数の式の一覧]
 # }
-def _inside_loop(inner: ast.AST, outer: ast.AST) -> bool:
-    inner_start, inner_end = _node_span(inner)
-    outer_start, outer_end = _node_span(outer)
-    return outer_start < inner_start and inner_end <= outer_end
+def _call_arguments(call: ast.Call) -> list[ast.AST]:
+    return [*call.args, *(keyword.value for keyword in call.keywords)]
 
 
 # {
-#   責務: [loop_top: 繰り返しに入る時点の危険な名前の集合（周回の先頭の状態）と、本体の代入の列を求める]
-#   処理: [1: 繰り返しに入る前の状態を求める, 2: 本体の代入を文の順に並べる（else の節は含めない）, 3: 本体を1周した結果を加えた状態が変わらなくなるまで繰り返す]
-#   引数: [loop: for または while の構文ノード, assigns: 範囲全体の代入（終わりの位置順）]
-#   戻り値: [tuple[set[str], list[tuple[tuple[int, int], list[str], ast.AST, bool]]]: 周回の先頭の危険な名前の集合と、本体の代入の列]
-#   補足: [本体の直下の安全な代入は、起動より前なら危険を外す。条件分岐の中の代入は外さない]
+#   責務: [_mutated_name: 容器に値を入れる呼び出し（x.append(...) など）の、容器の名前を求める]
+#   処理: [1: 呼び出しの名前が append・extend・insert・add・update・setdefault なら、受け手の名前を返す, 2: それ以外は None]
+#   引数: [call: 呼び出しの構文ノード]
+#   戻り値: [str | None: 値を入れられる容器の名前（該当しなければ None）]
 # }
-def loop_top(
-    loop: ast.AST,
-    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
-    start: set[str] | None = None,
-) -> tuple[set[str], list[tuple[tuple[int, int], list[str], ast.AST, bool]]]:
-    if start is None:
-        start = tainted_before(assigns, (loop.lineno, loop.col_offset))
-    direct_body = {id(statement) for statement in loop.body}
-    body_assigns = [
-        entry
-        for statement in loop.body
-        for node in _suite_nodes(statement)
-        for entry in binding_entries(node, id(node) not in direct_body)
-    ]
-    # 繰り返し自身の対象（for の変数）は、周回ごとに受け取る。内側の繰り返しは、その抜けた後の状態に置き換える
-    own = binding_entries(loop, False)
-    nested = [
-        node
-        for statement in loop.body
-        for node in _suite_nodes(statement)
-        if isinstance(node, (ast.For, ast.AsyncFor, ast.While))
-    ]
-    # 周回の先頭の状態が変わらなくなるまで、本体を反映する。各周回の先頭の危険な名前は、内側の繰り返しの出口の計算に渡す
-    # （何周目で危険になるかは問わない）
-    top = set(start)
+def _mutated_name(call: ast.Call) -> str | None:
+    if (
+        isinstance(call.func, ast.Attribute)
+        and call.func.attr in CONTAINER_MUTATORS
+        and isinstance(call.func.value, ast.Name)
+    ):
+        return call.func.value.id
+    return None
+
+
+# {
+#   責務: [_check: 節の中の起動の呼び出しで、危険な値を引数に渡すものを見つけて記録する]
+#   処理: [1: 節の中を見る, 2: 起動の呼び出しなら、その引数のどれかが危険かを調べる, 3: 危険なら記録する]
+#   引数: [node: 調べる節, state: その時点で危険な名前の集合, flow: 解析中の状態]
+#   戻り値: [None]
+# }
+def _check(node: ast.AST, state: frozenset[str], flow: _Flow) -> None:
+    for sub in _expression_nodes(node):
+        if not isinstance(sub, ast.Call) or not is_launch_call(sub):
+            continue
+        if any(expression_tainted(argument, state) for argument in _call_arguments(sub)):
+            flow.flagged[id(sub)] = sub
+
+
+# {
+#   責務: [_simple_effects: 代入や削除などの単純な文を実行した後の、危険な名前の集合を求める]
+#   処理: [1: 代入と拡張代入の左辺を右辺の危険で書き換える, 2: del は名前を外す, 3: 代入式（:=）と容器への追加を反映する]
+#   引数: [statement: 単純な文の構文ノード, state: 文の前の危険な名前の集合]
+#   戻り値: [frozenset[str]: 文の後の危険な名前の集合]
+# }
+def _simple_effects(statement: ast.AST, state: frozenset[str]) -> frozenset[str]:
+    new: set[str] = set(state)
+    if isinstance(statement, ast.Assign):
+        for target in statement.targets:
+            _apply_pairs(new, target, statement.value, state)
+    elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
+        _apply_pairs(new, statement.target, statement.value, state)
+    elif isinstance(statement, ast.AugAssign):
+        combined = ast.BinOp(left=statement.target, op=statement.op, right=statement.value)
+        tainted = expression_tainted(combined, state)
+        for leaf in _target_leaves(statement.target):
+            _apply_target(new, leaf, tainted)
+    elif isinstance(statement, ast.Delete):
+        for target in statement.targets:
+            if isinstance(target, ast.Name):
+                new.discard(target.id)
+    for sub in _expression_nodes(statement):
+        if isinstance(sub, ast.NamedExpr):
+            _apply_target(new, sub.target, _value_tainted(sub.value, state))
+        elif isinstance(sub, ast.Call):
+            name = _mutated_name(sub)
+            if name is not None and any(
+                expression_tainted(argument, state) for argument in _call_arguments(sub)
+            ):
+                new.add(name)
+    return frozenset(new)
+
+
+# {
+#   責務: [_apply_pairs: 代入の左辺と右辺を対応させ、対象ごとに反映する]
+#   処理: [1: _assigned_values で対象ごとの危険を求める, 2: 対象ごとに _apply_target で反映する]
+#   引数: [new: 反映先の危険な名前の集合（書き換える）, target: 左辺, value: 右辺, state: 代入の前の危険な名前の集合]
+#   戻り値: [None]
+# }
+def _apply_pairs(new: set[str], target: ast.AST, value: ast.AST, state: frozenset[str]) -> None:
+    for leaf, tainted in _assigned_values(target, value, state):
+        _apply_target(new, leaf, tainted)
+
+
+# {
+#   責務: [_record: 文の前後の危険な名前を、解析中の try の文すべてに集める（例外で途中で抜ける経路を見るため）]
+#   処理: [1: 到達しない状態（None）は集めない, 2: 解析中の try の集合すべてに加える]
+#   引数: [flow: 解析中の状態, state: その時点の危険な名前の集合（None は到達しない）]
+#   戻り値: [None]
+# }
+def _record(flow: _Flow, state: frozenset[str] | None) -> None:
+    if state is None:
+        return
+    for seen in flow.tries:
+        seen.update(state)
+
+
+# {
+#   責務: [_run_block: 文の並びを順に解析し、最後の流れの危険な名前の集合を求める]
+#   処理: [1: 各文の前後で _record に記録する, 2: _run_statement で文を解析する, 3: 最後の状態を返す]
+#   引数: [statements: 文の並び, state: 初めの危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
+#   戻り値: [frozenset[str] | None: 最後まで来た時の危険な名前の集合（到達しない時は None）]
+# }
+def _run_block(
+    statements: list[ast.stmt], state: frozenset[str] | None, flow: _Flow
+) -> frozenset[str] | None:
+    for statement in statements:
+        _record(flow, state)
+        state = _run_statement(statement, state, flow)
+        _record(flow, state)
+    return state
+
+
+# {
+#   責務: [_run_statement: 1つの文を解析し、文の後の危険な名前の集合を求める]
+#   処理: [1: 内側の関数・クラスは別の範囲なので飛ばす, 2: 分岐・繰り返し・with・try・match・return・break・continue はそれぞれの規則で扱う, 3: それ以外は起動を調べてから単純な文として反映する]
+#   引数: [statement: 文の構文ノード, state: 文の前の危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
+#   戻り値: [frozenset[str] | None: 文の後の危険な名前の集合（到達しない時は None）]
+#   補足: [到達しない文の中の起動も、安全な名前だけで調べる（危険な値の直接の書き込みは見る）]
+# }
+def _run_statement(
+    statement: ast.stmt, state: frozenset[str] | None, flow: _Flow
+) -> frozenset[str] | None:
+    current = state if state is not None else frozenset()
+    if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return state
+    if isinstance(statement, ast.If):
+        _check(statement.test, current, flow)
+        then_out = _run_block(statement.body, state, flow)
+        else_out = _run_block(statement.orelse, state, flow) if statement.orelse else state
+        return _join(then_out, else_out)
+    if isinstance(statement, (ast.For, ast.AsyncFor)):
+        return _run_loop(statement, state, flow, statement.iter, statement.target)
+    if isinstance(statement, ast.While):
+        return _run_loop(statement, state, flow, statement.test, None)
+    if isinstance(statement, (ast.With, ast.AsyncWith)):
+        return _run_with(statement, state, flow)
+    if isinstance(statement, (ast.Try, getattr(ast, "TryStar", ast.Try))):
+        return _run_try(statement, state, flow)
+    if isinstance(statement, ast.Match):
+        return _run_match(statement, state, flow)
+    if isinstance(statement, (ast.Break, ast.Continue)):
+        _jump(statement, state, flow)
+        return None
+    _check(statement, current, flow)
+    if isinstance(statement, (ast.Return, ast.Raise)):
+        return None
+    return None if state is None else _simple_effects(statement, state)
+
+
+# {
+#   責務: [_jump: break と continue で抜ける時点の危険な名前を、最も内側の繰り返しの枠に集める]
+#   処理: [1: 到達しない時や繰り返しの外なら何もしない, 2: break なら break の集合へ、continue なら continue の集合へ加える]
+#   引数: [statement: break か continue の文, state: その時点の危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
+#   戻り値: [None]
+# }
+def _jump(statement: ast.stmt, state: frozenset[str] | None, flow: _Flow) -> None:
+    if state is None or not flow.loops:
+        return
+    frame = flow.loops[-1]
+    if isinstance(statement, ast.Break):
+        frame.breaks = _join(frame.breaks, state)
+    else:
+        frame.continues = _join(frame.continues, state)
+
+
+# {
+#   責務: [_run_loop: for と while を、周回の先頭の危険な名前が変わらなくなるまで解析する]
+#   処理: [1: 先頭の状態で条件か反復の式を調べ、対象を反映して本体を解析する, 2: 本体の結果と continue を先頭に合わせ、変わらなくなるまで繰り返す, 3: 抜けた後は else を通し、break の状態と合わせる]
+#   引数: [loop: for または while の文, state: 繰り返しに入る時点の危険な名前の集合, flow: 解析中の状態, header: 条件または反復の式, target: for の対象（while は None）]
+#   戻り値: [frozenset[str] | None: 繰り返しを抜けた後の危険な名前の集合]
+#   補足: [else は通常の終わりの時だけ通り、break は else を通らない。集合は増えるだけなので、必ず終わる]
+# }
+def _run_loop(
+    loop: ast.For | ast.AsyncFor | ast.While,
+    state: frozenset[str] | None,
+    flow: _Flow,
+    header: ast.AST,
+    target: ast.AST | None,
+) -> frozenset[str] | None:
+    frame = _LoopFrame()
+    flow.loops.append(frame)
+    head = state
     while True:
-        entry_state = [
-            ((loop.lineno, loop.col_offset), [name], _venv_value(), False) for name in sorted(top)
-        ]
-        loop_assigns = sorted(
-            own + with_loop_exits(entry_state + body_assigns, nested), key=lambda item: item[0]
-        )
-        grown = top | start | apply_assignments(top, loop_assigns, None)
-        if grown == top:
-            return top, loop_assigns
-        top = grown
+        _check(header, head if head is not None else frozenset(), flow)
+        body_in = head
+        if target is not None and head is not None:
+            body_in = _bind(head, target, _value_tainted(header, head))
+        body_out = _run_block(loop.body, body_in, flow)
+        new_head = _join(head, _join(body_out, frame.continues))
+        if new_head == head:
+            break
+        head = new_head
+    flow.loops.pop()
+    exit_out = _run_block(loop.orelse, head, flow) if loop.orelse else head
+    return _join(exit_out, frame.breaks)
 
 
 # {
-#   責務: [_raw_body_entries: 繰り返しの本体の代入を、内側の繰り返しを置き換えずに文の順に並べる]
-#   処理: [1: 本体の文と、その中の節を順に見る, 2: 代入と for の対象を追跡の単位にする, 3: 終わりの位置順に並べる]
-#   引数: [loop: for または while の構文ノード]
-#   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 本体の追跡の単位（終わりの位置順）]
+#   責務: [_run_with: with 文の対象（as の名前）と本体を解析する]
+#   処理: [1: 式の中の起動を調べる, 2: as の名前は、式が危険なら危険にする, 3: 本体を解析する]
+#   引数: [statement: with 文, state: 文の前の危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
+#   戻り値: [frozenset[str] | None: 本体の後の危険な名前の集合]
 # }
-def _raw_body_entries(loop: ast.AST) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
-    direct_body = {id(statement) for statement in loop.body}
-    return sorted(
-        (
-            entry
-            for statement in loop.body
-            for node in _suite_nodes(statement)
-            for entry in binding_entries(node, id(node) not in direct_body)
-        ),
-        key=lambda item: item[0],
+def _run_with(
+    statement: ast.With | ast.AsyncWith,
+    state: frozenset[str] | None,
+    flow: _Flow,
+) -> frozenset[str] | None:
+    inner = state
+    for item in statement.items:
+        _check(item.context_expr, state if state is not None else frozenset(), flow)
+        if inner is not None and item.optional_vars is not None:
+            tainted = _value_tainted(item.context_expr, inner)
+            inner = _bind(inner, item.optional_vars, tainted)
+    return _run_block(statement.body, inner, flow)
+
+
+# {
+#   責務: [_run_try: try 文の本体・except・else・finally を解析する]
+#   処理: [1: 本体の途中の危険な名前を集めながら本体を解析する, 2: except は、集めた危険な名前から始める, 3: else と finally を通し、結果を合わせる]
+#   引数: [statement: try 文, state: 文の前の危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
+#   戻り値: [frozenset[str] | None: try 文の後の危険な名前の集合]
+#   補足: [例外がどの文で起きるかは分からないので、本体の途中の状態をすべて except に渡す]
+# }
+def _run_try(
+    statement: ast.Try | ast.stmt,
+    state: frozenset[str] | None,
+    flow: _Flow,
+) -> frozenset[str] | None:
+    seen: set[str] = set(state) if state is not None else set()
+    flow.tries.append(seen)
+    body_out = _run_block(statement.body, state, flow)
+    flow.tries.pop()
+    out = _run_block(statement.orelse, body_out, flow) if statement.orelse else body_out
+    handler_in = frozenset(seen)
+    for handler in statement.handlers:
+        out = _join(out, _run_block(handler.body, handler_in, flow))
+    if statement.finalbody:
+        out = _run_block(statement.finalbody, _join(out, handler_in), flow)
+    return out
+
+
+# {
+#   責務: [_run_match: match 文の各 case を解析し、どれにも当たらない経路と合わせる]
+#   処理: [1: 主語の中の起動を調べる, 2: 各 case の本体を、文の前の状態から解析する, 3: どの case にも当たらない経路（文の前の状態）と合わせる]
+#   引数: [statement: match 文, state: 文の前の危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
+#   戻り値: [frozenset[str] | None: match 文の後の危険な名前の集合]
+# }
+def _run_match(
+    statement: ast.Match, state: frozenset[str] | None, flow: _Flow
+) -> frozenset[str] | None:
+    current = state if state is not None else frozenset()
+    _check(statement.subject, current, flow)
+    out = state
+    for case in statement.cases:
+        if case.guard is not None:
+            _check(case.guard, current, flow)
+        out = _join(out, _run_block(case.body, state, flow))
+    return out
+
+
+# {
+#   責務: [_launch_violations: 範囲（モジュール・関数・クラス）ごとに、危険な Python のパスを起動へ渡す箇所を見つける]
+#   処理: [1: 範囲ごとに、空の状態から本体を順に解析する, 2: 危険な値を渡す起動を ARCH005 にする, 3: 行の順に並べて返す]
+#   引数: [path: 解析するファイルのパス, tree: 解析済みの構文木]
+#   戻り値: [list[Violation]: ARCH005 の一覧]
+#   補足: [内側の関数・クラスは、その範囲で別に解析する。代入は文の順に反映するので、別の関数の同名の変数や、後から安全な値に入れ替えた変数は誤検出しない]
+# }
+def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
+    found: list[Violation] = []
+    scopes: list[ast.AST] = [tree]
+    scopes.extend(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     )
-
-
-# {
-#   責務: [loop_state_before: 繰り返しの中の起動の時点で危険な名前を求める（前の周回で後から入った値も含める）]
-#   処理: [1: 周回の先頭の状態と本体の代入を求める, 2: 本体の代入を起動の位置まで順に反映する]
-#   引数: [loop: for または while の構文ノード, assigns: 範囲全体の代入（終わりの位置順）, position: 起動の位置（行・列）]
-#   戻り値: [set[str]: 起動の時点で危険な名前の集合]
-# }
-def loop_state_before(
-    loop: ast.AST,
-    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
-    position: tuple[int, int],
-    start: set[str] | None = None,
-) -> set[str]:
-    top, loop_assigns = loop_top(loop, assigns, start)
-    return apply_assignments(top, loop_assigns, position)
-
-
-# {
-#   責務: [_unconditional_else: 繰り返しの else の節のうち、必ず実行される文の識別子を求める]
-#   処理: [1: 繰り返しに break があれば、else は必ず実行されないため空にする, 2: break がなければ else の直下の文を返す]
-#   引数: [loop: for または while の構文ノード]
-#   戻り値: [set[int]: 必ず実行される else の直下の文の識別子]
-# }
-def _unconditional_else(loop: ast.AST) -> set[int]:
-    if any(isinstance(sub, ast.Break) for sub in ast.walk(loop)):
-        return set()
-    return {id(statement) for statement in loop.orelse}
-
-
-# {
-#   責務: [loop_else_state: 繰り返しの else の節の中の起動の時点で危険な名前を求める]
-#   処理: [1: 本体を抜けた時点の状態を求める, 2: else の節の代入を起動の位置まで順に反映する]
-#   引数: [loop: for または while の構文ノード, assigns: 範囲全体の代入（終わりの位置順）, position: 起動の位置（行・列）]
-#   戻り値: [set[str]: 起動の時点で危険な名前の集合]
-#   補足: [else の節は、本体が最後まで回った後に1回だけ実行されるため、本体の周回の先頭の状態は使わない]
-# }
-def loop_else_state(
-    loop: ast.AST,
-    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
-    position: tuple[int, int],
-    start: set[str] | None = None,
-) -> set[str]:
-    top, body_assigns = loop_top(loop, assigns, start)
-    exit_state = top | apply_assignments(top, body_assigns, None)
-    direct_else = _unconditional_else(loop)
-    else_assigns = sorted(
-        (
-            entry
-            for statement in loop.orelse
-            for node in _suite_nodes(statement)
-            for entry in binding_entries(node, id(node) not in direct_else)
-        ),
-        key=lambda item: item[0],
-    )
-    return apply_assignments(exit_state, else_assigns, position)
-
-
-# {
-#   責務: [_loop_state_for_call: 繰り返しの中の起動の時点で危険な名前を、起動が本体か else の節かに応じて求める]
-#   処理: [1: 起動が else の節の中なら else の状態を求める, 2: それ以外は本体の状態を求める]
-#   引数: [loop: 起動を含む繰り返し, call: 起動の呼び出し, assigns: 代入（終わりの位置順）, position: 起動の位置（行・列）]
-#   戻り値: [set[str]: 起動の時点で危険な名前の集合]
-# }
-def _loop_state_for_call(
-    loop: ast.AST,
-    call: ast.AST,
-    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
-    position: tuple[int, int],
-    start: set[str] | None = None,
-) -> set[str]:
-    if any(sub is call for statement in loop.orelse for sub in ast.walk(statement)):
-        return loop_else_state(loop, assigns, position, start)
-    return loop_state_before(loop, assigns, position, start)
-
-
-# {
-#   責務: [with_loop_exits: 最も外側の繰り返しの範囲の代入を、繰り返しを抜けた後の状態に置き換える]
-#   処理: [1: 外側の繰り返しを順に、更新中の代入の列で処理する, 2: 範囲内の本体の代入を取り除く, 3: 抜けた時点の危険な名前を繰り返しの終わりの代入として加える, 4: else の節の代入は、条件付きの代入として残す]
-#   引数: [assigns: 範囲全体の代入（終わりの位置順）, loops: 範囲の繰り返し（for・while）]
-#   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 繰り返しの代入を置き換えた代入（終わりの位置順）]
-#   補足: [繰り返しの後に起動する場合も、周回をまたいで入った危険な値を引き継ぐ。続けて書かれた繰り返しも、前の繰り返しの結果を見る]
-# }
-def with_loop_exits(
-    assigns: list[tuple[tuple[int, int], list[str], ast.AST, bool]],
-    loops: list[ast.AST],
-) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
-    outermost = [
-        loop
-        for loop in loops
-        if not any(_inside_loop(loop, other) for other in loops if other is not loop)
-    ]
-    result = list(assigns)
-    for loop in outermost:
-        start, end = _node_span(loop)
-        top, loop_assigns = loop_top(loop, result)
-        exit_state = top | apply_assignments(top, loop_assigns, None)
-        names = sorted({name for _, targets, _, _ in loop_assigns for name in targets})
-        kept = [entry for entry in result if not (start <= entry[0] <= end)]
-        added = [
-            (
-                end,
-                [name],
-                (
-                    ast.Call(func=ast.Name(id="venv_python", ctx=ast.Load()), args=[], keywords=[])
-                    if name in exit_state
-                    else ast.Constant(value=None)
-                ),
-                False,
+    for scope in scopes:
+        flow = _Flow()
+        _run_block(scope.body, frozenset(), flow)
+        found.extend(
+            Violation(
+                path,
+                call.lineno,
+                "ARCH005",
+                "venv/runtime Python path is passed to a call; another app must be launched through its API",
             )
-            for name in names
-        ]
-        direct_else = _unconditional_else(loop)
-        else_assigns = [
-            entry
-            for statement in loop.orelse
-            for node in _suite_nodes(statement)
-            for entry in binding_entries(node, id(node) not in direct_else)
-        ]
-        # else の節の代入は、抜けた時点の代入の後に、一つずつ別の位置として並べる（同時の代入にしない）
-        # 元の書かれた順（代入の文ごと）に位置を割り当てる。同じ文の代入は同じ位置にして、同時の代入として扱う
-        else_slots = {
-            position: (end[0], end[1] + 1 + index)
-            for index, position in enumerate(sorted({entry[0] for entry in else_assigns}))
-        }
-        else_entries = [
-            (else_slots[entry[0]], entry[1], entry[2], entry[3]) for entry in else_assigns
-        ]
-        result = sorted(kept + added + else_entries, key=lambda item: item[0])
-    return result
+            for call in flow.flagged.values()
+        )
+    return sorted(found, key=lambda item: item.line)
 
 
 # {
@@ -731,138 +817,6 @@ def scan_source(path: str, source: str) -> list[Violation]:
         violations.extend(_launch_violations(path, tree))
 
     return violations
-
-
-# {
-#   責務: [assigned_names: 代入文（通常の代入・型注釈付きの代入）の左辺の名前を集める]
-#   処理: [1: 通常の代入は、名前の左辺をすべて集める, 2: 型注釈付きの代入は、名前の左辺を1つ集める, 3: 名前でない左辺は無視する]
-#   引数: [node: 代入文の構文ノード]
-#   戻り値: [list[str]: 左辺の名前の一覧]
-# }
-def assigned_names(node: ast.Assign | ast.AnnAssign) -> list[str]:
-    targets = [node.target] if isinstance(node, ast.AnnAssign) else node.targets
-    return [name for target in targets for name in _target_names(target)]
-
-
-# {
-#   責務: [_target_names: 代入の左辺から、値を入れ替えられる名前だけを集める]
-#   処理: [1: 名前ならその名前、2: 組・リストは中の要素ごとに、3: 展開（*）は中身を見る, 4: 添字や属性（x[0]・x.a）は、中の名前を入れ替えたことにしない]
-#   引数: [target: 代入の左辺の式]
-#   戻り値: [list[str]: 入れ替えられる名前の一覧]
-#   補足: [cmd[1] = ... は cmd の値を入れ替えないので、危険を外さない]
-# }
-def _target_names(target: ast.AST) -> list[str]:
-    if isinstance(target, ast.Name):
-        return [target.id]
-    if isinstance(target, (ast.Tuple, ast.List)):
-        return [name for element in target.elts for name in _target_names(element)]
-    if isinstance(target, ast.Starred):
-        return _target_names(target.value)
-    return []
-
-
-# {
-#   責務: [assignment_entries: 代入文を、追跡の単位（名前・右辺・条件分岐の中か）の列にする]
-#   処理: [1: 左辺と右辺が同じ長さの組（a, b = x, y）なら、組ごとに分ける, 2: それ以外は左辺の名前全体と右辺を1つにする]
-#   引数: [node: 代入文, conditional: 条件分岐や入れ子の中の代入か]
-#   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 終わりの位置・名前・右辺・条件分岐の中か]
-# }
-def assignment_entries(
-    node: ast.Assign | ast.AnnAssign, conditional: bool
-) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
-    end = (node.end_lineno or node.lineno, node.end_col_offset or 0)
-    if isinstance(node, ast.Assign) and len(node.targets) == 1:
-        return _pair_entries(node.targets[0], node.value, end, conditional)
-    return [(end, assigned_names(node), node.value, conditional)]
-
-
-# {
-#   責務: [_pair_entries: 代入の左辺と右辺を、組の入れ子に沿って対応させた追跡の単位にする]
-#   処理: [1: 左辺と右辺が同じ長さの組なら、要素ごとに再帰的に対応させる, 2: 対応できない時は、左辺の名前全体と右辺を1つにする]
-#   引数: [target: 左辺, value: 右辺, end: 代入文の終わりの位置, conditional: 条件分岐の中か]
-#   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 追跡の単位]
-# }
-def _pair_entries(
-    target: ast.AST, value: ast.AST, end: tuple[int, int], conditional: bool
-) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
-    if (
-        isinstance(target, (ast.Tuple, ast.List))
-        and isinstance(value, (ast.Tuple, ast.List))
-        and len(target.elts) == len(value.elts)
-    ):
-        return [
-            entry
-            for element, element_value in zip(target.elts, value.elts)
-            for entry in _pair_entries(element, element_value, end, conditional)
-        ]
-    names = _target_names(target)
-    return [(end, names, value, conditional)] if names else []
-
-
-# {
-#   責務: [_launch_violations: 関数ごとに、起動の呼び出しへ venv や実行環境の Python のパスが渡る箇所を見つける]
-#   処理: [1: モジュールと各関数の範囲を順に見る, 2: 起動を表す呼び出しごとに、引数に直接書かれた Python パスか、その時点で危険な名前を探す, 3: 見つけた箇所を ARCH005 にする]
-#   引数: [path: 解析するファイルのパス, tree: 解析済みの構文木]
-#   戻り値: [list[Violation]: ARCH005 の一覧]
-#   補足: [範囲ごとに代入を行順に追うので、別の関数の同名の変数や、後から安全な値に入れ替えた変数は誤検出しない]
-# }
-def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
-    found: list[Violation] = []
-    scopes: list[ast.AST] = [tree]
-    scopes.extend(
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-    )
-    for scope in scopes:
-        nodes = list(scope_statements(scope))
-        # 範囲の直下の文だけが、必ず実行される代入（条件分岐の中は含めない）
-        direct = {id(statement) for statement in getattr(scope, "body", [])}
-        # 代入は文の終わりの位置で反映する（同じ行の「代入; 起動」も、起動より前なら効く）
-        assigns = sorted(
-            (entry for node in nodes for entry in binding_entries(node, id(node) not in direct)),
-            key=lambda item: item[0],
-        )
-        loops = sorted(
-            (node for node in nodes if isinstance(node, (ast.For, ast.AsyncFor, ast.While))),
-            key=lambda node: (node.lineno, node.col_offset),
-        )
-        raw_assigns = assigns
-        assigns = with_loop_exits(assigns, loops)
-        for node in nodes:
-            if not isinstance(node, ast.Call) or not is_launch_call(node):
-                continue
-            arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
-            position = (node.lineno, node.col_offset)
-            tainted = tainted_before(assigns, position)
-            # 繰り返しの中の起動は、周回をまたぐ代入まで含めて求める（最も外側の繰り返しで）
-            containing = [loop for loop in loops if any(sub is node for sub in ast.walk(loop))]
-            if containing:
-                # 最も外側の繰り返しの周回の状態から、内側の繰り返しに入る時点の状態を求め、その内側で起動を判定する
-                outer = min(containing, key=lambda loop: (loop.lineno, loop.col_offset))
-                inner = max(containing, key=lambda loop: (loop.lineno, loop.col_offset))
-                if inner is outer:
-                    tainted = _loop_state_for_call(outer, node, assigns, position)
-                else:
-                    # 外側の繰り返しの代入（内側の繰り返しの出口を含む）を、内側に入る位置まで反映する
-                    outer_top, outer_assigns = loop_top(outer, assigns)
-                    inner_start = apply_assignments(
-                        outer_top,
-                        outer_assigns,
-                        (inner.lineno, inner.col_offset),
-                    )
-                    tainted = _loop_state_for_call(inner, node, assigns, position, inner_start)
-            inline = any(inline_source(argument) for argument in arguments)
-            if inline or any(references_any(argument, tainted) for argument in arguments):
-                found.append(
-                    Violation(
-                        path,
-                        node.lineno,
-                        "ARCH005",
-                        "venv/runtime Python path is passed to a call; another app must be launched through its API",
-                    )
-                )
-    return found
 
 
 def load_baseline(path: Path) -> dict[tuple[str, str], tuple[int, str]]:

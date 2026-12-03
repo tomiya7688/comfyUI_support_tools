@@ -865,6 +865,61 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         source = "import subprocess\nsubprocess.Popen([str(make_cmd(venv_python(root)))])\n"
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_element_write_of_interpreter_taints_container: 添字への代入で venv のパスを入れた容器の起動を検出することを検証する]
+    #   処理: [安全な実行ファイルの容器の要素に venv_python を文字列にして入れ、その容器を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_element_write_of_interpreter_taints_container(self):
+        source = (
+            "import subprocess\n"
+            "command = [packaged_executable('Touka')]\n"
+            "command[0] = str(venv_python(root))\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_interpreter_set_in_middle_of_three_loops_reaches_innermost_launch: 3重の繰り返しで、真ん中の繰り返しで入った venv のパスが最も内側の起動に届くことを検証する]
+    #   処理: [真ん中の繰り返しで venv_python を入れてから最も内側の繰り返しで起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_interpreter_set_in_middle_of_three_loops_reaches_innermost_launch(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "for _ in range(2):\n"
+            "    for _ in range(2):\n"
+            "        python = venv_python(root)\n"
+            "        for _ in range(2):\n"
+            "            subprocess.Popen([str(python)])\n"
+            "        python = packaged_executable('Touka')\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_nested_loop_in_else_suite_transfers_interpreter: else の節の中の繰り返しで入れ替えた venv のパスが、else の後の起動に届くことを検証する]
+    #   処理: [else の節の中で a = b; b = venv_python を繰り返し、その後で a を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_nested_loop_in_else_suite_transfers_interpreter(self):
+        source = (
+            "import subprocess\n"
+            "a = packaged_executable('Touka')\n"
+            "b = packaged_executable('Touka')\n"
+            "for _ in range(2):\n"
+            "    pass\n"
+            "else:\n"
+            "    for _ in range(2):\n"
+            "        a = b\n"
+            "        b = venv_python(root)\n"
+            "subprocess.Popen([str(a)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

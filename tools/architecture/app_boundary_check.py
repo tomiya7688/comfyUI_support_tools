@@ -410,14 +410,17 @@ def _scan_expression(
         _expression_nodes(node),
         key=lambda sub: (getattr(sub, "lineno", 0), getattr(sub, "col_offset", 0)),
     )
+    # 起動は、引数の中の代入式を全て反映した後の状態で判定するため、呼び出しの後ろの節に入った時点で調べる
+    pending: list[ast.Call] = []
     for sub in ordered:
+        _flush_launches(
+            pending, (getattr(sub, "lineno", 0), getattr(sub, "col_offset", 0)), running, flow
+        )
         current = frozenset(running)
         if isinstance(sub, ast.Call):
+            if is_launch_call(sub):
+                pending.append(sub)
             arguments = _call_arguments(sub)
-            if is_launch_call(sub) and any(
-                expression_tainted(argument, current) for argument in arguments
-            ):
-                flow.flagged[id(sub)] = sub
             name = _mutated_name(sub)
             if name is not None and any(
                 expression_tainted(argument, current) for argument in arguments
@@ -432,7 +435,32 @@ def _scan_expression(
             running = set(_scan_comprehension(sub, frozenset(running), flow))
         elif isinstance(sub, ast.Lambda):
             running = set(_scan_definition(sub, frozenset(running), flow) or frozenset())
+    _flush_launches(pending, None, running, flow)
     return None if state is None else frozenset(running)
+
+
+# {
+#   責務: [_flush_launches: 呼び出しの引数の中がすべて処理された起動を、その時点の危険な名前で判定する]
+#   処理: [1: position が無ければ全て判定する, 2: 呼び出しの終わりが position 以前のものを判定して記録する, 3: まだ途中のものは待機の一覧に残す]
+#   引数: [pending: 判定を待つ起動の呼び出しの一覧（書き換える）, position: 次に処理する節の開始位置（無ければ全て）, running: その時点の危険な名前の集合, flow: 解析中の状態（記録先）]
+#   戻り値: [None]
+#   補足: [引数の中の代入式（:=）が危険を反映した後に判定するため、起動は呼び出しの後で調べる]
+# }
+def _flush_launches(
+    pending: list[ast.Call],
+    position: tuple[int, int] | None,
+    running: set[str],
+    flow: _Flow,
+) -> None:
+    waiting: list[ast.Call] = []
+    state = frozenset(running)
+    for call in pending:
+        ended = position is None or (call.end_lineno, call.end_col_offset) <= position
+        if not ended:
+            waiting.append(call)
+        elif any(expression_tainted(argument, state) for argument in _call_arguments(call)):
+            flow.flagged[id(call)] = call
+    pending[:] = waiting
 
 
 # {
@@ -583,7 +611,25 @@ def _bind_captures(
 
 
 # {
-#   責務: [_alias_groups: 範囲の中で代入によってつながる名前の集まり（同じ容器を指しうる名前）を求める]
+#   責務: [_own_nodes: 範囲（関数・モジュールなど）の中の節を、内側の関数・クラス・ラムダに入らずに集める]
+#   処理: [1: 範囲の節から順に積む, 2: 内側の関数・クラス・ラムダは、その節を返さず中にも入らない, 3: それ以外の節の子を順に積む]
+#   引数: [scope: 範囲の構文ノード]
+#   戻り値: [Iterator[ast.AST]: その範囲の節]
+#   補足: [内側の関数の中の同名の変数を、外の範囲の別名として数えないためのもの]
+# }
+def _own_nodes(scope: ast.AST) -> Iterator[ast.AST]:
+    stack = [scope]
+    while stack:
+        current = stack.pop()
+        yield current
+        for child in ast.iter_child_nodes(current):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                continue
+            stack.append(child)
+
+
+# {
+#   責務: [_alias_groups:範囲の中で代入によってつながる名前の集まり（同じ容器を指しうる名前）を求める]
 #   処理: [1: x = y の代入から、両方の名前の結び付きを集める, 2: 結び付きをたどって、つながる名前の集まりを作る, 3: 名前ごとに、その集まりを返す]
 #   引数: [scope: 範囲の構文ノード]
 #   戻り値: [dict[str, frozenset[str]]: 名前から、同じ容器を指しうる名前の集まりへの対応]
@@ -591,7 +637,7 @@ def _bind_captures(
 # }
 def _alias_groups(scope: ast.AST) -> dict[str, frozenset[str]]:
     links: dict[str, set[str]] = {}
-    for node in ast.walk(scope):
+    for node in _own_nodes(scope):
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name):
             for target in node.targets:
                 if isinstance(target, ast.Name):

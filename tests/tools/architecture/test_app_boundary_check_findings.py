@@ -497,6 +497,38 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_nested_scope_bindings_are_not_outer_aliases: 内側の関数の中の代入を、外の範囲の別名として数えないことを検証する]
+    #   処理: [内側の関数で同名の変数に外の変数を代入し、外で別の変数に危険を入れても、安全な起動が違反にならないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_nested_scope_bindings_are_not_outer_aliases(self):
+        source = (
+            "import subprocess\n"
+            "command = [packaged_executable('Touka')]\n"
+            "other = []\n"
+            "def helper():\n"
+            "    other = command\n"
+            "other.append(str(venv_python(root)))\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_launch_argument_walrus_in_conditional_is_seen: 起動の引数の中の条件式の代入式で危険になった値を、その起動が見ることを検証する]
+    #   処理: [安全な名前を用意し、起動の引数の中で条件式の代入式により venv_python を束縛して起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_launch_argument_walrus_in_conditional_is_seen(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "subprocess.Popen([str(python if (python := venv_python(root)) else packaged_executable('Touka'))])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

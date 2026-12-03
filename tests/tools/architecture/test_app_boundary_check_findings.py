@@ -330,6 +330,44 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_comprehension_target_from_interpreter_reaches_launch: 内包表記の反復対象の危険が、要素の中の起動へ伝わることを検証する]
+    #   処理: [venv_python を反復する内包表記の中で、対象を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_comprehension_target_from_interpreter_reaches_launch(self):
+        source = (
+            "import subprocess\n"
+            "[subprocess.Popen([str(python)]) for python in [venv_python(root)]]\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_comprehension_target_from_safe_value_is_not_tainted: 安全な反復対象の内包表記が、誤って危険にならないことを検証する]
+    #   処理: [文字列を反復する内包表記で起動し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_comprehension_target_from_safe_value_is_not_tainted(self):
+        source = "import subprocess\n[subprocess.Popen([str(name)]) for name in ['echo', 'ls']]\n"
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_with_name_python3_keeps_interpreter_taint: with_name で python3 の名前に替えても、危険が残ることを検証する]
+    #   処理: [venv_python の with_name('python3') の結果を起動し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_with_name_python3_keeps_interpreter_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = Path(root) / 'bin' / 'python'\n"
+            "exe = python.with_name('python3')\n"
+            "subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -299,9 +299,13 @@ def _value_tainted(value: ast.AST, state: frozenset[str]) -> bool:
     return expression_tainted(value, state)
 
 
+# 内包表記の種類。内側は束縛を伴うので、_scan_comprehension で順に調べる
+COMPREHENSION_NODES = (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
+
+
 # {
-#   責務: [_expression_nodes: 文や式の中の節を、内側の関数・クラス・lambda に入らずに順に集める]
-#   処理: [1: 節を積んで取り出す, 2: 内側の関数・クラス・lambda の中は見ない, 3: 取り出した節を返す]
+#   責務: [_expression_nodes: 文や式の中の節を、内側の関数・クラス・lambda・内包表記に入らずに順に集める]
+#   処理: [1: 節を積んで取り出す, 2: 内側の関数・クラス・lambda・内包表記の中は見ない（内包表記は _scan_comprehension で調べる）, 3: 取り出した節を返す]
 #   引数: [node: 調べる構文ノード]
 #   戻り値: [Iterator[ast.AST]: 見た節]
 # }
@@ -310,7 +314,10 @@ def _expression_nodes(node: ast.AST) -> Iterator[ast.AST]:
     while stack:
         current = stack.pop()
         yield current
-        if isinstance(current, (ast.Lambda, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        if isinstance(
+            current,
+            (ast.Lambda, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, *COMPREHENSION_NODES),
+        ):
             continue
         stack.extend(ast.iter_child_nodes(current))
 
@@ -375,7 +382,35 @@ def _scan_expression(
             # 実行されないかもしれない位置の代入は、危険を加えるだけで、安全にして外さない
             if tainted or id(sub) not in conditional:
                 _apply_target(running, sub.target, tainted)
+        elif isinstance(sub, COMPREHENSION_NODES):
+            running = set(_scan_comprehension(sub, frozenset(running), flow))
     return None if state is None else frozenset(running)
+
+
+# {
+#   責務: [_scan_comprehension: 内包表記を、for 節の順に対象へ値を束縛しながら調べる]
+#   処理: [1: 各 for 節の反復対象を調べ、その危険を対象へ束縛する, 2: if 条件を同じ順で調べる, 3: 要素（key・value・elt）を最後に調べる, 4: 内包表記の対象の名前は外へ残さず、外の危険はそのまま返す]
+#   引数: [node: 内包表記の構文ノード, state: 内包表記の前の危険な名前の集合, flow: 解析中の状態]
+#   戻り値: [frozenset[str]: 内包表記の後の危険な名前の集合（対象の名前は外の状態を保つ）]
+#   補足: [内包表記の対象は内包表記の中だけの名前なので、外の同名の危険は変えない。反復対象の危険を対象へ伝えて、要素の中の起動を正しく判定する]
+# }
+def _scan_comprehension(node: ast.AST, state: frozenset[str], flow: _Flow) -> frozenset[str]:
+    inner = state
+    targets: set[str] = set()
+    for generator in getattr(node, "generators", []):
+        inner = _scan_expression(generator.iter, inner, flow) or frozenset()
+        tainted = _value_tainted(generator.iter, inner)
+        inner = _bind(inner, generator.target, tainted)
+        targets.update(
+            leaf.id for leaf in _target_leaves(generator.target) if isinstance(leaf, ast.Name)
+        )
+        for condition in generator.ifs:
+            inner = _scan_expression(condition, inner, flow) or frozenset()
+    elements = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
+    for element in elements:
+        inner = _scan_expression(element, inner, flow) or frozenset()
+    # 内包表記の対象は外へ残さない。それ以外は、内側で変わった危険をそのまま返す
+    return frozenset((set(inner) - targets) | (set(state) & targets))
 
 
 # {
@@ -774,7 +809,19 @@ def _is_safe_replacement(call: ast.Call) -> bool:
         return False
     if call.func.attr == "with_suffix":
         return all(name.lower() not in {".exe", ""} for name in names)
-    return not any(is_python_path_text([name]) for name in names)
+    return not any(_is_python_binary_name(name) for name in names)
+
+
+# {
+#   責務: [_is_python_binary_name: 名前そのものが Python の実行ファイル名（python・python3.12・python.exe など）かを判定する]
+#   処理: [1: 小文字にする（Windows は大文字小文字を区別しない）, 2: 実行ファイル名の一覧か、python の名前の規則に合えば真]
+#   引数: [name: 実行ファイルの名前の文字列]
+#   戻り値: [bool: Python の実行ファイル名なら真]
+#   補足: [パスの区切りを含まない名前だけを見る。ディレクトリを含む並びは is_python_path_text で判定する]
+# }
+def _is_python_binary_name(name: str) -> bool:
+    lowered = name.lower()
+    return lowered in PYTHON_EXECUTABLE_NAMES or PYTHON_BINARY_NAME.match(lowered) is not None
 
 
 # {

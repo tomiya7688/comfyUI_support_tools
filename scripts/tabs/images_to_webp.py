@@ -1,5 +1,5 @@
 from ..context import *
-from ..context import _safe_thread
+from ..context import _load_pillow_image, _safe_thread
 from ..services import *
 from ..widgets.preset_store import PresetStore
 from ..backend.webp_conversion_options import parse_webp_quality, webp_save_kwargs

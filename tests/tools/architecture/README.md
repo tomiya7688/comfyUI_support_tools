@@ -12,6 +12,16 @@ These tests enforce that packaged applications/services communicate through APIs
 
 Existing violations that are not fixed yet are recorded in `tools/architecture/app_boundary_baseline.json` with a reason. Adding a new one fails the gate.
 
+### ARCH005 known limits
+
+ARCH005 is a static, name-based approximation that runs per scope. The following cases are known gaps and are not detected:
+
+- Subprocess functions imported by name (for example `from subprocess import check_output`) are not resolved to `subprocess.*`.
+- A path built across several assignments keeps the interpreter taint of the Python name but not its directory provenance, so a path such as `bin_dir / 'python'` split across assignments may be missed.
+- A generator expression's body effects are not carried forward, even when a consuming call (for example `list(...)`) exhausts it immediately.
+- Mutations are tracked by name rather than by object identity. A loop that rebinds its iterable and then mutates the new container may be flagged (a possible false positive).
+- Values returned from other functions and flows across modules are not followed.
+
 # アーキテクチャ境界テスト（日本語）
 
 パッケージ済みのアプリやサービスが、Python実行環境・仮想環境・モジュール・内部のスクリプトパスを共有せず、APIで通信することを確認します。
@@ -25,3 +35,13 @@ Existing violations that are not fixed yet are recorded in `tools/architecture/a
 - ARCH005: venv または実行環境の Python のパス（`venv_python(...)` や `python.exe` のパスの式から得たもの）を、起動の呼び出し（`subprocess.*`、または起動を表す名前の関数）に渡す。関数ごとに、文の順に代入を追跡します。条件分岐や入れ子の中の代入は、危険を外しません。代入・リストやタプル・`str(...)` などの包む呼び出しを通ります。他の関数の戻り値は追跡せず、モジュールをまたぐ追跡もしません。
 
 まだ解消していない既存の違反は、理由を付けて `tools/architecture/app_boundary_baseline.json` に記録します。新しい違反を追加すると、ゲートが失敗します。
+
+### ARCH005 の既知の限界
+
+ARCH005 は、関数の範囲ごとに名前で追う静的な近似です。次の場合は検出しません（既知の抜け）。
+
+- 名前で取り込んだ subprocess の関数（例: `from subprocess import check_output`）を、`subprocess.*` として扱わない。
+- 複数の代入に分けて組んだパスは、Python の名前の危険は引き継ぐが、ディレクトリの由来は引き継がない。そのため、代入に分けた `bin_dir / 'python'` を見逃すことがある。
+- ジェネレータ式の本体の効果は、`list(...)` のように即座に消費する呼び出しがあっても後へ伝えない。
+- 中身の変更は、オブジェクトではなく名前で追う。反復対象を付け替えてから新しい容器を変える繰り返しは、危険と判定することがある（誤検出の可能性）。
+- 他の関数の戻り値と、モジュールをまたぐ流れは追わない。

@@ -30,16 +30,17 @@ class CharacterRegistryPanelView(ttk.Frame):
         self.variables = variables
         self.actions = actions
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(3, weight=1)
+        self.rowconfigure(4, weight=1)
         self._build()
 
     # {
-    #   責務: [_build: intakeフォームの各view領域を配置する]
-    #   処理: [path, character, Civitai, tag review, registerの5領域をbuildする]
+    #   責務: [_build: intakeフォームを手順順の領域として配置する]
+    #   処理: [案内行, 1入力, 2候補確認, 3登録の順にbuildする]
     #   引数: [self: view]
     #   戻り値: []
     # }
     def _build(self) -> None:
+        self._build_guide()
         self._build_paths()
         self._build_character_fields()
         self._build_civitai_search()
@@ -49,6 +50,18 @@ class CharacterRegistryPanelView(ttk.Frame):
         self._build_actions()
 
     # {
+    #   責務: [_build_guide: 画面上部に作業の手順を1行で示す]
+    #   処理: [手順の文言を1行のラベルとして表示する]
+    #   引数: [self: view]
+    #   戻り値: []
+    # }
+    def _build_guide(self) -> None:
+        ttk.Label(
+            self,
+            text="手順: 1. 入力・保存先とIDを決める → 2. Civitai候補とタグ分類を確認する → 3. 下の「登録」で保存する",
+        ).grid(row=0, column=0, sticky="w")
+
+    # {
     #   責務: [_build_reference_images: コピーしないCharacter参照画像と学習候補切替欄を配置する]
     #   処理: [参照画像一覧, outfit assignment selector, 追加/除去/学習候補切替buttonを表示する]
     #   引数: [self: view]
@@ -56,8 +69,10 @@ class CharacterRegistryPanelView(ttk.Frame):
     # }
     def _build_reference_images(self) -> None:
         """Show explicitly selected reference-only images and their controls."""
-        section = ttk.LabelFrame(self, text="Character参照画像（参照のみ・コピーなし）", padding=8)
-        section.grid(row=4, column=0, sticky="ew", pady=(6, 0))
+        section = ttk.LabelFrame(
+            self, text="2. Character参照画像（参照のみ・コピーなし）", padding=8
+        )
+        section.grid(row=5, column=0, sticky="ew", pady=(6, 0))
         section.columnconfigure(0, weight=1)
         ttk.Label(
             section,
@@ -130,8 +145,8 @@ class CharacterRegistryPanelView(ttk.Frame):
     # }
     def _build_lora_call_editor(self) -> None:
         """Build a multiline editor for weighted local LoRA-call choices."""
-        editor = ttk.LabelFrame(self, text="Character LoRA候補（ローカル名を指定）", padding=8)
-        editor.grid(row=5, column=0, sticky="ew", pady=(6, 0))
+        editor = ttk.LabelFrame(self, text="2. Character LoRA候補（ローカル名を指定）", padding=8)
+        editor.grid(row=6, column=0, sticky="ew", pady=(6, 0))
         editor.columnconfigure(0, weight=1)
         ttk.Label(
             editor,
@@ -155,20 +170,20 @@ class CharacterRegistryPanelView(ttk.Frame):
     #   戻り値: []
     # }
     def _build_paths(self) -> None:
-        paths = ttk.LabelFrame(self, text="入力・保存先", padding=8)
-        paths.grid(row=0, column=0, sticky="ew")
+        paths = ttk.LabelFrame(self, text="1. 入力・保存先", padding=8)
+        paths.grid(row=1, column=0, sticky="ew", pady=(6, 0))
         paths.columnconfigure(1, weight=1)
         self._add_path_row(
             paths,
             0,
-            "caption folder",
+            "キャプションのフォルダ",
             self.variables["dataset_root"],
             self.actions["choose_dataset"],
         )
         self._add_path_row(
             paths,
             1,
-            "profile folder",
+            "プロファイルの保存先",
             self.variables["profile_directory"],
             self.actions["choose_profile_directory"],
         )
@@ -187,7 +202,7 @@ class CharacterRegistryPanelView(ttk.Frame):
         variable: tk.StringVar,
         command: Callable[[], None],
     ) -> None:
-        ttk.Label(parent, text=label, width=15).grid(row=row, column=0, sticky="w", pady=2)
+        ttk.Label(parent, text=label, width=22).grid(row=row, column=0, sticky="w", pady=2)
         ttk.Entry(parent, textvariable=variable).grid(row=row, column=1, sticky="ew", pady=2)
         ttk.Button(parent, text="参照...", command=command).grid(
             row=row, column=2, padx=(6, 0), pady=2
@@ -200,16 +215,16 @@ class CharacterRegistryPanelView(ttk.Frame):
     #   戻り値: []
     # }
     def _build_character_fields(self) -> None:
-        details = ttk.LabelFrame(self, text="Character", padding=8)
-        details.grid(row=1, column=0, sticky="ew", pady=(6, 0))
+        details = ttk.LabelFrame(self, text="1. Character（ID・表示名）", padding=8)
+        details.grid(row=2, column=0, sticky="ew", pady=(6, 0))
         details.columnconfigure(1, weight=1)
         fields = (
-            (0, "stable ID", "character_id"),
+            (0, "Character ID（固定の識別子）", "character_id"),
             (1, "表示名", "display_name"),
             (2, "別名（comma区切り）", "aliases"),
         )
         for row, label, variable_name in fields:
-            ttk.Label(details, text=label, width=20).grid(row=row, column=0, sticky="w", pady=2)
+            ttk.Label(details, text=label, width=26).grid(row=row, column=0, sticky="w", pady=2)
             ttk.Entry(details, textvariable=self.variables[variable_name]).grid(
                 row=row, column=1, sticky="ew", pady=2
             )
@@ -225,8 +240,8 @@ class CharacterRegistryPanelView(ttk.Frame):
     # }
     def _build_civitai_search(self) -> None:
         """Build query, version candidates, optional Tagger settings, and pagination."""
-        search = ttk.LabelFrame(self, text="Civitai LoRA候補とpreview画像", padding=8)
-        search.grid(row=2, column=0, sticky="ew", pady=(6, 0))
+        search = ttk.LabelFrame(self, text="2. Civitai LoRA候補とpreview画像", padding=8)
+        search.grid(row=3, column=0, sticky="ew", pady=(6, 0))
         search.columnconfigure(0, weight=1)
         row = ttk.Frame(search)
         row.grid(row=0, column=0, sticky="ew")
@@ -277,8 +292,8 @@ class CharacterRegistryPanelView(ttk.Frame):
     # }
     def _build_review_columns(self) -> None:
         """Build candidate, identity, outfit, and hidden-innerwear lists."""
-        review = ttk.LabelFrame(self, text="タグ分類の確認", padding=8)
-        review.grid(row=3, column=0, sticky="nsew", pady=(6, 0))
+        review = ttk.LabelFrame(self, text="2. タグ分類の確認", padding=8)
+        review.grid(row=4, column=0, sticky="nsew", pady=(6, 0))
         for column in range(4):
             review.columnconfigure(column, weight=1)
         self.suggestion_list = self._add_listbox(review, 0, "候補（未確認）")
@@ -335,9 +350,9 @@ class CharacterRegistryPanelView(ttk.Frame):
     # }
     def _build_actions(self) -> None:
         """Build outfit details, registration, export retry, and status controls."""
-        actions = ttk.LabelFrame(self, text="登録", padding=8)
-        actions.grid(row=6, column=0, sticky="ew", pady=(6, 0))
-        ttk.Label(actions, text="outfit ID").grid(row=0, column=0, sticky="w")
+        actions = ttk.LabelFrame(self, text="3. 登録", padding=8)
+        actions.grid(row=7, column=0, sticky="ew", pady=(6, 0))
+        ttk.Label(actions, text="衣装ID").grid(row=0, column=0, sticky="w")
         ttk.Entry(actions, textvariable=self.variables["outfit_id"], width=18).grid(
             row=0, column=1, padx=4
         )

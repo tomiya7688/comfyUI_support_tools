@@ -198,6 +198,7 @@ class _Flow:
     tries: list[set[str]] = field(default_factory=list)
     aliases: dict[str, frozenset[str]] = field(default_factory=dict)
     mutated: set[str] = field(default_factory=set)
+    postponed: bool = False
 
 
 # {
@@ -650,10 +651,53 @@ def _scan_definition(
     else:
         expressions.extend(statement.args.defaults)
         expressions.extend(d for d in statement.args.kw_defaults if d is not None)
+        # 注釈は、postponed（遅延評価）が無い時だけ定義の時点で評価される
+        if not flow.postponed:
+            expressions.extend(_annotation_expressions(statement))
     current = state
     for expression in expressions:
         current = _scan_expression(expression, current, flow)
     return current
+
+
+# {
+#   責務: [_annotation_expressions: 関数定義の引数と戻り値の注釈の式を一覧にする]
+#   処理: [1: 位置専用・通常・可変長・キーワード専用・キーワードの引数の注釈を順に集める, 2: 戻り値の注釈を最後に加える, 3: 注釈が無いものは除く]
+#   引数: [statement: 関数定義の構文ノード（FunctionDef または AsyncFunctionDef）]
+#   戻り値: [list[ast.AST]: 注釈の式の一覧（注釈が無ければ空）]
+#   補足: [注釈の式は、関数定義の時点で評価される（postponed の時は評価されない。その判定は呼び出し側で行う）]
+# }
+def _annotation_expressions(statement: ast.AST) -> list[ast.AST]:
+    arguments = statement.args
+    parameters = [
+        *arguments.posonlyargs,
+        *arguments.args,
+        *([arguments.vararg] if arguments.vararg is not None else []),
+        *arguments.kwonlyargs,
+        *([arguments.kwarg] if arguments.kwarg is not None else []),
+    ]
+    expressions: list[ast.AST] = [
+        parameter.annotation for parameter in parameters if parameter.annotation is not None
+    ]
+    if getattr(statement, "returns", None) is not None:
+        expressions.append(statement.returns)
+    return expressions
+
+
+# {
+#   責務: [_has_postponed_annotations: モジュールが from __future__ import annotations で注釈を遅延評価するかを判定する]
+#   処理: [1: モジュールの直下の from __future__ import の文を見る, 2: annotations が含まれれば True を返す]
+#   引数: [tree: 解析済みのモジュールの構文木]
+#   戻り値: [bool: 注釈を遅延評価する時は True]
+#   補足: [import の位置が文書の先頭でなくても、直下の文であれば Python と同じく有効とみなす]
+# }
+def _has_postponed_annotations(tree: ast.AST) -> bool:
+    return any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "__future__"
+        and any(alias.name == "annotations" for alias in node.names)
+        for node in getattr(tree, "body", [])
+    )
 
 
 # {
@@ -1211,8 +1255,9 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
         for node in ast.walk(tree)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda))
     )
+    postponed = _has_postponed_annotations(tree)
     for scope in scopes:
-        flow = _Flow(aliases=_alias_groups(scope))
+        flow = _Flow(aliases=_alias_groups(scope), postponed=postponed)
         _run_block(_scope_body(scope), frozenset(), flow)
         found.extend(
             Violation(

@@ -1192,6 +1192,37 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_eager_function_annotation_is_scanned_for_launches:遅延評価でない関数の注釈の中の起動を、定義の時点で数えることを検証する]
+    #   処理: [venv_python を束縛し、引数の注釈の中で起動を行う関数定義を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_eager_function_annotation_is_scanned_for_launches(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "def f(x: subprocess.Popen([str(python)])):\n"
+            "    pass\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_postponed_function_annotation_is_not_scanned:from __future__ import annotations の時は関数の注釈を定義の時点で評価しないことを検証する]
+    #   処理: [遅延評価の宣言を置き、venv_python を束縛して注釈の中で起動を行う関数定義を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_postponed_function_annotation_is_not_scanned(self):
+        source = (
+            "from __future__ import annotations\n"
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "def f(x: subprocess.Popen([str(python)])) -> None:\n"
+            "    pass\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
     #   責務: [test_annotation_expression_is_scanned_for_launches:注釈付き代入の注釈の中の起動を数えることを検証する]
     #   処理: [venv_python を束縛し、注釈の中で起動を行う注釈付き代入を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

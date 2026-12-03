@@ -823,6 +823,37 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_tuple_unpacking_creates_alias: タプルの代入で別名になった名前を通じた容器の変更が、元の名前の起動に届くことを検証する]
+    #   処理: [空の容器を、タプルの代入で別名へ対応づけてから、別名の append で venv_python を入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_tuple_unpacking_creates_alias(self):
+        source = (
+            "import subprocess\n"
+            "command = []\n"
+            "alias, other = command, 0\n"
+            "alias.append(str(venv_python(root)))\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_list_assignment_keeps_element_taint_at_evaluation: リストの代入で、先の要素が評価された時点の危険を後の再束縛で失わないことを検証する]
+    #   処理: [venv_python で束縛し、リストの後の要素で同じ名前を安全な値へ再束縛してから、代入したリストを起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_list_assignment_keeps_element_taint_at_evaluation(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "command = [str(python), (python := 'other.py')]\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

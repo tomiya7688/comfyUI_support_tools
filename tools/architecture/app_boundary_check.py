@@ -260,8 +260,12 @@ def _assigned_values(
             current = _state_after_bindings(element_value, current)
             pairs.extend(_assigned_values(element, element_value, current))
         return pairs
-    # 右辺の中の代入式（:=）を反映した後の状態で、右辺の危険を判定する
-    tainted = _value_tainted(value, _state_after_bindings(value, state))
+    # 並び（リスト・タプル・集合）は、要素ごとに評価した時点の危険で判定する（後の要素の再束縛の影響を受けない）
+    if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
+        _, tainted = _scan_value(value, state, _Flow(aliases={}))
+    else:
+        # 右辺の中の代入式（:=）を反映した後の状態で、右辺の危険を判定する
+        tainted = _value_tainted(value, _state_after_bindings(value, state))
     return [(leaf, tainted) for leaf in _target_leaves(target)]
 
 
@@ -674,6 +678,17 @@ def _alias_groups(scope: ast.AST) -> dict[str, frozenset[str]]:
             for other in names:
                 if other != name:
                     links.setdefault(name, set()).add(other)
+        # 組の代入（a, b = x, y）は、同じ位置の名前どうしを対応させて結ぶ
+        if isinstance(node, ast.Assign) and isinstance(node.value, (ast.Tuple, ast.List)):
+            for target in node.targets:
+                if not isinstance(target, (ast.Tuple, ast.List)) or len(target.elts) != len(
+                    node.value.elts
+                ):
+                    continue
+                for element, element_value in zip(target.elts, node.value.elts):
+                    if isinstance(element, ast.Name) and isinstance(element_value, ast.Name):
+                        links.setdefault(element.id, set()).add(element_value.id)
+                        links.setdefault(element_value.id, set()).add(element.id)
     groups: dict[str, frozenset[str]] = {}
     for name in links:
         if name in groups:

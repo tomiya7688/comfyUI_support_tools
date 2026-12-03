@@ -575,6 +575,56 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_handler_return_binding_reaches_finally: except の中で戻る前に束縛した危険が、finally の起動に伝わることを検証する]
+    #   処理: [安全な名前から始め、except の中で venv_python を束縛して戻り、finally で起動する関数を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_handler_return_binding_reaches_finally(self):
+        source = (
+            "import subprocess\n"
+            "def f():\n"
+            "    python = packaged_executable('Touka')\n"
+            "    try:\n"
+            "        raise ValueError()\n"
+            "    except ValueError:\n"
+            "        python = venv_python(root)\n"
+            "        return\n"
+            "    finally:\n"
+            "        subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_comprehension_rebinding_reaches_next_iteration: 内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
+    #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_comprehension_rebinding_reaches_next_iteration(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "[(subprocess.Popen([str(python)]), (python := venv_python(root))) for _ in range(2)]\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_chained_comparison_keeps_skipped_taint: 比較の連鎖で評価されないかもしれない代入式が、危険を消さないことを検証する]
+    #   処理: [venv_python を束縛し、連鎖した比較の後ろで安全な値に束縛して起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_chained_comparison_keeps_skipped_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "check = 2 < 1 < (python := packaged_executable('Touka'))\n"
+            "subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

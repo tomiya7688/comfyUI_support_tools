@@ -397,6 +397,14 @@ def _scan(node: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]
             current = _scan(value, current, flow)
             result = result | current
         return result
+    if isinstance(node, ast.Compare):
+        # 比較の連鎖は、前の比較が偽なら後ろの比較対象が評価されないので、評価される・されない両方の状態を合わせる
+        current = _scan(node.left, running, flow)
+        result = current
+        for operand in node.comparators:
+            current = _scan(operand, current, flow)
+            result = result | current
+        return result
     if isinstance(node, COMPREHENSION_NODES):
         return _scan_comprehension(node, running, flow)
     if isinstance(node, ast.Lambda):
@@ -463,22 +471,32 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
 #   補足: [内包表記の対象は内包表記の中だけの名前なので、外の同名の危険は変えない。実行されないかもしれない内包表記の中の安全な代入で、外の危険を消さない]
 # }
 def _scan_comprehension(node: ast.AST, state: frozenset[str], flow: _Flow) -> frozenset[str]:
-    inner = state
+    bound = state
     targets: set[str] = set()
+    conditions: list[ast.AST] = []
     for generator in getattr(node, "generators", []):
-        inner = _scan_expression(generator.iter, inner, flow) or frozenset()
-        tainted = _value_tainted(generator.iter, inner)
-        inner = _bind(inner, generator.target, tainted)
+        bound = _scan_expression(generator.iter, bound, flow) or frozenset()
+        tainted = _value_tainted(generator.iter, bound)
+        bound = _bind(bound, generator.target, tainted)
         targets.update(
             leaf.id for leaf in _target_leaves(generator.target) if isinstance(leaf, ast.Name)
         )
-        for condition in generator.ifs:
-            inner = _scan_expression(condition, inner, flow) or frozenset()
+        conditions.extend(generator.ifs)
     elements = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
-    for element in elements:
-        inner = _scan_expression(element, inner, flow) or frozenset()
-    # 内包表記は1回も回らないかもしれないので、実行前の危険と、内側で変わった危険を合わせる（対象の名前は外へ残さない）
-    return frozenset(set(state) | (set(inner) - targets))
+    # 繰り返しの本体は前の回の効果を引き継ぐので、危険が増えなくなるまで調べる（繰り返しの文と同じ扱い）
+    body_in = bound
+    while True:
+        body_out = body_in
+        for condition in conditions:
+            body_out = _scan_expression(condition, body_out, flow) or frozenset()
+        for element in elements:
+            body_out = _scan_expression(element, body_out, flow) or frozenset()
+        merged = body_in | body_out
+        if merged == body_in:
+            break
+        body_in = merged
+    # 内包表記は1回も回らないかもしれないので、実行前の危険と、繰り返しで変わった危険を合わせる（対象の名前は外へ残さない）
+    return frozenset(set(state) | (set(body_in) - targets))
 
 
 # {
@@ -799,14 +817,19 @@ def _run_try(
     flow.tries.pop()
     out = _run_block(statement.orelse, body_out, flow) if statement.orelse else body_out
     handler_in = frozenset(seen)
+    # except の中で戻る・投げる経路の危険も finally の例外側へ渡すため、except の間は集めておく
+    handler_seen: set[str] = set(handler_in)
+    flow.tries.append(handler_seen)
     for handler in statement.handlers:
         out = _join(out, _run_block(handler.body, handler_in, flow))
+    flow.tries.pop()
+    exceptional = frozenset(handler_seen)
     pending = (frame.breaks, frame.continues) if frame is not None else (None, None)
     if frame is not None:
         frame.breaks, frame.continues = outer_jumps
     if statement.finalbody:
         # 例外で抜ける経路は、finally の中の起動を調べるだけで、後の文へは続かない
-        _run_block(statement.finalbody, handler_in, flow)
+        _run_block(statement.finalbody, exceptional, flow)
         out = _run_block(statement.finalbody, out, flow)
         pending_breaks, pending_continues = pending
         if pending_breaks is not None:

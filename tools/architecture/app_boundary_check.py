@@ -632,11 +632,20 @@ def _own_nodes(scope: ast.AST) -> Iterator[ast.AST]:
 def _alias_groups(scope: ast.AST) -> dict[str, frozenset[str]]:
     links: dict[str, set[str]] = {}
     for node in _own_nodes(scope):
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    links.setdefault(target.id, set()).add(node.value.id)
-                    links.setdefault(node.value.id, set()).add(target.id)
+        if isinstance(node, ast.Assign):
+            targets = list(node.targets)
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets = [node.target]
+        else:
+            continue
+        names = [target.id for target in targets if isinstance(target, ast.Name)]
+        if isinstance(node.value, ast.Name):
+            names.append(node.value.id)
+        # 同じ代入で結ばれる名前（連鎖代入の対象と代入元の名前）は、同じ容器を指しうるので互いに結ぶ
+        for name in names:
+            for other in names:
+                if other != name:
+                    links.setdefault(name, set()).add(other)
     groups: dict[str, frozenset[str]] = {}
     for name in links:
         if name in groups:
@@ -785,11 +794,15 @@ def _run_loop(
     flow.loops.append(frame)
     # for の反復の式は、繰り返しに入る前に1回だけ評価する。while の条件は、周回ごとに評価する
     head = _scan_expression(header, state, flow) if target is not None else state
+    # 反復の対象の危険は、繰り返しに入る時に1回だけ求める（本体で対象の名前を書き換えても、作られた反復は変わらない）
+    iterable_tainted = (
+        _value_tainted(header, head) if target is not None and head is not None else False
+    )
     while True:
         if target is None:
             body_in = _scan_expression(header, head, flow)
         elif head is not None:
-            body_in = _bind(head, target, _value_tainted(header, head))
+            body_in = _bind(head, target, iterable_tainted)
         else:
             body_in = None
         body_out = _run_block(loop.body, body_in, flow)

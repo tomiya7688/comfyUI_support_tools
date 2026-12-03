@@ -257,6 +257,41 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_chained_and_annotated_assignment_aliases_are_collected: 連鎖代入と注釈付き代入で結ばれた別名を通じた容器の変更が、元の名前の起動に届くことを検証する]
+    #   処理: [連鎖代入 command = alias = [] と注釈付き代入 other: list = command の2通りで別名を作り、別名の append で venv_python を入れて起動するソースを解析し、ARCH005が2件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_chained_and_annotated_assignment_aliases_are_collected(self):
+        source = (
+            "import subprocess\n"
+            "command = alias = []\n"
+            "alias.append(str(venv_python(root)))\n"
+            "subprocess.Popen(command)\n"
+            "first = []\n"
+            "other: list = first\n"
+            "other.append(str(venv_python(root)))\n"
+            "subprocess.Popen(first)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005", "ARCH005"])
+
+    # {
+    #   責務: [test_loop_iterable_keeps_taint_when_body_rebinds_it: for の本体で反復対象の名前を書き換えても、作られた反復の危険は変わらないことを検証する]
+    #   処理: [安全な反復対象から始め、本体で反復対象を venv_python の値に書き換えてから、反復の対象を起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_loop_iterable_keeps_taint_when_body_rebinds_it(self):
+        source = (
+            "import subprocess\n"
+            "commands = [packaged_executable('Touka')]\n"
+            "for exe in commands:\n"
+            "    commands = [venv_python(root)]\n"
+            "    subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
     #   責務: [test_optional_walrus_does_not_erase_interpreter_taint: and の右辺にある、実行されないかもしれない代入式が、venv のパスを消さないことを検証する]
     #   処理: [venv_python を入れた後、and の右辺で安全な代入式を書き、起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

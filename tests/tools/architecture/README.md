@@ -23,6 +23,8 @@ ARCH005 is a static, name-based approximation that runs per scope. The following
 - Mutations are tracked by name rather than by object identity. A loop that rebinds its iterable and then mutates the new container may be flagged (a possible false positive).
 - Values returned from other functions and flows across modules are not followed.
 - Only `contextlib.suppress(...)` is treated as suppressing an exception. Another context manager whose `__exit__` suppresses an exception is not known statically, so code after such a block is not reached by the exception path.
+- In a chained assignment (`a = b[...] = value`), a later target's subscript or attribute expression is evaluated against the state from before the statement, so a name rebound by an earlier target in the same statement may be read with its old value.
+- A path-producing call that wraps an argument (for example `' '.join([str(python), (python := 'other.py')])`) reconstructs the argument's taint from the final bindings, so an interpreter captured earlier in the argument may be missed.
 
 # アーキテクチャ境界テスト（日本語）
 
@@ -49,3 +51,5 @@ ARCH005 は、関数の範囲ごとに名前で追う静的な近似です。次
 - 中身の変更は、オブジェクトではなく名前で追う。反復対象を付け替えてから新しい容器を変える繰り返しは、危険と判定することがある（誤検出の可能性）。
 - 他の関数の戻り値と、モジュールをまたぐ流れは追わない。
 - 例外を抑止する文脈マネージャは、`contextlib.suppress(...)` だけを扱う。他の文脈マネージャの `__exit__` が例外を抑止するかは静的には分からないため、抑止された後の経路は追わない。
+- 連鎖代入（`a = b[...] = value`）では、後の対象の添字や属性の式を、文の前の状態で評価する。そのため、同じ文で先の対象が束縛し直した名前を、古い値のまま読むことがある。
+- 引数を包むパスを作る呼び出し（例: `' '.join([str(python), (python := 'other.py')])`）では、引数の危険を最後の束縛から組み直す。そのため、引数の中で先に取った実行環境の Python を見逃すことがある。

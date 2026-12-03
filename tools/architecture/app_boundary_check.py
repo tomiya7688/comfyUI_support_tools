@@ -389,10 +389,10 @@ def _scan_expression(
 
 # {
 #   責務: [_scan_comprehension: 内包表記を、for 節の順に対象へ値を束縛しながら調べる]
-#   処理: [1: 各 for 節の反復対象を調べ、その危険を対象へ束縛する, 2: if 条件を同じ順で調べる, 3: 要素（key・value・elt）を最後に調べる, 4: 内包表記の対象の名前は外へ残さず、外の危険はそのまま返す]
+#   処理: [1: 各 for 節の反復対象を調べ、その危険を対象へ束縛する, 2: if 条件を同じ順で調べる, 3: 要素（key・value・elt）を最後に調べる, 4: 1回も回らない場合に備え、実行前の危険と実行後の危険の和を返す]
 #   引数: [node: 内包表記の構文ノード, state: 内包表記の前の危険な名前の集合, flow: 解析中の状態]
 #   戻り値: [frozenset[str]: 内包表記の後の危険な名前の集合（対象の名前は外の状態を保つ）]
-#   補足: [内包表記の対象は内包表記の中だけの名前なので、外の同名の危険は変えない。反復対象の危険を対象へ伝えて、要素の中の起動を正しく判定する]
+#   補足: [内包表記の対象は内包表記の中だけの名前なので、外の同名の危険は変えない。実行されないかもしれない内包表記の中の安全な代入で、外の危険を消さない]
 # }
 def _scan_comprehension(node: ast.AST, state: frozenset[str], flow: _Flow) -> frozenset[str]:
     inner = state
@@ -409,8 +409,8 @@ def _scan_comprehension(node: ast.AST, state: frozenset[str], flow: _Flow) -> fr
     elements = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
     for element in elements:
         inner = _scan_expression(element, inner, flow) or frozenset()
-    # 内包表記の対象は外へ残さない。それ以外は、内側で変わった危険をそのまま返す
-    return frozenset((set(inner) - targets) | (set(state) & targets))
+    # 内包表記は1回も回らないかもしれないので、実行前の危険と、内側で変わった危険を合わせる（対象の名前は外へ残さない）
+    return frozenset(set(state) | (set(inner) - targets))
 
 
 # {
@@ -750,11 +750,24 @@ def _run_match(
 
 
 # {
-#   責務: [_launch_violations: 範囲（モジュール・関数・クラス）ごとに、危険な Python のパスを起動へ渡す箇所を見つける]
-#   処理: [1: 範囲ごとに、空の状態から本体を順に解析する, 2: 危険な値を渡す起動を ARCH005 にする, 3: 行の順に並べて返す]
+#   責務: [_scope_body: 範囲の本体を文の並びとして返す。ラムダは本体の式を1つの式文として返す]
+#   処理: [1: ラムダなら本体の式を式文に包み、位置を本体に合わせる, 2: それ以外は範囲の本体の文をそのまま返す]
+#   引数: [scope: 範囲の構文ノード（モジュール・関数・クラス・ラムダ）]
+#   戻り値: [list[ast.stmt]: 範囲の本体の文]
+#   補足: [ラムダの本体は式なので、起動の判定のため式文として扱う。ラムダの引数の既定値は外の範囲で調べる]
+# }
+def _scope_body(scope: ast.AST) -> list[ast.stmt]:
+    if isinstance(scope, ast.Lambda):
+        return [ast.copy_location(ast.Expr(value=scope.body), scope.body)]
+    return scope.body
+
+
+# {
+#   責務: [_launch_violations: 範囲（モジュール・関数・クラス・ラムダ）ごとに、危険な Python のパスを起動へ渡す箇所を見つける]
+#   処理: [1: 範囲ごとに、空の状態から本体を順に解析する（ラムダは本体の式を1つの文として解析する）, 2: 危険な値を渡す起動を ARCH005 にする, 3: 行の順に並べて返す]
 #   引数: [path: 解析するファイルのパス, tree: 解析済みの構文木]
 #   戻り値: [list[Violation]: ARCH005 の一覧]
-#   補足: [内側の関数・クラスは、その範囲で別に解析する。代入は文の順に反映するので、別の関数の同名の変数や、後から安全な値に入れ替えた変数は誤検出しない]
+#   補足: [内側の関数・クラス・ラムダは、その範囲で別に解析する。代入は文の順に反映するので、別の関数の同名の変数や、後から安全な値に入れ替えた変数は誤検出しない]
 # }
 def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
     found: list[Violation] = []
@@ -762,11 +775,11 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
     scopes.extend(
         node
         for node in ast.walk(tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda))
     )
     for scope in scopes:
         flow = _Flow(aliases=_alias_groups(scope))
-        _run_block(scope.body, frozenset(), flow)
+        _run_block(_scope_body(scope), frozenset(), flow)
         found.extend(
             Violation(
                 path,

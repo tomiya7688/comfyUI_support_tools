@@ -368,6 +368,35 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_zero_iteration_comprehension_keeps_outer_taint: 1回も回らないかもしれない内包表記の中の安全な代入が、外の危険を消さないことを検証する]
+    #   処理: [venv_python の結果を、空の反復の内包表記の中で安全な値に代入し、その後に起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_zero_iteration_comprehension_keeps_outer_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "[(python := packaged_executable('Touka')) for _ in []]\n"
+            "subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_launch_inside_lambda_is_analyzed: ラムダの中の起動も、別の範囲として調べられることを検証する]
+    #   処理: [venv_python を起動するラムダを作って呼び出すソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_launch_inside_lambda_is_analyzed(self):
+        source = (
+            "import subprocess\n"
+            "launch = lambda: subprocess.Popen([str(venv_python(root)), 'other.py'])\n"
+            "launch()\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

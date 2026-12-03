@@ -434,8 +434,8 @@ def _scan(node: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]
             current = _scan(value, current, flow)
         return current
     if isinstance(node, ast.NamedExpr):
-        after_value = _scan(node.value, running, flow)
-        tainted = _value_tainted(node.value, after_value)
+        # 値の危険は、並び・内包表記の要素ごとの規則（評価した時点の危険）で求める
+        after_value, tainted = _scan_value(node.value, running, flow)
         new: set[str] = set(after_value)
         _apply_target(new, node.target, tainted)
         return frozenset(new)
@@ -584,6 +584,45 @@ def _scan_definition(
     for expression in expressions:
         current = _scan_expression(expression, current, flow)
     return current
+
+
+# {
+#   責務: [_scan_assignment: 代入文を Python の評価の順に調べる（右辺を先に評価し、その後で対象の添字・属性の式を評価する）]
+#   処理: [1: 右辺を調べる, 2: 左辺の各対象について、添字・属性の中の式を左から順に調べる, 3: 到達しない時も起動は調べ、結果は None にする]
+#   引数: [statement: 代入文の構文ノード（Assign または値のある AnnAssign）, state: 文の前の危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
+#   戻り値: [frozenset[str] | None: 文の後の危険な名前の集合（到達しない時は None）]
+#   補足: [対象の中の代入式（a[(x := ...)] = ...）は、右辺の起動を判定した後に反映する]
+# }
+def _scan_assignment(
+    statement: ast.Assign | ast.AnnAssign, state: frozenset[str] | None, flow: _Flow
+) -> frozenset[str] | None:
+    targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+    current = _scan(statement.value, state if state is not None else frozenset(), flow)
+    for target in targets:
+        current = _scan_target(target, current, flow)
+    return None if state is None else current
+
+
+# {
+#   責務: [_scan_target: 代入の対象の中の式（添字・属性の基の式と添字）を、代入の時点で評価の順に調べる]
+#   処理: [1: 組・リストと展開は要素ごとに調べる, 2: 添字は基の式、次に添字の式を調べる, 3: 属性は基の式を調べる, 4: 名前は調べるものがない]
+#   引数: [target: 代入の対象の式, running: 調べる前の危険な名前の集合, flow: 解析中の状態]
+#   戻り値: [frozenset[str]: 調べた後の危険な名前の集合]
+# }
+def _scan_target(target: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]:
+    if isinstance(target, (ast.Tuple, ast.List)):
+        current = running
+        for element in target.elts:
+            current = _scan_target(element, current, flow)
+        return current
+    if isinstance(target, ast.Starred):
+        return _scan_target(target.value, running, flow)
+    if isinstance(target, ast.Subscript):
+        current = _scan(target.value, running, flow)
+        return _scan(target.slice, current, flow)
+    if isinstance(target, ast.Attribute):
+        return _scan(target.value, running, flow)
+    return running
 
 
 # {
@@ -797,7 +836,10 @@ def _run_statement(
         return None
     if isinstance(statement, ast.Assert):
         return _run_assert(statement, state, flow)
-    scanned = _scan_expression(statement, state, flow)
+    if isinstance(statement, (ast.Assign, ast.AnnAssign)) and statement.value is not None:
+        scanned = _scan_assignment(statement, state, flow)
+    else:
+        scanned = _scan_expression(statement, state, flow)
     if isinstance(statement, (ast.Return, ast.Raise)):
         # 戻る・投げる時の式の効果は、途中で抜ける経路（try の例外側の finally）へ記録してから到達しないとする
         _record(flow, scanned)

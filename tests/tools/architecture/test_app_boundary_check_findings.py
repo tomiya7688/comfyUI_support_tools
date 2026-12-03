@@ -1098,6 +1098,40 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_except_type_expression_is_scanned_for_launches:except の型の式の中の起動を、例外を捕まえる時の起動として数えることを検証する]
+    #   処理: [venv_python を束縛し、except の型の式の中で起動を行う try を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_except_type_expression_is_scanned_for_launches(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "try:\n"
+            "    raise ValueError()\n"
+            "except (subprocess.Popen([str(python)]), ValueError)[1]:\n"
+            "    pass\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_suppressed_exception_state_reaches_code_after_with:contextlib.suppress が抑止した例外の時点の危険が、with の後の起動に伝わることを検証する]
+    #   処理: [suppress の中で venv_python を束縛してから例外を投げ、with の後で起動して、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_suppressed_exception_state_reaches_code_after_with(self):
+        source = (
+            "import subprocess\n"
+            "from contextlib import suppress\n"
+            "with suppress(ValueError):\n"
+            "    python = venv_python(root)\n"
+            "    raise ValueError()\n"
+            "subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

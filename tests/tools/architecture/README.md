@@ -22,6 +22,7 @@ ARCH005 is a static, name-based approximation that runs per scope. The following
 - `with_name(...)` and `with_suffix(...)` are not evaluated against the final filename of a path that is built inline, so an interpreter filename created that way may be missed.
 - Mutations are tracked by name rather than by object identity. A loop that rebinds its iterable and then mutates the new container may be flagged (a possible false positive).
 - Values returned from other functions and flows across modules are not followed.
+- Only `contextlib.suppress(...)` is treated as suppressing an exception. Another context manager whose `__exit__` suppresses an exception is not known statically, so code after such a block is not reached by the exception path.
 
 # アーキテクチャ境界テスト（日本語）
 
@@ -47,3 +48,4 @@ ARCH005 は、関数の範囲ごとに名前で追う静的な近似です。次
 - 組み立てた式に対する `with_name(...)`・`with_suffix(...)` は、結果のファイル名を判定しない。そのため、その方法で作った実行ファイル名を見逃すことがある。
 - 中身の変更は、オブジェクトではなく名前で追う。反復対象を付け替えてから新しい容器を変える繰り返しは、危険と判定することがある（誤検出の可能性）。
 - 他の関数の戻り値と、モジュールをまたぐ流れは追わない。
+- 例外を抑止する文脈マネージャは、`contextlib.suppress(...)` だけを扱う。他の文脈マネージャの `__exit__` が例外を抑止するかは静的には分からないため、抑止された後の経路は追わない。

@@ -1034,7 +1034,7 @@ def _run_loop(
 
 # {
 #   責務: [_run_with: with 文の対象（as の名前）と本体を解析する]
-#   処理: [1: 式の中の起動を調べる, 2: as の名前は、式が危険なら危険にする, 3: 本体を解析する]
+#   処理: [1: 式の中の起動を調べる, 2: as の名前は、式が危険なら危険にする, 3: 本体を解析し、途中の例外の状態を集める, 4: suppress なら、集めた例外の状態も後の経路へ合わせる]
 #   引数: [statement: with 文, state: 文の前の危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
 #   戻り値: [frozenset[str] | None: 本体の後の危険な名前の集合]
 # }
@@ -1049,7 +1049,25 @@ def _run_with(
         if inner is not None and item.optional_vars is not None:
             tainted = _value_tainted(item.context_expr, inner)
             inner = _bind(inner, item.optional_vars, tainted)
-    return _run_block(statement.body, inner, flow)
+    # 本体の途中で投げた例外を、with の外へ抑止されて続く経路として集める（contextlib.suppress の場合）
+    body_seen: set[str] = set(inner) if inner is not None else set()
+    flow.tries.append(body_seen)
+    out = _run_block(statement.body, inner, flow)
+    flow.tries.pop()
+    if any(_suppresses_exceptions(item.context_expr) for item in statement.items):
+        out = _join(out, frozenset(body_seen))
+    return out
+
+
+# {
+#   責務: [_suppresses_exceptions: with の項目の式が、例外を抑止する文脈マネージャ（contextlib.suppress）の呼び出しかを判定する]
+#   処理: [1: 呼び出しの名前の最後が suppress なら真, 2: それ以外は偽]
+#   引数: [expression: with の項目の式]
+#   戻り値: [bool: 例外を抑止する呼び出しなら真]
+#   補足: [他の文脈マネージャの __exit__ が例外を抑止するかは静的には分からないため、判定しない（既知の限界）]
+# }
+def _suppresses_exceptions(expression: ast.AST) -> bool:
+    return isinstance(expression, ast.Call) and _name(expression.func).split(".")[-1] == "suppress"
 
 
 # {
@@ -1096,7 +1114,13 @@ def _run_try(
     flow.tries.append(handler_seen)
     out = _run_block(statement.orelse, body_out, flow) if statement.orelse else body_out
     for handler in statement.handlers:
-        out = _join(out, _run_block(handler.body, handler_in, flow))
+        # except の型の式は、例外を捕まえる時に評価されるので、例外側の状態で調べてから本体を調べる
+        handler_state = (
+            _scan_expression(handler.type, handler_in, flow) or frozenset()
+            if handler.type is not None
+            else handler_in
+        )
+        out = _join(out, _run_block(handler.body, handler_state, flow))
     flow.tries.pop()
     exceptional = frozenset(handler_seen)
     pending = (frame.breaks, frame.continues) if frame is not None else (None, None)

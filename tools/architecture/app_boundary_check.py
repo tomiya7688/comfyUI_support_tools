@@ -449,7 +449,7 @@ def _scan_call(node: ast.Call, running: frozenset[str], flow: _Flow) -> frozense
 
 # {
 #   責務: [_scan_value: 式を評価し、評価の後の危険な名前と、評価した時点の値が危険かを同時に求める]
-#   処理: [1: 並び（リスト・タプル・集合）は要素を順に評価し、要素のどれかが評価した時点で危険なら危険とする, 2: それ以外は評価の後の状態で値の危険を判定する]
+#   処理: [1: 並び（リスト・タプル・集合）は要素を順に評価し、要素のどれかが評価した時点で危険なら危険とする, 2: 内包表記は内側の束縛を使って結果の危険を判定する, 3: それ以外は評価の後の状態で値の危険を判定する]
 #   引数: [node: 評価する式, running: 評価の前の危険な名前の集合, flow: 解析中の状態]
 #   戻り値: [tuple[frozenset[str], bool]: 評価の後の危険な名前の集合と、値が危険かどうか]
 #   補足: [引数の値は、各要素が評価された時点の危険で判定するため、後の要素の再束縛の影響を受けない]
@@ -463,6 +463,9 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
             tainted = tainted or element_tainted
         return current, tainted
     after = _scan(node, running, flow)
+    # 内包表記は内側の束縛を使って結果の値を判定する（代入と同じ規則にそろえる）
+    if isinstance(node, COMPREHENSION_NODES):
+        return after, _comprehension_tainted(node, after)
     return after, expression_tainted(node, after)
 
 
@@ -797,7 +800,7 @@ def _run_with(
 
 # {
 #   責務: [_run_try: try 文の本体・except・else・finally を解析する]
-#   処理: [1: 本体の途中の危険な名前を集めながら本体を解析する, 2: except は、集めた危険な名前から始める, 3: else と finally を通し、結果を合わせる]
+#   処理: [1: 本体の途中の危険な名前を集めながら本体を解析する, 2: except は、集めた危険な名前から始める, 3: else は本体の後の状態から、except と else の中の危険な名前を finally の例外側へ集めながら解析する, 4: finally を通し、結果を合わせる]
 #   引数: [statement: try 文, state: 文の前の危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
 #   戻り値: [frozenset[str] | None: try 文の後の危険な名前の集合]
 #   補足: [例外がどの文で起きるかは分からないので、本体の途中の状態をすべて except に渡す]
@@ -816,11 +819,11 @@ def _run_try(
     flow.tries.append(seen)
     body_out = _run_block(statement.body, state, flow)
     flow.tries.pop()
-    out = _run_block(statement.orelse, body_out, flow) if statement.orelse else body_out
     handler_in = frozenset(seen)
-    # except の中で戻る・投げる経路の危険も finally の例外側へ渡すため、except の間は集めておく
+    # except と else の中で戻る・投げる経路の危険も finally の例外側へ渡すため、両方の間は集めておく（else の例外は except で捕まらない）
     handler_seen: set[str] = set(handler_in)
     flow.tries.append(handler_seen)
+    out = _run_block(statement.orelse, body_out, flow) if statement.orelse else body_out
     for handler in statement.handlers:
         out = _join(out, _run_block(handler.body, handler_in, flow))
     flow.tries.pop()

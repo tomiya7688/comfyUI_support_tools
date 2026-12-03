@@ -597,7 +597,44 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
-    #   責務: [test_comprehension_rebinding_reaches_next_iteration: 内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
+    #   責務: [test_inline_comprehension_argument_uses_local_binding: 起動の引数に直接書いた内包表記で、内包表記の中の対象の束縛を使って値の危険を判定することを検証する]
+    #   処理: [venv_python の変数と同名の対象で、安全な値だけを並べた内包表記を起動の引数に直接渡すソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_inline_comprehension_argument_uses_local_binding(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "subprocess.Popen([python for python in [packaged_executable('Touka')]])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_else_suite_return_binding_reaches_finally: else 節の中で束縛して戻る危険が、finally の例外側へ伝わることを検証する]
+    #   処理: [安全な名前から始め、else 節で venv_python を束縛して return し、finally で起動する関数を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_else_suite_return_binding_reaches_finally(self):
+        source = (
+            "import subprocess\n"
+            "def f():\n"
+            "    python = packaged_executable('Touka')\n"
+            "    try:\n"
+            "        pass\n"
+            "    except ValueError:\n"
+            "        pass\n"
+            "    else:\n"
+            "        python = venv_python(root)\n"
+            "        return\n"
+            "    finally:\n"
+            "        subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]
     #   戻り値: []

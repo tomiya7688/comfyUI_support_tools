@@ -716,6 +716,39 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_loop_body_mutation_of_iterable_reaches_later_iterations: for の本体で反復対象の容器に危険な値を入れたら、後の反復の対象も危険になることを検証する]
+    #   処理: [安全な容器から始め、本体で同じ容器へ venv_python を append してから起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_loop_body_mutation_of_iterable_reaches_later_iterations(self):
+        source = (
+            "import subprocess\n"
+            "commands = [packaged_executable('Touka')]\n"
+            "for exe in commands:\n"
+            "    commands.append(venv_python(root))\n"
+            "    subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_keyword_filename_replacement_drops_receiver_taint: キーワード引数で書いた安全なファイル名の入れ替えが、受け手の危険を引き継がないことを検証する]
+    #   処理: [venv_python から with_name(name=...) と with_suffix(suffix=...) で安全な名前へ入れ替え、それぞれを起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_keyword_filename_replacement_drops_receiver_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "exe = python.with_name(name='Touka.exe')\n"
+            "bat = python.with_suffix(suffix='.bat')\n"
+            "subprocess.Popen([str(exe)])\n"
+            "subprocess.Popen([str(bat)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

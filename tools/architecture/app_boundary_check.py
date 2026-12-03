@@ -174,7 +174,7 @@ class _LoopFrame:
 
 # {
 #   責務: [_Flow: 1つの範囲（モジュール・関数・クラス）の解析中の状態を持つ]
-#   フィールド: [flagged: 危険な値を渡す起動の呼び出し（id から呼び出しへ）, loops: 解析中の繰り返しの枠（内側が末尾）, tries: 解析中の try の文ごとに、途中で入った危険な名前の集合]
+#   フィールド: [flagged: 危険な値を渡す起動の呼び出し（id から呼び出しへ）, loops: 解析中の繰り返しの枠（内側が末尾）, tries: 解析中の try の文ごとに、途中で入った危険な名前の集合, aliases: 同じ容器を指しうる名前の集まり, mutated: 危険な値で中身を変えられた容器の名前（名前の付け替えは含まない）]
 # }
 @dataclass
 class _Flow:
@@ -182,6 +182,7 @@ class _Flow:
     loops: list[_LoopFrame] = field(default_factory=list)
     tries: list[set[str]] = field(default_factory=list)
     aliases: dict[str, frozenset[str]] = field(default_factory=dict)
+    mutated: set[str] = field(default_factory=set)
 
 
 # {
@@ -443,6 +444,7 @@ def _scan_call(node: ast.Call, running: frozenset[str], flow: _Flow) -> frozense
         flow.flagged[id(node)] = node
     name = _mutated_name(node)
     if name is not None and any(tainted_arguments):
+        flow.mutated.add(name)
         current = current | frozenset(flow.aliases.get(name, frozenset({name})))
     return current
 
@@ -759,8 +761,21 @@ def _spread_to_aliases(statement: ast.AST, after: frozenset[str], flow: _Flow) -
                 continue
             root = _root_name(leaf)
             if root is not None and root in after:
+                # 添字・属性・複合代入で危険になった容器は、中身が変えられたものとして記録する
+                flow.mutated.add(root)
                 spread.update(flow.aliases.get(root, frozenset({root})))
     return after | frozenset(spread)
+
+
+# {
+#   責務: [_container_mutated: 名前の容器（またはそれと同じ対象を指す別名）の中身が、危険な値で変えられたかを判定する]
+#   処理: [1: 名前と、その別名の集まりを調べる, 2: どれかが中身を変えられた記録にあれば真]
+#   引数: [name: 容器の名前, flow: 解析中の状態（中身を変えられた名前の記録を持つ）]
+#   戻り値: [bool: 中身が危険な値で変えられていれば真]
+#   補足: [名前の付け替え（x = ...）は記録しないので、中身の変更と区別できる]
+# }
+def _container_mutated(name: str, flow: _Flow) -> bool:
+    return any(member in flow.mutated for member in flow.aliases.get(name, frozenset({name})))
 
 
 # {
@@ -795,12 +810,16 @@ def _run_loop(
 ) -> frozenset[str] | None:
     frame = _LoopFrame()
     flow.loops.append(frame)
+    # この繰り返しの中で中身が変えられた容器だけを数えるため、外の記録はいったん脇に置く
+    outer_mutated = flow.mutated
+    flow.mutated = set()
     # for の反復の式は、繰り返しに入る前に1回だけ評価する。while の条件は、周回ごとに評価する
     head = _scan_expression(header, state, flow) if target is not None else state
-    # 反復の対象の危険は、繰り返しに入る時に1回だけ求める（本体で対象の名前を書き換えても、作られた反復は変わらない）
+    # 反復の対象の危険は、繰り返しに入る時に1回だけ求める（名前の付け替えでは変わらない）
     iterable_tainted = (
         _value_tainted(header, head) if target is not None and head is not None else False
     )
+    iterable_root = _root_name(header) if target is not None else None
     while True:
         if target is None:
             body_in = _scan_expression(header, head, flow)
@@ -810,10 +829,19 @@ def _run_loop(
             body_in = None
         body_out = _run_block(loop.body, body_in, flow)
         new_head = _join(head, _join(body_out, frame.continues))
-        if new_head == head:
+        # 本体で反復の対象の容器の中身が危険な値で変えられたら、以後の反復の対象も危険とする（付け替えとは別に扱う）
+        grown = (
+            not iterable_tainted
+            and iterable_root is not None
+            and _container_mutated(iterable_root, flow)
+        )
+        if grown:
+            iterable_tainted = True
+        if new_head == head and not grown:
             break
         head = new_head
     flow.loops.pop()
+    flow.mutated = outer_mutated | flow.mutated
     exit_state = _scan_expression(header, head, flow) if target is None else head
     exit_out = _run_block(loop.orelse, exit_state, flow) if loop.orelse else exit_state
     return _join(exit_out, frame.breaks)
@@ -992,12 +1020,14 @@ def inline_source(node: ast.AST) -> bool:
 def _is_safe_replacement(call: ast.Call) -> bool:
     if not isinstance(call.func, ast.Attribute) or call.func.attr not in FILENAME_REPLACING_CALLS:
         return False
+    # 位置引数とキーワード引数（name=・suffix=）の両方を、文字列の定数として読む
+    values = _call_arguments(call)
     names = [
-        arg.value
-        for arg in call.args
-        if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+        value.value
+        for value in values
+        if isinstance(value, ast.Constant) and isinstance(value.value, str)
     ]
-    if not names or len(names) != len(call.args):
+    if not names or len(names) != len(values):
         return False
     if call.func.attr == "with_suffix":
         return all(name.lower() not in {".exe", ""} for name in names)

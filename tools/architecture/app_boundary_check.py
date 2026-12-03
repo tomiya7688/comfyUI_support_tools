@@ -155,6 +155,9 @@ def scope_statements(scope: ast.AST) -> Iterator[ast.AST]:
 #   補足: [任意の関数の戻り値まで追うと、同じ起動を二重に数えるため、容器と包む呼び出しに限る]
 # }
 def propagates_taint(value: ast.AST, tainted: set[str]) -> bool:
+    if isinstance(value, ast.Subscript):
+        # 危険な容器の要素（command[0]）は、容器の危険を引き継ぐ（要素ごとの追跡はしない）
+        return references_any(value.value, tainted)
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] in FILENAME_REPLACING_CALLS:
         # 名前や拡張子を入れ替える呼び出し: 引数に危険な値があれば危険。受け手が危険でも、入れ替え後も
         # Python の実行ファイル名のままなら危険を引き継ぐ（例: with_suffix('.exe')）
@@ -381,6 +384,18 @@ def loop_state_before(
 
 
 # {
+#   責務: [_unconditional_else: 繰り返しの else の節のうち、必ず実行される文の識別子を求める]
+#   処理: [1: 繰り返しに break があれば、else は必ず実行されないため空にする, 2: break がなければ else の直下の文を返す]
+#   引数: [loop: for または while の構文ノード]
+#   戻り値: [set[int]: 必ず実行される else の直下の文の識別子]
+# }
+def _unconditional_else(loop: ast.AST) -> set[int]:
+    if any(isinstance(sub, ast.Break) for sub in ast.walk(loop)):
+        return set()
+    return {id(statement) for statement in loop.orelse}
+
+
+# {
 #   責務: [loop_else_state: 繰り返しの else の節の中の起動の時点で危険な名前を求める]
 #   処理: [1: 本体を抜けた時点の状態を求める, 2: else の節の代入を起動の位置まで順に反映する]
 #   引数: [loop: for または while の構文ノード, assigns: 範囲全体の代入（終わりの位置順）, position: 起動の位置（行・列）]
@@ -395,7 +410,7 @@ def loop_else_state(
 ) -> set[str]:
     top, body_assigns = loop_top(loop, assigns, start)
     exit_state = top | apply_assignments(top, body_assigns, None)
-    direct_else = {id(statement) for statement in loop.orelse}
+    direct_else = _unconditional_else(loop)
     else_assigns = sorted(
         (
             entry
@@ -462,7 +477,7 @@ def with_loop_exits(
             )
             for name in names
         ]
-        direct_else = {id(statement) for statement in loop.orelse}
+        direct_else = _unconditional_else(loop)
         else_assigns = [
             entry
             for statement in loop.orelse

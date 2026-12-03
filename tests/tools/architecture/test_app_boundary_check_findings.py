@@ -991,6 +991,38 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_binary_operand_rebinding_to_safe_value_is_not_tainted:二項演算の右辺が安全に再束縛する時、左辺の危険を右辺へ持ち込まないことを検証する]
+    #   処理: [venv_python を束縛し、左辺に空の並び、右辺に安全な値へ再束縛する並びを置いて連結し、起動の結果が ARCH005 にならないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_binary_operand_rebinding_to_safe_value_is_not_tainted(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "command = [] + [(python := packaged_executable('Touka'))]\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_comprehension_target_does_not_taint_outer_alias:内包表記の対象が外の同名の別名へ危険を伝えないことを検証する]
+    #   処理: [外の容器を別名に入れ、内包表記の対象で同じ名前の容器へ危険を追加してから、外の別名を起動し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_comprehension_target_does_not_taint_outer_alias(self):
+        source = (
+            "import subprocess\n"
+            "command = []\n"
+            "alias = command\n"
+            "[command.append(str(venv_python(root))) for command in [[]]]\n"
+            "command.append(packaged_executable('Touka'))\n"
+            "subprocess.Popen(alias)\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

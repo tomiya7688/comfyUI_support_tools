@@ -490,12 +490,11 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
             _record(flow, current)
         return current, tainted
     if isinstance(node, ast.BinOp):
-        # 右辺の再束縛で左辺の値の危険を失わないよう、左辺を評価した直後の状態でも判定する（既存の規則の判定に和を取るだけなので、検出を減らさない）
-        left_after = _scan(node.left, running, flow)
+        # 左右の値は、それぞれ評価した時点の危険で判定する。式全体は、評価の後の状態での既存の規則（文字列連結のパスなど）と和を取る
+        left_after, left_tainted = _scan_value(node.left, running, flow)
         _record(flow, left_after)
-        after = _scan(node.right, left_after, flow)
-        tainted = expression_tainted(node, left_after) or expression_tainted(node, after)
-        return after, tainted
+        after, right_tainted = _scan_value(node.right, left_after, flow)
+        return after, left_tainted or right_tainted or expression_tainted(node, after)
     after = _scan(node, running, flow)
     # 内包表記は、評価の順に内側の束縛を使って結果の値を判定する（評価後の外側の束縛で判定しない）
     if isinstance(node, COMPREHENSION_NODES):
@@ -536,6 +535,9 @@ def _comprehension_run(
     # 最初の反復対象は外の範囲で一度だけ評価する（内包表記の中の再束縛の影響を受けない）
     before = _scan_expression(first.iter, state, flow) or frozenset()
     first_tainted = _value_tainted(first.iter, before)
+    # 本体の中の対象の名前は内包表記の中だけの名前なので、外の別名の集まりから外して調べる（外の同名の別名へ危険を伝えない）
+    saved_aliases = flow.aliases
+    flow.aliases = _mask_aliases(saved_aliases, targets)
     body_in = before
     result_tainted = False
     # 繰り返しは前の回の効果を引き継ぐので、危険が増えなくなるまで、条件と要素を書かれた順に調べる
@@ -555,9 +557,30 @@ def _comprehension_run(
         if merged == body_in:
             break
         body_in = merged
+    flow.aliases = saved_aliases
     # 内包表記は1回も回らないかもしれないので、実行前の危険と繰り返しで変わった危険を合わせる（対象の名前は外へ残さない）
     after = frozenset(set(state) | (set(body_in) - targets))
     return after, result_tainted
+
+
+# {
+#   責務: [_mask_aliases: 内包表記の対象の名前を、外の別名の集まりから外した別名の対応を作る]
+#   処理: [1: 対象の名前の対応を取り除く, 2: 残りの対応の集まりから対象の名前を取り除く（空になれば自分だけの集まりにする）]
+#   引数: [aliases: 外の別名の対応（名前から、同じ値の名前の集まり）, targets: 内包表記の対象の名前]
+#   戻り値: [dict[str, frozenset[str]]: 対象の名前を含まない別名の対応]
+#   補足: [内包表記の中の対象は外の同名の変数と別物なので、外の別名へ危険を伝えないようにする。元の対応は変えない]
+# }
+def _mask_aliases(
+    aliases: dict[str, frozenset[str]], targets: set[str]
+) -> dict[str, frozenset[str]]:
+    masked: dict[str, frozenset[str]] = {}
+    for name, group in aliases.items():
+        if name in targets:
+            continue
+        masked[name] = frozenset(member for member in group if member not in targets) or frozenset(
+            {name}
+        )
+    return masked
 
 
 # {

@@ -32,7 +32,9 @@ class UpdCheckTests(unittest.TestCase):
 
     def test_allows_adjacent_messenger_to_commander_boundary(self):
         path = "src/comfyui_support_tools/applications/main/ui/messenger/process.py"
-        source = "from comfyui_support_tools.applications.main.process.commander.bootstrap import BootstrapCommander\n"
+        source = (
+            "from comfyui_support_tools.applications.main.process.commander.bootstrap import BootstrapCommander\n"
+        )
         self.assertEqual(upd_check.scan_source(path, source), [])
 
     def test_detects_direct_work_in_commander(self):

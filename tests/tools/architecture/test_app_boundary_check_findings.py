@@ -454,6 +454,20 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_assignment_value_sees_walrus_in_conditional_test: 条件式の中の代入式で束縛された危険が、その後の代入の右辺に伝わることを検証する]
+    #   処理: [条件式の中で venv_python を束縛し、その名前を値にした代入を起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_assignment_value_sees_walrus_in_conditional_test(self):
+        source = (
+            "import subprocess\n"
+            "exe = python if (python := venv_python(root)) else packaged_executable('Touka')\n"
+            "subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

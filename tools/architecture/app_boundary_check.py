@@ -464,7 +464,7 @@ def _scan_definition(
 
 # {
 #   責務: [_simple_effects: 代入や削除などの単純な文の、代入の反映を行い、文の後の危険な名前の集合を求める]
-#   処理: [1: 代入と拡張代入の左辺を右辺の危険で書き換える（右辺は文の前の状態で評価する）, 2: del は名前を外す, 3: 式の中で反映された結果に、これを重ねる]
+#   処理: [1: 代入と拡張代入の左辺を右辺の危険で書き換える（右辺は式の中の代入式を反映した後の状態で評価し、同時代入の対応は崩さない）, 2: del は名前を外す, 3: 式の中で反映された結果に、これを重ねる]
 #   引数: [statement: 単純な文の構文ノード, state: 文の前の危険な名前の集合, scanned: 式を調べて反映した後の危険な名前の集合]
 #   戻り値: [frozenset[str]: 文の後の危険な名前の集合]
 # }
@@ -474,12 +474,12 @@ def _simple_effects(
     new: set[str] = set(scanned)
     if isinstance(statement, ast.Assign):
         for target in statement.targets:
-            _apply_pairs(new, target, statement.value, state)
+            _apply_pairs(new, target, statement.value, scanned)
     elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
-        _apply_pairs(new, statement.target, statement.value, state)
+        _apply_pairs(new, statement.target, statement.value, scanned)
     elif isinstance(statement, ast.AugAssign):
         combined = ast.BinOp(left=statement.target, op=statement.op, right=statement.value)
-        tainted = expression_tainted(combined, state)
+        tainted = expression_tainted(combined, scanned)
         for leaf in _target_leaves(statement.target):
             _apply_target(new, leaf, tainted)
     elif isinstance(statement, ast.Delete):

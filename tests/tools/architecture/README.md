@@ -19,6 +19,7 @@ ARCH005 is a static, name-based approximation that runs per scope. The following
 - Subprocess functions imported by name (for example `from subprocess import check_output`) are not resolved to `subprocess.*`.
 - A path built across several assignments keeps the interpreter taint of the Python name but not its directory provenance, so a path such as `bin_dir / 'python'` split across assignments may be missed.
 - A generator expression's body effects are not carried forward, even when a consuming call (for example `list(...)`) exhausts it immediately.
+- `with_name(...)` and `with_suffix(...)` are not evaluated against the final filename of a path that is built inline, so an interpreter filename created that way may be missed.
 - Mutations are tracked by name rather than by object identity. A loop that rebinds its iterable and then mutates the new container may be flagged (a possible false positive).
 - Values returned from other functions and flows across modules are not followed.
 
@@ -43,5 +44,6 @@ ARCH005 は、関数の範囲ごとに名前で追う静的な近似です。次
 - 名前で取り込んだ subprocess の関数（例: `from subprocess import check_output`）を、`subprocess.*` として扱わない。
 - 複数の代入に分けて組んだパスは、Python の名前の危険は引き継ぐが、ディレクトリの由来は引き継がない。そのため、代入に分けた `bin_dir / 'python'` を見逃すことがある。
 - ジェネレータ式の本体の効果は、`list(...)` のように即座に消費する呼び出しがあっても後へ伝えない。
+- 組み立てた式に対する `with_name(...)`・`with_suffix(...)` は、結果のファイル名を判定しない。そのため、その方法で作った実行ファイル名を見逃すことがある。
 - 中身の変更は、オブジェクトではなく名前で追う。反復対象を付け替えてから新しい容器を変える繰り返しは、危険と判定することがある（誤検出の可能性）。
 - 他の関数の戻り値と、モジュールをまたぐ流れは追わない。

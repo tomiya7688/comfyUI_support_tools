@@ -33,6 +33,7 @@ PATH_PRODUCING_CALLS = frozenset(
         "with_suffix",
         "absolute",
         "expanduser",
+        "as_posix",
     }
 )
 # 受け手のファイル名や拡張子を入れ替える呼び出し（受け手の危険を引き継がない）

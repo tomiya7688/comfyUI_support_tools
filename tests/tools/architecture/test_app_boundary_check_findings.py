@@ -1177,6 +1177,21 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_for_iterable_element_keeps_taint_before_later_rebinding:for の反復の式の要素が、後の要素での再束縛の前の危険を保つことを検証する]
+    #   処理: [venv_python を束縛し、反復の式の先頭の要素で危険を取り、後の要素で名前を付け替える for 文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_for_iterable_element_keeps_taint_before_later_rebinding(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "for exe in [str(python), (python := 'other.py')]:\n"
+            "    subprocess.Popen([exe])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
     #   責務: [test_annotation_expression_is_scanned_for_launches:注釈付き代入の注釈の中の起動を数えることを検証する]
     #   処理: [venv_python を束縛し、注釈の中で起動を行う注釈付き代入を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

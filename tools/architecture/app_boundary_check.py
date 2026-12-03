@@ -1009,11 +1009,13 @@ def _run_loop(
     outer_mutated = flow.mutated
     flow.mutated = set()
     # for の反復の式は、繰り返しに入る前に1回だけ評価する。while の条件は、周回ごとに評価する
-    head = _scan_expression(header, state, flow) if target is not None else state
-    # 反復の対象の危険は、繰り返しに入る時に1回だけ求める（名前の付け替えでは変わらない）
-    iterable_tainted = (
-        _value_tainted(header, head) if target is not None and head is not None else False
-    )
+    # 反復の対象の危険は、式を評価した時点の値で求める（式の中の再束縛の後の状態では求めない）
+    if target is not None:
+        head, iterable_tainted = (
+            _scan_value(header, state, flow) if state is not None else (None, False)
+        )
+    else:
+        head, iterable_tainted = state, False
     iterable_root = _root_name(header) if target is not None else None
     while True:
         if target is None:

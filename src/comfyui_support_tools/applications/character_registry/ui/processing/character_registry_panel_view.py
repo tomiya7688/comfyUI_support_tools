@@ -30,7 +30,8 @@ class CharacterRegistryPanelView(ttk.Frame):
         self.variables = variables
         self.actions = actions
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(4, weight=1)
+        # タグ分類の行は縮んで消えないよう、最小の高さを確保する。
+        self.rowconfigure(4, weight=1, minsize=240)
         self._build()
 
     # {

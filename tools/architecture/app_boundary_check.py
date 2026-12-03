@@ -40,6 +40,8 @@ PATH_PRODUCING_CALLS = frozenset(
 FILENAME_REPLACING_CALLS = frozenset({"with_name", "with_suffix"})
 # ディレクトリを指す属性（その下の名前は、実行ファイルの名前ではない）
 DIRECTORY_ATTRIBUTES = frozenset({"parent", "parents"})
+# 拡張子を返す属性（python.suffix は実行ファイルのパスではなく、その中の名前も起動される値にならない）
+NON_EXECUTABLE_ATTRIBUTES = frozenset({"suffix", "suffixes"})
 # 真偽値や数を返す呼び出し（その中のパスは、起動される値にならない）
 NON_PATH_VALUE_CALLS = frozenset({"bool", "isinstance", "issubclass", "hasattr", "callable", "len"})
 # 値を入れる容器の操作（x.append(venv) など）。受け手の名前に危険を加える
@@ -261,7 +263,7 @@ def _assigned_values(
             current = _state_after_bindings(element_value, current)
         return pairs
     # 並び・内包表記は、評価した時点の危険で判定する（後の要素や後の for 節の再束縛の影響を受けない）
-    if isinstance(value, (ast.List, ast.Tuple, ast.Set, ast.BinOp, *COMPREHENSION_NODES)):
+    if isinstance(value, (ast.List, ast.Tuple, ast.Set, ast.Dict, ast.BinOp, *COMPREHENSION_NODES)):
         _, tainted = _scan_value(value, state, _Flow(aliases={}))
     else:
         # 右辺の中の代入式（:=）を反映した後の状態で、右辺の危険を判定する
@@ -487,6 +489,19 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
         for element in node.elts:
             current, element_tainted = _scan_value(element, current, flow)
             tainted = tainted or element_tainted
+            _record(flow, current)
+        return current, tainted
+    if isinstance(node, ast.Dict):
+        # 辞書の要素は、書かれた順にキーと値を評価し、それぞれの評価した時点の危険を合わせる（後の要素の再束縛の影響を受けない）
+        current = running
+        tainted = False
+        for key, value in zip(node.keys, node.values):
+            if key is not None:
+                current, key_tainted = _scan_value(key, current, flow)
+                tainted = tainted or key_tainted
+                _record(flow, current)
+            current, value_tainted = _scan_value(value, current, flow)
+            tainted = tainted or value_tainted
             _record(flow, current)
         return current, tainted
     if isinstance(node, ast.BinOp):
@@ -1206,8 +1221,10 @@ def _path_nodes(node: ast.AST) -> Iterator[ast.AST]:
     while stack:
         current = stack.pop()
         yield current
-        if isinstance(current, ast.Attribute) and current.attr in DIRECTORY_ATTRIBUTES:
-            # ディレクトリを指す属性（python.parent）の中の名前は、実行ファイルの名前として数えない
+        if isinstance(current, ast.Attribute) and current.attr in (
+            DIRECTORY_ATTRIBUTES | NON_EXECUTABLE_ATTRIBUTES
+        ):
+            # ディレクトリを指す属性（python.parent）や拡張子の属性（python.suffix）の中の名前は、実行ファイルの名前として数えない
             continue
         if (
             isinstance(current, ast.Compare)

@@ -1023,6 +1023,36 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), [])
 
     # {
+    #   責務: [test_path_suffix_attribute_is_not_interpreter_path:拡張子の属性を起動の引数に渡しても、実行ファイルの危険にならないことを検証する]
+    #   処理: [venv_python と別の実行ファイルを束縛し、起動の引数に別の実行ファイルと python.suffix を渡し、ARCH005 が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_path_suffix_attribute_is_not_interpreter_path(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "exe = packaged_executable('Touka')\n"
+            "subprocess.Popen([str(exe), '--suffix', python.suffix])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_dict_value_keeps_taint_at_evaluation:辞書の値の危険を、評価した時点で判定して起動の展開に伝えることを検証する]
+    #   処理: [venv_python を含む値の後で危険を消す値を置く辞書を代入し、** で起動に渡して ARCH005 が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_dict_value_keeps_taint_at_evaluation(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "kwargs = {'args': [str(python)], 'cwd': (python := root)}\n"
+            "subprocess.Popen(**kwargs)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

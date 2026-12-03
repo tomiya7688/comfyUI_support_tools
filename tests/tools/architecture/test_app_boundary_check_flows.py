@@ -1,7 +1,7 @@
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 MODULE_DIR = Path(__file__).parents[3] / "tools" / "architecture"
 sys.path.insert(0, str(MODULE_DIR))
@@ -726,6 +726,12 @@ class AppBoundaryLoopTests(unittest.TestCase):
         )
         self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
 
+    # {
+    #   責務: [test_baseline_blocks_new_violation_and_requires_reduction: baseline で既存の違反を記録し、新しい違反を止めることを検証する]
+    #   処理: [一時フォルダに違反のあるファイルと baseline を作り、同じ件数なら通り、増えたら止まることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
     def test_baseline_blocks_new_violation_and_requires_reduction(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

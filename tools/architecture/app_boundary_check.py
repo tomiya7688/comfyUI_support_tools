@@ -141,7 +141,8 @@ def _path_constants(node: ast.AST) -> list[ast.Constant]:
 def is_python_path_text(parts: list[str]) -> bool:
     joined = "/".join(part.replace("\\", "/") for part in parts)
     components = [component for component in joined.split("/") if component]
-    if any(component in PYTHON_EXECUTABLE_NAMES for component in components):
+    # Windows の実行ファイル名は大文字小文字を区別しないので、小文字にして比べる
+    if any(component.lower() in PYTHON_EXECUTABLE_NAMES for component in components):
         return True
     return any(
         first in PYTHON_BINARY_DIRS and PYTHON_BINARY_NAME.match(second) is not None
@@ -384,6 +385,8 @@ def _scan_expression(
                 _apply_target(running, sub.target, tainted)
         elif isinstance(sub, COMPREHENSION_NODES):
             running = set(_scan_comprehension(sub, frozenset(running), flow))
+        elif isinstance(sub, ast.Lambda):
+            running = set(_scan_definition(sub, frozenset(running), flow) or frozenset())
     return None if state is None else frozenset(running)
 
 
@@ -411,6 +414,32 @@ def _scan_comprehension(node: ast.AST, state: frozenset[str], flow: _Flow) -> fr
         inner = _scan_expression(element, inner, flow) or frozenset()
     # 内包表記は1回も回らないかもしれないので、実行前の危険と、内側で変わった危険を合わせる（対象の名前は外へ残さない）
     return frozenset(set(state) | (set(inner) - targets))
+
+
+# {
+#   責務: [_scan_definition: 関数・クラス・ラムダの定義の時に外の範囲で評価される式（デコレータ・既定値・基底クラス）を調べる]
+#   処理: [1: デコレータ・既定値・キーワード既定値（またはクラスの基底とキーワード引数）を順に _scan_expression で調べる, 2: 本体は見ない（本体は別の範囲で解析する）, 3: 評価後の危険な名前の集合を返す]
+#   引数: [statement: 定義の構文ノード（関数・非同期関数・クラス・ラムダ）, state: 定義の前の危険な名前の集合（到達しない時は None）, flow: 解析中の状態]
+#   戻り値: [frozenset[str] | None: 定義の後の危険な名前の集合（到達しない時は None）]
+#   補足: [定義の時点で式が評価されるため、本体に入らなくても起動を数える]
+# }
+def _scan_definition(
+    statement: ast.AST, state: frozenset[str] | None, flow: _Flow
+) -> frozenset[str] | None:
+    expressions: list[ast.AST] = list(getattr(statement, "decorator_list", []))
+    if isinstance(statement, ast.ClassDef):
+        expressions.extend(statement.bases)
+        expressions.extend(keyword.value for keyword in statement.keywords)
+    elif isinstance(statement, ast.Lambda):
+        expressions.extend(statement.args.defaults)
+        expressions.extend(d for d in statement.args.kw_defaults if d is not None)
+    else:
+        expressions.extend(statement.args.defaults)
+        expressions.extend(d for d in statement.args.kw_defaults if d is not None)
+    current = state
+    for expression in expressions:
+        current = _scan_expression(expression, current, flow)
+    return current
 
 
 # {
@@ -581,7 +610,7 @@ def _run_statement(
     statement: ast.stmt, state: frozenset[str] | None, flow: _Flow
 ) -> frozenset[str] | None:
     if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        return state
+        return _scan_definition(statement, state, flow)
     if isinstance(statement, ast.If):
         test_state = _scan_expression(statement.test, state, flow)
         then_out = _run_block(statement.body, test_state, flow)

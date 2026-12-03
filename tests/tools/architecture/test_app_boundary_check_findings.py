@@ -397,6 +397,34 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_windows_executable_name_case_variants_are_recognized: Windows の実行ファイル名の大文字小文字の違いを区別せず、危険として数えることを検証する]
+    #   処理: [Scripts/Python.exe と PYTHON.EXE を起動するソースを、それぞれ解析し、ARCH005が1件ずつ出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_windows_executable_name_case_variants_are_recognized(self):
+        for spelling in ("Python.exe", "PYTHON.EXE"):
+            with self.subTest(spelling=spelling):
+                source = (
+                    "import subprocess\n"
+                    f"python = Path(root) / 'Scripts' / '{spelling}'\n"
+                    "subprocess.Popen([str(python)])\n"
+                )
+                self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_default_argument_launch_is_scanned_at_definition: 関数の既定値の中の起動が、定義の時点で数えられることを検証する]
+    #   処理: [venv_python を起動する既定値を持つ関数定義を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_default_argument_launch_is_scanned_at_definition(self):
+        source = (
+            "import subprocess\ndef f(proc=subprocess.Popen([str(venv_python(root))])):\n    pass\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

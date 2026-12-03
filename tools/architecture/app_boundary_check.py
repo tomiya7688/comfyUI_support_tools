@@ -263,7 +263,10 @@ def _assigned_values(
             current = _state_after_bindings(element_value, current)
         return pairs
     # 並び・内包表記は、評価した時点の危険で判定する（後の要素や後の for 節の再束縛の影響を受けない）
-    if isinstance(value, (ast.List, ast.Tuple, ast.Set, ast.Dict, ast.BinOp, *COMPREHENSION_NODES)):
+    if isinstance(
+        value,
+        (ast.List, ast.Tuple, ast.Set, ast.Dict, ast.BinOp, ast.JoinedStr, *COMPREHENSION_NODES),
+    ):
         _, tainted = _scan_value(value, state, _Flow(aliases={}))
     else:
         # 右辺の中の代入式（:=）を反映した後の状態で、右辺の危険を判定する
@@ -504,6 +507,16 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
             tainted = tainted or value_tainted
             _record(flow, current)
         return current, tainted
+    if isinstance(node, ast.JoinedStr):
+        # f 文字列は、欄ごとに評価した時点の危険を合わせる（後の欄の再束縛で前の欄の危険を失わない）。全体は既存の規則とも和を取る
+        current = running
+        tainted = False
+        for part in node.values:
+            if isinstance(part, ast.FormattedValue):
+                current, part_tainted = _scan_value(part.value, current, flow)
+                tainted = tainted or part_tainted
+                _record(flow, current)
+        return current, tainted or expression_tainted(node, current)
     if isinstance(node, ast.BinOp):
         # 左右の値は、それぞれ評価した時点の危険で判定する。式全体は、評価の後の状態での既存の規則（文字列連結のパスなど）と和を取る
         left_after, left_tainted = _scan_value(node.left, running, flow)
@@ -780,6 +793,14 @@ def _own_nodes(scope: ast.AST) -> Iterator[ast.AST]:
 def _alias_groups(scope: ast.AST) -> dict[str, frozenset[str]]:
     links: dict[str, set[str]] = {}
     for node in _own_nodes(scope):
+        # 代入式（(x := y)）は、同じ容器を指す名前を結ぶ
+        if (
+            isinstance(node, ast.NamedExpr)
+            and isinstance(node.target, ast.Name)
+            and isinstance(node.value, ast.Name)
+        ):
+            links.setdefault(node.target.id, set()).add(node.value.id)
+            links.setdefault(node.value.id, set()).add(node.target.id)
         if isinstance(node, ast.Assign):
             targets = list(node.targets)
         elif isinstance(node, ast.AnnAssign) and node.value is not None:

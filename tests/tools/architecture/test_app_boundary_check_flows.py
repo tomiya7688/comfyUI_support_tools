@@ -694,6 +694,20 @@ class AppBoundaryLoopTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_inline_conditional_test_is_not_launch_value: 起動の引数の条件式で、判定に使ったインタープリタは起動される値として数えないことを検証する]
+    #   処理: [venv_python を条件に使い、選ばれうる2つが安全な実行ファイルの条件式を起動の引数に直接書くソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_inline_conditional_test_is_not_launch_value(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "subprocess.Popen([packaged_executable('A') if python else packaged_executable('B')])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

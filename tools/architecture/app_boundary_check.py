@@ -523,6 +523,10 @@ def _path_nodes(node: ast.AST) -> Iterator[ast.AST]:
         if isinstance(current, ast.Attribute) and current.attr in DIRECTORY_ATTRIBUTES:
             # ディレクトリを指す属性（python.parent）の中の名前は、実行ファイルの名前として数えない
             continue
+        if isinstance(current, ast.IfExp):
+            # 条件式は、選ばれうる2つの枝だけを見る（条件の判定に使われたパスは、起動される値ではない）
+            stack.extend([current.body, current.orelse])
+            continue
         if isinstance(current, ast.Call) and _name(current.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
             stack.extend([*current.args, *(keyword.value for keyword in current.keywords)])
         else:

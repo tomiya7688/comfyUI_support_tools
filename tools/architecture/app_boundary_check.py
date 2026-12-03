@@ -403,8 +403,9 @@ def _scan(node: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]
         return result
     if isinstance(node, ast.Compare):
         # 比較の連鎖は、前の比較が偽なら後ろの比較対象が評価されないので、評価される・されない両方の状態を合わせる
+        # 最初の比較対象は必ず評価されるので、評価の前の状態は結果に入れず、各比較対象の後の状態だけを合わせる
         current = _scan(node.left, running, flow)
-        result = current
+        result: frozenset[str] = frozenset()
         for operand in node.comparators:
             current = _scan(operand, current, flow)
             result = result | current

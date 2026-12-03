@@ -241,6 +241,22 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), ["ARCH005"])
 
     # {
+    #   責務: [test_indexed_assignment_reaches_aliased_name: 別名を経由した添字代入で入れた venv のパスが、元の名前の起動に届くことを検証する]
+    #   処理: [容器を別名に代入してから、別名の添字へ venv_python を代入し、元の名前で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_indexed_assignment_reaches_aliased_name(self):
+        source = (
+            "import subprocess\n"
+            "command = ['placeholder']\n"
+            "alias = command\n"
+            "alias[0] = str(venv_python(root))\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
     #   責務: [test_optional_walrus_does_not_erase_interpreter_taint: and の右辺にある、実行されないかもしれない代入式が、venv のパスを消さないことを検証する]
     #   処理: [venv_python を入れた後、and の右辺で安全な代入式を書き、起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

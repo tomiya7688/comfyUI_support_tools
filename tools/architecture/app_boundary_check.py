@@ -723,7 +723,32 @@ def _run_statement(
         return None
     if state is None or scanned is None:
         return None
-    return _simple_effects(statement, state, scanned)
+    return _spread_to_aliases(statement, _simple_effects(statement, state, scanned), flow)
+
+
+# {
+#   責務: [_spread_to_aliases: 添字・属性への代入で危険になった容器の、別名も危険にする]
+#   処理: [1: 代入の左辺の添字・属性について、元の名前が危険な後の状態にあるかを調べる, 2: 危険なら、その名前と同じ対象を指す別名を加える]
+#   引数: [statement: 代入の文, after: 文の後の危険な名前の集合, flow: 解析中の状態（別名の集まりを持つ）]
+#   戻り値: [frozenset[str]: 別名を加えた後の危険な名前の集合]
+#   補足: [元の名前だけを危険にすると、同じ容器を指す別名から起動する経路を見落とすため]
+# }
+def _spread_to_aliases(statement: ast.AST, after: frozenset[str], flow: _Flow) -> frozenset[str]:
+    if isinstance(statement, ast.Assign):
+        targets = list(statement.targets)
+    elif isinstance(statement, (ast.AnnAssign, ast.AugAssign)):
+        targets = [statement.target]
+    else:
+        return after
+    spread: set[str] = set()
+    for target in targets:
+        for leaf in _target_leaves(target):
+            if isinstance(leaf, ast.Name):
+                continue
+            root = _root_name(leaf)
+            if root is not None and root in after:
+                spread.update(flow.aliases.get(root, frozenset({root})))
+    return after | frozenset(spread)
 
 
 # {

@@ -764,6 +764,21 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), [])
 
     # {
+    #   責務: [test_unconsumed_generator_body_does_not_rebind_continuation: 作っただけで消費されないジェネレータ式の本体の代入が、後の流れの束縛を変えないことを検証する]
+    #   処理: [安全な値の変数を、消費されないジェネレータ式の本体で venv_python へ再束縛してから起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_unconsumed_generator_body_does_not_rebind_continuation(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "pending = ((python := venv_python(root)) for _ in [0])\n"
+            "subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

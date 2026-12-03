@@ -410,6 +410,8 @@ def _scan(node: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]
             current = _scan(operand, current, flow)
             result = result | current
         return result
+    if isinstance(node, ast.GeneratorExp):
+        return _scan_generator(node, running, flow)
     if isinstance(node, COMPREHENSION_NODES):
         return _scan_comprehension(node, running, flow)
     if isinstance(node, ast.Lambda):
@@ -504,6 +506,18 @@ def _scan_comprehension(node: ast.AST, state: frozenset[str], flow: _Flow) -> fr
         body_in = merged
     # 内包表記は1回も回らないかもしれないので、実行前の危険と、繰り返しで変わった危険を合わせる（対象の名前は外へ残さない）
     return frozenset(set(state) | (set(body_in) - targets))
+
+
+# {
+#   責務: [_scan_generator: ジェネレータ式を、作った時点の流れとして調べる（本体は消費されるまで実行されない）]
+#   処理: [1: 本体の起動は、消費されるかどうかに関係なく調べる, 2: 後の流れへ伝える効果は、作る時に評価される最初の反復の式だけにする]
+#   引数: [node: ジェネレータ式の構文ノード, running: 式の前の危険な名前の集合, flow: 解析中の状態]
+#   戻り値: [frozenset[str]: 式の後の危険な名前の集合（本体の代入は含まない）]
+#   補足: [本体の代入を後の流れへ伝えると、作っただけで消費されないジェネレータ式で安全な束縛を危険にしてしまうため]
+# }
+def _scan_generator(node: ast.GeneratorExp, running: frozenset[str], flow: _Flow) -> frozenset[str]:
+    _scan_comprehension(node, running, flow)
+    return _scan(node.generators[0].iter, running, flow)
 
 
 # {

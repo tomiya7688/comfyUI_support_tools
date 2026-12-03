@@ -329,19 +329,20 @@ def loop_top(
         for node in _suite_nodes(statement)
         if isinstance(node, (ast.For, ast.AsyncFor, ast.While))
     ]
-    # 繰り返しに入る時点で危険な名前は、内側の繰り返しの計算の初めにも危険なものとして渡す
-    entry_state = [((loop.lineno, loop.col_offset), [name], _venv_value(), False) for name in sorted(start)]
-    loop_assigns = sorted(
-        own + with_loop_exits(entry_state + body_assigns, nested), key=lambda item: item[0]
-    )
-    # 周回の先頭の状態が変わらなくなるまで、本体を繰り返し反映する（何周目で危険になるかは問わない）
+    # 周回の先頭の状態が変わらなくなるまで、本体を反映する。各周回の先頭の危険な名前は、内側の繰り返しの出口の計算に渡す
+    # （何周目で危険になるかは問わない）
     top = set(start)
     while True:
+        entry_state = [
+            ((loop.lineno, loop.col_offset), [name], _venv_value(), False) for name in sorted(top)
+        ]
+        loop_assigns = sorted(
+            own + with_loop_exits(entry_state + body_assigns, nested), key=lambda item: item[0]
+        )
         grown = top | start | apply_assignments(top, loop_assigns, None)
         if grown == top:
-            break
+            return top, loop_assigns
         top = grown
-    return top, loop_assigns
 
 
 # {
@@ -633,19 +634,32 @@ def assignment_entries(
     node: ast.Assign | ast.AnnAssign, conditional: bool
 ) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
     end = (node.end_lineno or node.lineno, node.end_col_offset or 0)
+    if isinstance(node, ast.Assign) and len(node.targets) == 1:
+        return _pair_entries(node.targets[0], node.value, end, conditional)
+    return [(end, assigned_names(node), node.value, conditional)]
+
+
+# {
+#   責務: [_pair_entries: 代入の左辺と右辺を、組の入れ子に沿って対応させた追跡の単位にする]
+#   処理: [1: 左辺と右辺が同じ長さの組なら、要素ごとに再帰的に対応させる, 2: 対応できない時は、左辺の名前全体と右辺を1つにする]
+#   引数: [target: 左辺, value: 右辺, end: 代入文の終わりの位置, conditional: 条件分岐の中か]
+#   戻り値: [list[tuple[tuple[int, int], list[str], ast.AST, bool]]: 追跡の単位]
+# }
+def _pair_entries(
+    target: ast.AST, value: ast.AST, end: tuple[int, int], conditional: bool
+) -> list[tuple[tuple[int, int], list[str], ast.AST, bool]]:
     if (
-        isinstance(node, ast.Assign)
-        and len(node.targets) == 1
-        and isinstance(node.targets[0], (ast.Tuple, ast.List))
-        and isinstance(node.value, (ast.Tuple, ast.List))
-        and len(node.targets[0].elts) == len(node.value.elts)
+        isinstance(target, (ast.Tuple, ast.List))
+        and isinstance(value, (ast.Tuple, ast.List))
+        and len(target.elts) == len(value.elts)
     ):
         return [
-            (end, [target.id], value, conditional)
-            for target, value in zip(node.targets[0].elts, node.value.elts)
-            if isinstance(target, ast.Name)
+            entry
+            for element, element_value in zip(target.elts, value.elts)
+            for entry in _pair_entries(element, element_value, end, conditional)
         ]
-    return [(end, assigned_names(node), node.value, conditional)]
+    names = _target_names(target)
+    return [(end, names, value, conditional)] if names else []
 
 
 # {

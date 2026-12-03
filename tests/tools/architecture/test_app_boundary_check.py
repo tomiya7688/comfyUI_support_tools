@@ -891,6 +891,41 @@ class AppBoundaryLoopTests(unittest.TestCase):
         self.assertEqual(rules, ["ARCH005"])
 
     # {
+    #   責務: [test_nested_unpacking_keeps_interpreter: ネストした組の代入（a, (b, c) = ...）の中の危険な値を追うことを検証する]
+    #   処理: [入れ子の組の代入で venv_python を受け取ってから起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_nested_unpacking_keeps_interpreter(self):
+        source = (
+            "import subprocess\n"
+            "python, (exe, other) = None, (venv_python(root), None)\n"
+            "subprocess.Popen([str(exe), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_inner_loop_exit_follows_outer_iteration: 外側の周回で入った危険な値が、次の周回の内側の繰り返しの出口に届くことを検証する]
+    #   処理: [外側の繰り返しの中で、内側の繰り返しの後に起動し、最後に venv_python を代入するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_inner_loop_exit_follows_outer_iteration(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "exe = packaged_executable('Other')\n"
+            "for _ in range(2):\n"
+            "    for _ in range(2):\n"
+            "        exe = python\n"
+            "    subprocess.Popen([str(exe), 'other.py'])\n"
+            "    python = venv_python(root)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
     #   責務: [test_annotated_assignment_is_tracked: 型注釈付きの代入でも危険なパスとして追うことを検証する]
     #   処理: [python: Path = venv_python(root) の後に起動するソースを解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

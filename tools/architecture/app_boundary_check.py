@@ -585,8 +585,9 @@ def _comprehension_run(
             for condition in generator.ifs:
                 current = _scan_expression(condition, current, flow) or frozenset()
         for element in elements:
-            current = _scan_expression(element, current, flow) or frozenset()
-            result_tainted = result_tainted or expression_tainted(element, current)
+            # 要素は、評価した時点の危険で判定する（後の再束縛で、評価時の危険を失わない）
+            current, element_tainted = _scan_value(element, current, flow)
+            result_tainted = result_tainted or element_tainted
         merged = body_in | current
         if merged == body_in:
             break
@@ -669,6 +670,9 @@ def _scan_assignment(
     current = _scan(statement.value, state if state is not None else frozenset(), flow)
     for target in targets:
         current = _scan_target(target, current, flow)
+    # 注釈は、モジュールやクラスでは評価されるので、起動を数える（関数内の注釈は評価されない場合もあるが、注釈に起動を置く形は実質的にないので、同じく調べる）
+    if isinstance(statement, ast.AnnAssign):
+        current = _scan(statement.annotation, current, flow)
     return None if state is None else current
 
 
@@ -1126,6 +1130,9 @@ def _run_try(
             if handler.type is not None
             else handler_in
         )
+        # as の名前は、例外の値で置き換わるので、同じ名前の既存の危険を引き継がない
+        if handler.name is not None:
+            handler_state = frozenset(handler_state - {handler.name})
         out = _join(out, _run_block(handler.body, handler_state, flow))
     flow.tries.pop()
     exceptional = frozenset(handler_seen)

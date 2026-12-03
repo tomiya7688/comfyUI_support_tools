@@ -1162,6 +1162,52 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         self.assertEqual(self._rules(source), [])
 
     # {
+    #   責務: [test_comprehension_result_element_keeps_evaluation_taint:内包表記の結果の要素の危険が、評価した時点で判定されることを検証する]
+    #   処理: [venv_python を束縛し、結果の並びの後の要素で再束縛する内包表記を作って起動し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_comprehension_result_element_keeps_evaluation_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "commands = [[str(python), (python := 'other.py')] for _ in [0]]\n"
+            "subprocess.Popen(commands[0])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_annotation_expression_is_scanned_for_launches:注釈付き代入の注釈の中の起動を数えることを検証する]
+    #   処理: [venv_python を束縛し、注釈の中で起動を行う注釈付き代入を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_annotation_expression_is_scanned_for_launches(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "x: subprocess.Popen([str(python)]) = 0\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_except_target_replaces_shadowed_taint:except の as の名前が、同名の既存の危険を引き継がないことを検証する]
+    #   処理: [危険な変数を用意し、同じ名前を as で受けた例外の値を起動の引数に渡し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_except_target_replaces_shadowed_taint(self):
+        source = (
+            "import subprocess\n"
+            "command = [str(venv_python(root))]\n"
+            "try:\n"
+            "    raise ValueError('safe')\n"
+            "except ValueError as command:\n"
+            "    subprocess.Popen([packaged_executable('Touka'), str(command)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
     #   責務: [test_comprehension_rebinding_reaches_next_iteration:内包表記の繰り返しの途中で束縛された危険が、次の回の起動に伝わることを検証する]
     #   処理: [安全な名前から始め、起動の後の要素で venv_python を束縛する内包表記を解析し、ARCH005が1件出ることを確認する]
     #   引数: [self: テストcase]

@@ -1675,6 +1675,35 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_subscript_keeps_captured_interpreter_taint: 添字で選ぶ前の容器の要素が、後の再束縛の後でも起動の危険を保つことを検証する]
+    #   処理: [venv のパスを束縛し、容器の要素で起動するパスを作ってから、後の要素で同じ名前を再束縛し、添字の結果を起動する文を解析して、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。添字の結果の危険を、最後の束縛ではなく評価した時点の危険で判定する]
+    # }
+    def test_subscript_keeps_captured_interpreter_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "command = [str(python), (python := 'other.py')][0]\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_subscript_of_safe_container_is_clean: 危険を持たない容器から添字で取り出した値は、起動しても ARCH005 にならないことを検証する]
+    #   処理: [安全な名前だけの容器から添字で値を取り出して起動する文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [添字の処理を入れても、危険のない値を誤って危険にしないことの対照]
+    # }
+    def test_subscript_of_safe_container_is_clean(self):
+        source = (
+            "import subprocess\ncommand = ['safe.py', 'other.py'][0]\nsubprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -282,6 +282,7 @@ def _assigned_values(
             ast.BoolOp,
             ast.IfExp,
             ast.JoinedStr,
+            ast.Subscript,
             *COMPREHENSION_NODES,
         ),
     ):
@@ -580,6 +581,11 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
         _record(flow, left_after)
         after, right_tainted = _scan_value(node.right, left_after, flow)
         return after, left_tainted or right_tainted or expression_tainted(node, after)
+    if isinstance(node, ast.Subscript):
+        # 受け手は評価した時点の危険で判定し、添字の後の結果の判定に加える（後の再束縛で受け手の危険が消えないように）
+        receiver_after, receiver_tainted = _scan_value(node.value, running, flow)
+        after = _scan(node.slice, receiver_after, flow)
+        return after, receiver_tainted or expression_tainted(node, after)
     after = _scan(node, running, flow)
     # 内包表記は、評価の順に内側の束縛を使って結果の値を判定する（評価後の外側の束縛で判定しない）
     if isinstance(node, COMPREHENSION_NODES):

@@ -1562,6 +1562,54 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_container_literal_captures_mutable_name: 並びの値に入れた名前の容器を、後で変えた中身が容器へ伝わることを検証する]
+    #   処理: [空の列を並びに入れてから、元の列へ venv のパスを追加し、並びの先頭を起動する文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_container_literal_captures_mutable_name(self):
+        source = (
+            "import subprocess\n"
+            "command = []\n"
+            "commands = [command]\n"
+            "command.append(str(venv_python(root)))\n"
+            "subprocess.Popen(commands[0])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_container_literal_with_safe_value_is_clean: 並びに入れた容器へ安全な値を加えた時は、起動として数えないことを検証する]
+    #   処理: [空の列を並びに入れてから、元の列へ安全な値を追加し、並びの先頭を起動する文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_container_literal_with_safe_value_is_clean(self):
+        source = (
+            "import subprocess\n"
+            "command = []\n"
+            "commands = [command]\n"
+            "command.append('safe.py')\n"
+            "subprocess.Popen(commands[0])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_module_attribute_annotation_is_scanned_as_call: モジュールの属性の注釈は評価されるので、その中の起動を数えることを検証する]
+    #   処理: [venv のパスを束縛し、モジュールの属性の注釈の中で起動する文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Python 3.11.18 で、モジュールの属性の注釈が評価されることを確認済み]
+    # }
+    def test_module_attribute_annotation_is_scanned_as_call(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "c = object()\n"
+            "c.x: subprocess.Popen([str(python)]) = 0\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

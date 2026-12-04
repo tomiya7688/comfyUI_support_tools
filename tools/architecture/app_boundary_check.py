@@ -931,6 +931,13 @@ def _alias_groups(scope: ast.AST) -> dict[str, frozenset[str]]:
         names = [target.id for target in targets if isinstance(target, ast.Name)]
         if isinstance(node.value, ast.Name):
             names.append(node.value.id)
+        # 並び・組・集合の値（[x]・(x, y)）は、中に書いた名前の容器を含むので、対象の名前と中の名前を結ぶ（中身の変更が容器へ伝わる）
+        if isinstance(node, ast.Assign) and isinstance(node.value, (ast.List, ast.Tuple, ast.Set)):
+            for name in names:
+                for element in node.value.elts:
+                    if isinstance(element, ast.Name):
+                        links.setdefault(name, set()).add(element.id)
+                        links.setdefault(element.id, set()).add(name)
         # 同じ代入で結ばれる名前（連鎖代入の対象と代入元の名前）は、同じ容器を指しうるので互いに結ぶ
         for name in names:
             for other in names:

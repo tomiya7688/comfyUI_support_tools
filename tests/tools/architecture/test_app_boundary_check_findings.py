@@ -1786,6 +1786,41 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_comprehension_target_mutation_reaches_iterable_container: 内包表記の対象の要素の変更が、反復対象の容器の中身の変更として伝わることを検証する]
+    #   処理: [空の容器を要素に持つ容器を作り、内包表記の対象でその要素へ venv のパスを入れてから、容器の最初の要素で起動する文を解析して、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。for 文の版と同じ結果になることを確かめる]
+    # }
+    def test_comprehension_target_mutation_reaches_iterable_container(self):
+        source = (
+            "import subprocess\n"
+            "commands = [[]]\n"
+            "root = 1\n"
+            "[command.append(str(venv_python(root))) for command in commands]\n"
+            "subprocess.Popen(commands[0])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_comprehension_target_of_unrelated_container_is_clean: 内包表記の対象が別の容器の要素のとき、起動する容器へ危険を伝えないことを検証する]
+    #   処理: [別の容器の要素へ venv のパスを入れる内包表記を書き、起動する別の容器の最初の要素で起動する文を解析して、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [内包表記の対象の別名を結び直しても、無関係な容器へ危険を広げないことの対照]
+    # }
+    def test_comprehension_target_of_unrelated_container_is_clean(self):
+        source = (
+            "import subprocess\n"
+            "commands = [[]]\n"
+            "other = [[]]\n"
+            "root = 1\n"
+            "[command.append(str(venv_python(root))) for command in other]\n"
+            "subprocess.Popen(commands[0])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

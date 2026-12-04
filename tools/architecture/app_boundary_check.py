@@ -628,7 +628,7 @@ def _comprehension_run(
     first_tainted = _value_tainted(first.iter, before)
     # 本体の中の対象の名前は内包表記の中だけの名前なので、外の別名の集まりから外して調べる（外の同名の別名へ危険を伝えない）
     saved_aliases = flow.aliases
-    flow.aliases = _mask_aliases(saved_aliases, targets)
+    flow.aliases = _comprehension_aliases(saved_aliases, targets, generators)
     body_in = before
     result_tainted = False
     # 繰り返しは前の回の効果を引き継ぐので、危険が増えなくなるまで、条件と要素を書かれた順に調べる
@@ -674,6 +674,31 @@ def _mask_aliases(
         masked[name] = frozenset(member for member in group if member not in targets) or frozenset(
             {name}
         )
+    return masked
+
+
+# {
+#   責務: [_comprehension_aliases: 内包表記の中の別名の集まりを、対象の名前を外から外したうえで、反復対象の容器と結び直す]
+#   処理: [1: 対象の名前を外の別名の集まりから外す, 2: 名前の反復（for x in y）ごとに、x と y を同じ集まりへ入れる, 3: 集まりの各名前へ同じ集まりを対応させる]
+#   引数: [aliases: 内包表記の前の別名の集まり, targets: 内包表記の対象の名前, generators: for 節の列]
+#   戻り値: [dict[str, frozenset[str]]: 内包表記の中で使う別名の集まり]
+#   補足: [要素の変更を容器の中身の変更として伝えるため。外の同名の別名は外すので、外の変数へ危険を伝えない]
+# }
+def _comprehension_aliases(
+    aliases: dict[str, frozenset[str]],
+    targets: set[str],
+    generators: list[ast.comprehension],
+) -> dict[str, frozenset[str]]:
+    masked = _mask_aliases(aliases, targets)
+    for generator in generators:
+        if isinstance(generator.target, ast.Name) and isinstance(generator.iter, ast.Name):
+            # 内包表記の対象は、反復対象の容器の要素を指すので、両方の名前を同じ集まりへ入れる
+            source = generator.iter.id
+            group = masked.get(source, frozenset({source})) | frozenset(
+                {source, generator.target.id}
+            )
+            for member in group:
+                masked[member] = group
     return masked
 
 

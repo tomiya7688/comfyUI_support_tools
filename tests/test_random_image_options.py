@@ -55,7 +55,6 @@ class RandomImageOptionsTests(unittest.TestCase):
         result = resolve_random_image_options({}, {"random_image.nsfw_mosaic": True})
         self.assertTrue(result["random_image.nsfw_mosaic"])
 
-
     # {
     #   責務: [test_application_override_wins_over_saved: アプリ単位の上書きが保存値より優先されることを検証する]
     #   処理: [保存値をTrueにし、アプリ単位の上書きをFalseにして、Falseになることを確認する]
@@ -82,6 +81,7 @@ class RandomImageOptionsTests(unittest.TestCase):
             application={"random_image.prompt_correction": False},
         )
         self.assertTrue(result["random_image.prompt_correction"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -269,7 +269,16 @@ def _assigned_values(
     # 並び・内包表記は、評価した時点の危険で判定する（後の要素や後の for 節の再束縛の影響を受けない）
     if isinstance(
         value,
-        (ast.List, ast.Tuple, ast.Set, ast.Dict, ast.BinOp, ast.JoinedStr, *COMPREHENSION_NODES),
+        (
+            ast.List,
+            ast.Tuple,
+            ast.Set,
+            ast.Dict,
+            ast.BinOp,
+            ast.BoolOp,
+            ast.JoinedStr,
+            *COMPREHENSION_NODES,
+        ),
     ):
         _, tainted = _scan_value(value, state, _Flow(aliases={}))
     else:
@@ -541,6 +550,16 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
                     current = _scan(part.format_spec, current, flow)
                     _record(flow, current)
         return current, tainted or expression_tainted(node, current)
+    if isinstance(node, ast.BoolOp):
+        # and・or の結果は、評価された被演算子のどれかの値なので、各被演算子を評価した時点の危険の和で判定する（後の再束縛で失わない）
+        current = running
+        result = running
+        value_tainted = False
+        for value in node.values:
+            current, part_tainted = _scan_value(value, current, flow)
+            value_tainted = value_tainted or part_tainted
+            result = result | current
+        return result, value_tainted or expression_tainted(node, result)
     if isinstance(node, ast.BinOp):
         # 左右の値は、それぞれ評価した時点の危険で判定する。式全体は、評価の後の状態での既存の規則（文字列連結のパスなど）と和を取る
         left_after, left_tainted = _scan_value(node.left, running, flow)
@@ -1013,7 +1032,7 @@ def _run_statement(
     after = None if state is None or scanned is None else _simple_effects(statement, state, scanned)
     if isinstance(statement, ast.AnnAssign) and _annotation_evaluated(flow):
         # 注釈は、値の代入で名前を束縛した後の状態で調べる（Python は値を束縛してから注釈を評価する）
-        _scan_expression(statement.annotation, after, flow)
+        after = _scan_expression(statement.annotation, after, flow)
     if after is None:
         return None
     return _spread_to_aliases(statement, after, flow)

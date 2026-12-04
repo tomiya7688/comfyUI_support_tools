@@ -1478,6 +1478,46 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_annotation_mutation_reaches_next_statement: 注釈の中で変えた容器の中身が、後の文へ伝わることを検証する]
+    #   処理: [空の容器を、注釈の中で venv のパスを追加する注釈付き代入の後に起動する文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_annotation_mutation_reaches_next_statement(self):
+        source = (
+            "import subprocess\n"
+            "command = []\n"
+            "x: command.append(str(venv_python(root))) = 0\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_boolop_operand_rebinding_keeps_taint: and・or の被演算子で危険を取った後に名前を付け替えても、結果の値の危険を失わないことを検証する]
+    #   処理: [venv_python を束縛し、or の左の被演算子の中で危険を取った後に名前を付け替え、結果の列で起動する文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_boolop_operand_rebinding_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "command = [str(python), (python := 'other.py')] or []\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_boolop_with_safe_operands_is_clean: and・or の被演算子が安全な値だけなら、起動として数えないことを検証する]
+    #   処理: [安全な列を or で合わせ、結果の列で起動する文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_boolop_with_safe_operands_is_clean(self):
+        source = "import subprocess\ncommand = ['safe.py'] or []\nsubprocess.Popen(command)\n"
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

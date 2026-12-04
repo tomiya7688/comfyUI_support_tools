@@ -1959,6 +1959,38 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_import_replaces_stale_interpreter_taint: import で名前を別のモジュールに置き換えた後は、前の実行環境の Python の危険が残らないことを検証する]
+    #   処理: [Python のパスを名前に入れてから、同じ名前を import で置き換え、その名前を引数に渡して起動するソースを解析し、ARCH005 が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。定義の再束縛と同じく、import の束縛も前の危険を失わせる]
+    # }
+    def test_import_replaces_stale_interpreter_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "import math as python\n"
+            "subprocess.Popen([packaged_executable('Touka'), str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_comprehension_iterable_keeps_evaluated_taint: 内包表記の反復対象が、後の要素で再束縛される前の実行環境の Python を保つことを検証する]
+    #   処理: [Python のパスを含む並びを内包表記の反復対象にし、その後の要素で同じ名前を再束縛してから、内包表記の結果で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。反復対象は評価した時点の危険で判定する]
+    # }
+    def test_comprehension_iterable_keeps_evaluated_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "commands = [exe for exe in [str(python), (python := 'other.py')]]\n"
+            "subprocess.Popen(commands)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

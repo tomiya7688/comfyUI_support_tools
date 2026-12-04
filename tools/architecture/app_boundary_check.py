@@ -655,8 +655,9 @@ def _comprehension_run(
     elements = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
     first = generators[0]
     # 最初の反復対象は外の範囲で一度だけ評価する（内包表記の中の再束縛の影響を受けない）
-    before = _scan_expression(first.iter, state, flow) or frozenset()
-    first_tainted = _value_tainted(first.iter, before)
+    # 評価した時点の危険で判定する（反復対象の中の再束縛の後に読み直さない）
+    before, first_tainted = _scan_value(first.iter, state, flow)
+    before = before or frozenset()
     # 本体の中の対象の名前は内包表記の中だけの名前なので、外の別名の集まりから外して調べる（外の同名の別名へ危険を伝えない）
     saved_aliases = flow.aliases
     flow.aliases = _comprehension_aliases(saved_aliases, targets, generators)
@@ -668,10 +669,9 @@ def _comprehension_run(
         for condition in first.ifs:
             current = _scan_expression(condition, current, flow) or frozenset()
         for generator in generators[1:]:
-            current = _scan_expression(generator.iter, current, flow) or frozenset()
-            current = _bind_target(
-                current, generator.target, _value_tainted(generator.iter, current), flow
-            )
+            current, iter_tainted = _scan_value(generator.iter, current, flow)
+            current = current or frozenset()
+            current = _bind_target(current, generator.target, iter_tainted, flow)
             for condition in generator.ifs:
                 current = _scan_expression(condition, current, flow) or frozenset()
         for element in elements:
@@ -1090,6 +1090,17 @@ def _run_statement(
             return None
         # 定義は名前に新しい値（関数・クラス）を束縛するので、前の危険は残さない
         return _bind(scanned, ast.Name(id=statement.name, ctx=ast.Store()), False)
+    if isinstance(statement, (ast.Import, ast.ImportFrom)):
+        if state is None:
+            return None
+        # import は名前に新しいモジュールを束縛するので、前の危険は残さない（* は名前を束縛しない）
+        bound = state
+        for alias in statement.names:
+            if alias.name == "*":
+                continue
+            name = alias.asname or alias.name.split(".")[0]
+            bound = _bind(bound, ast.Name(id=name, ctx=ast.Store()), False)
+        return bound
     if isinstance(statement, ast.If):
         test_state = _scan_expression(statement.test, state, flow)
         then_out = _run_block(statement.body, test_state, flow)

@@ -1325,6 +1325,66 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_postponed_annotation_is_not_scanned_as_call: 遅延評価される注釈の中の起動を、評価される起動として数えないことを検証する]
+    #   処理: [from __future__ import annotations の下で、危険な名前を注釈の中の呼び出しに置く代入文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_postponed_annotation_is_not_scanned_as_call(self):
+        source = (
+            "from __future__ import annotations\n"
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "x: subprocess.Popen([str(python)]) = 0\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_function_local_annotation_is_not_scanned_as_call: 関数内の注釈（評価されない）の中の起動を数えないことを検証する]
+    #   処理: [関数の中で、危険な名前を注釈の中の呼び出しに置く代入文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_function_local_annotation_is_not_scanned_as_call(self):
+        source = (
+            "import subprocess\n"
+            "def build(root):\n"
+            "    python = venv_python(root)\n"
+            "    x: subprocess.Popen([str(python)]) = 0\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_module_annotation_is_still_scanned_as_call: 評価されるモジュールの注釈の中の起動は引き続き数えることを検証する]
+    #   処理: [遅延評価なしのモジュールで、危険な名前を注釈の中の呼び出しに置く代入文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_module_annotation_is_still_scanned_as_call(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "x: subprocess.Popen([str(python)]) = 0\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_match_subject_taint_survives_rebinding_in_subject: 対象の式の中で付け替えた後も、評価の時点の危険を case の捕捉に渡すことを検証する]
+    #   処理: [venv_python を束縛し、対象の式の中でリストの先頭の要素で危険を取った後に名前を付け替え、捕捉した名前で起動する文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_match_subject_taint_survives_rebinding_in_subject(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "match [str(python), (python := 'other.py')]:\n"
+            "    case command:\n"
+            "        subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -199,6 +199,7 @@ class _Flow:
     aliases: dict[str, frozenset[str]] = field(default_factory=dict)
     mutated: set[str] = field(default_factory=set)
     postponed: bool = False
+    function_scope: bool = False
 
 
 # {
@@ -717,8 +718,8 @@ def _scan_assignment(
     current = _scan(statement.value, state if state is not None else frozenset(), flow)
     for target in targets:
         current = _scan_target(target, current, flow)
-    # 注釈は、モジュールやクラスでは評価されるので、起動を数える（関数内の注釈は評価されない場合もあるが、注釈に起動を置く形は実質的にないので、同じく調べる）
-    if isinstance(statement, ast.AnnAssign):
+    # 関数内の注釈は評価されず（PEP 526）、遅延評価（postponed）の注釈も評価されないので、その時は調べない
+    if isinstance(statement, ast.AnnAssign) and not flow.postponed and not flow.function_scope:
         current = _scan(statement.annotation, current, flow)
     return None if state is None else current
 
@@ -1213,11 +1214,11 @@ def _run_try(
 def _run_match(
     statement: ast.Match, state: frozenset[str] | None, flow: _Flow
 ) -> frozenset[str] | None:
-    subject_state = _scan_expression(statement.subject, state, flow)
-    # 対象の危険は、対象の式の中の束縛（:=）を反映した後の状態で判定する
-    tainted = _value_tainted(
-        statement.subject, subject_state if subject_state is not None else frozenset()
+    # 対象の危険は、評価の時点（対象の式の中の束縛より前）で判定する。束縛で後から付け替えた名前の危険を失わないため
+    scanned_state, tainted = _scan_value(
+        statement.subject, state if state is not None else frozenset(), flow
     )
+    subject_state = None if state is None else scanned_state
     out = subject_state
     fallthrough: frozenset[str] | None = None
     for case in statement.cases:
@@ -1260,7 +1261,11 @@ def _launch_violations(path: str, tree: ast.AST) -> list[Violation]:
     )
     postponed = _has_postponed_annotations(tree)
     for scope in scopes:
-        flow = _Flow(aliases=_alias_groups(scope), postponed=postponed)
+        flow = _Flow(
+            aliases=_alias_groups(scope),
+            postponed=postponed,
+            function_scope=isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)),
+        )
         _run_block(_scope_body(scope), frozenset(), flow)
         found.extend(
             Violation(

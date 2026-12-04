@@ -1518,6 +1518,50 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         source = "import subprocess\ncommand = ['safe.py'] or []\nsubprocess.Popen(command)\n"
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_boolop_first_operand_rebinding_is_not_flagged: 最初の被演算子で安全な名前へ付け替えた後の起動を、古い危険で数えないことを検証する]
+    #   処理: [venv_python を束縛し、or の最初の被演算子で安全な値へ付け替えてから、その名前で起動する文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_boolop_first_operand_rebinding_is_not_flagged(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "print((python := packaged_executable('Touka')) or [])\n"
+            "subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_ifexp_branch_rebinding_keeps_taint: 条件式の枝で危険を取った後に名前を付け替えても、結果の値の危険を失わないことを検証する]
+    #   処理: [venv_python を束縛し、if 式の枝の中で危険を取った後に名前を付け替え、結果の列で起動する文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_ifexp_branch_rebinding_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "command = [str(python), (python := 'other.py')] if enabled else (python := [])\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_ifexp_with_safe_branches_is_clean: 条件式の枝が安全な値だけなら、起動として数えないことを検証する]
+    #   処理: [安全な値を if 式の枝に置いた代入の後で、結果の列を起動する文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_ifexp_with_safe_branches_is_clean(self):
+        source = (
+            "import subprocess\n"
+            "command = ['safe.py'] if enabled else []\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

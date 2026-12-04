@@ -276,6 +276,7 @@ def _assigned_values(
             ast.Dict,
             ast.BinOp,
             ast.BoolOp,
+            ast.IfExp,
             ast.JoinedStr,
             *COMPREHENSION_NODES,
         ),
@@ -552,14 +553,23 @@ def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[fr
         return current, tainted or expression_tainted(node, current)
     if isinstance(node, ast.BoolOp):
         # and・or の結果は、評価された被演算子のどれかの値なので、各被演算子を評価した時点の危険の和で判定する（後の再束縛で失わない）
+        # 最初の被演算子は必ず評価されるので、評価の前の状態は結果に入れない
         current = running
-        result = running
+        result: frozenset[str] | None = None
         value_tainted = False
         for value in node.values:
             current, part_tainted = _scan_value(value, current, flow)
             value_tainted = value_tainted or part_tainted
-            result = result | current
-        return result, value_tainted or expression_tainted(node, result)
+            result = current if result is None else result | current
+        final = result or frozenset()
+        return final, value_tainted or expression_tainted(node, final)
+    if isinstance(node, ast.IfExp):
+        # 条件式の後は、本体と else のどちらかが評価される。各枝は評価した時点の危険で判定し、結果の値の危険は両方の枝の和とする
+        after_test = _scan(node.test, running, flow)
+        body_after, body_tainted = _scan_value(node.body, after_test, flow)
+        else_after, else_tainted = _scan_value(node.orelse, after_test, flow)
+        merged = body_after | else_after
+        return merged, body_tainted or else_tainted or expression_tainted(node, merged)
     if isinstance(node, ast.BinOp):
         # 左右の値は、それぞれ評価した時点の危険で判定する。式全体は、評価の後の状態での既存の規則（文字列連結のパスなど）と和を取る
         left_after, left_tainted = _scan_value(node.left, running, flow)

@@ -1744,6 +1744,48 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_except_star_raising_handler_state_reaches_later_handler: except* の節が例外を投げても、その節の途中の危険が後の節へ渡ることを検証する]
+    #   処理: [安全な名前を束縛し、except* の前の節で venv のパスを束縛してから例外を投げ、後の節で起動する文を解析して、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。例外で抜けた節は本体の戻り値が無いため、_record で集めた例外側の状態を使う]
+    # }
+    def test_except_star_raising_handler_state_reaches_later_handler(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "try:\n"
+            "    raise ExceptionGroup('group', [ValueError(), TypeError()])\n"
+            "except* ValueError:\n"
+            "    python = venv_python(root)\n"
+            "    raise RuntimeError()\n"
+            "except* TypeError:\n"
+            "    subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_plain_except_raising_handler_stays_alternative: 通常の except が例外を投げても、後の節へ危険を渡さないことを検証する]
+    #   処理: [上の例の except* を except に変えて解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [except* だけに効く規則が、通常の except を巻き込まないことの対照]
+    # }
+    def test_plain_except_raising_handler_stays_alternative(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "try:\n"
+            "    raise ExceptionGroup('group', [ValueError(), TypeError()])\n"
+            "except ValueError:\n"
+            "    python = venv_python(root)\n"
+            "    raise RuntimeError()\n"
+            "except TypeError:\n"
+            "    subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

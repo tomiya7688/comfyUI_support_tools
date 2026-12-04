@@ -1272,8 +1272,9 @@ def _run_try(
             handler_state = frozenset(handler_state - {handler.name})
         handler_out = _run_block(handler.body, handler_state, flow)
         out = _join(out, handler_out)
-        if is_star and handler_out is not None:
-            carried = carried | handler_out
+        if is_star:
+            # 例外で抜けた節の途中の危険も、後の節へ渡す（例外を投げた節の本体は戻らないため、_record で集めた状態を使う）
+            carried = carried | frozenset(handler_seen) | (handler_out or frozenset())
     flow.tries.pop()
     exceptional = frozenset(handler_seen)
     pending = (frame.breaks, frame.continues) if frame is not None else (None, None)

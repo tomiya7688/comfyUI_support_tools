@@ -1310,6 +1310,21 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_starred_element_keeps_taint_before_later_rebinding: *式の中身で取った危険が、後の要素での再束縛の後も残ることを検証する]
+    #   処理: [venv_python を束縛し、*式の中のリストの先頭の要素で危険を取り、後の要素で名前を付け替えて起動する文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_starred_element_keeps_taint_before_later_rebinding(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "command = [*[str(python), (python := 'other.py')]]\n"
+            "subprocess.Popen(command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

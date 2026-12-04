@@ -489,6 +489,9 @@ def _scan_call(node: ast.Call, running: frozenset[str], flow: _Flow) -> frozense
 #   補足: [引数の値は、各要素が評価された時点の危険で判定するため、後の要素の再束縛の影響を受けない]
 # }
 def _scan_value(node: ast.AST, running: frozenset[str], flow: _Flow) -> tuple[frozenset[str], bool]:
+    if isinstance(node, ast.Starred):
+        # *式は、展開される中身を書かれた時点で評価し、その危険と状態をそのまま返す（後の再束縛で危険を失わない）
+        return _scan_value(node.value, running, flow)
     if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
         current = running
         tainted = False

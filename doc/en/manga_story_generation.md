@@ -35,8 +35,8 @@ Input is either a folder whose image order is used, or an explicit list of image
 | --- | --- |
 | `images` | Array of image paths. Order is preserved. |
 | `language` | Output language. Default `ja`. |
-| `vision_model` | Ollama multimodal model name. No default; required input. |
-| `text_model` | Ollama model used for story generation. May equal `vision_model`. |
+| `vision_model` | Ollama multimodal model for reading images. Chosen from the installed list. No default; required input. If not installed, the user downloads it explicitly (see below). |
+| `text_model` | Ollama model used for story generation. Chosen from the list. May equal `vision_model`. |
 | `api_url` | Ollama URL. Default `http://127.0.0.1:11434`. |
 | `tags` | Optional. Enables WD tagger output. |
 | `style` | Optional. Tone or length guidance (for example, short story, four panels, a beginning-development-turn-conclusion structure). |
@@ -66,6 +66,21 @@ The output is a JSON structure, also saved as a Markdown file:
 - `observed` contains only elements read directly from the image.
 - `description` and `story` may include inference, so `confidence` and `unresolved` show uncertainty.
 - `identity` defaults to `unknown`. Real-person identification is not performed.
+
+### Model selection and download
+
+The user chooses and downloads models. The app never downloads a model on its own.
+
+- List: `GET {api_url}/api/tags` lists installed models.
+- Vision check: `POST {api_url}/api/show` checks capabilities. A model known not to accept images is not offered as `vision_model`. If the check cannot be made, a warning is shown, and a failure at run time is returned as an error.
+- Download: only when the user presses "Download" in the list, or runs `models pull <name>` in the CLI, call `POST {api_url}/api/pull` with `stream: true`. Show progress, and allow cancelling by closing the connection.
+- A model that is already installed is selected without downloading.
+- If the size is not known before download, say so.
+- Model names allow only letters, digits, and `._:/-`. They are never assembled into a shell command.
+- The chosen names are saved as processing settings, separate from GUI state (see [Processing Settings Contract](settings_contract.md)).
+- All calls go to `api_url` (local Ollama by default). Where Ollama fetches models from is left to Ollama's own configuration; the app does not connect to model hosts directly.
+- If the list is empty, explain how to download a model and return an error.
+- Add `sequence_cli models list` and `sequence_cli models pull <name>` to the CLI.
 
 ### Processing flow
 
@@ -106,7 +121,7 @@ Dependencies are one-way. The `image_story` command depends on the backend. The 
 
 ### Staged implementation
 
-1. Stage 1 (this design): from an ordered image list, produce per-panel observations, continuity labels, and a story. Ollama is called once per image, so time grows with the image count.
+1. Stage 1 (this design): from an ordered image list, produce per-panel observations, continuity labels, and a story. Ollama is called once per image, so time grows with the image count. It includes listing models, checking vision support, and user-initiated download and selection (the GUI picker is in stage 4).
 2. Stage 2: cache results and re-analyze only panels that changed on re-runs.
 3. Stage 3 (separate design): split manga pages into panels and read speech bubbles. OCR and panel detection are added as separate components.
 4. Stage 4: add a GUI tab for editing results and regenerating.
@@ -130,6 +145,7 @@ Dependencies are one-way. The `image_story` command depends on the backend. The 
 - Output consistency: every panel appears in `panels`, and character labels in the story exist in `characters`.
 - Ollama calls: tests use mocked responses and make no network connection.
 - Sequence integration: a sequence definition containing `image_story` runs, and `$ref` passes results to later steps.
+- Models: listing, excluding models without vision support, model name validation, and download only when the user initiates it, checked with mocks.
 
 ### Completion criteria
 
@@ -137,6 +153,7 @@ Dependencies are one-way. The `image_story` command depends on the backend. The 
 - Every panel appears in `panels`, and unresolvable content is kept in `unresolved`.
 - Existing WD tagger and Ollama integration is used, with no external API connection.
 - It runs from a sequence definition without the GUI.
+- The user can choose vision and text models from installed models, and download a missing model by their own action.
 - The tests above pass.
 
 ### Decisions and rationale
@@ -144,4 +161,4 @@ Dependencies are one-way. The `image_story` command depends on the backend. The 
 - Build on the existing sequence foundation: it reuses the current CLI, storage format, and `$ref` mechanism, and it runs independently of the GUI.
 - Do not assert person identity: this prevents misidentification and avoids privacy concerns.
 - Exclude speech-bubble OCR from stage 1: panel detection and OCR are separate problems, and adding them together would widen the scope of verification too far.
-- Do not fix a default vision model name: it depends on what the user has installed, so it is a required input.
+- The user chooses models and also downloads them: installed models differ by environment, and automatic download would take the decision about disk use away from the user. No default vision model name is fixed.

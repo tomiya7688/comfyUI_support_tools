@@ -44,6 +44,10 @@ DIRECTORY_ATTRIBUTES = frozenset({"parent", "parents"})
 NON_EXECUTABLE_ATTRIBUTES = frozenset({"suffix", "suffixes"})
 # 真偽値や数を返す呼び出し（その中のパスは、起動される値にならない）
 NON_PATH_VALUE_CALLS = frozenset({"bool", "isinstance", "issubclass", "hasattr", "callable", "len"})
+# 真偽値を返すファイル判定（os.path.isfile(python) など）。起動引数の中にあっても、判定の対象は起動される値にならない
+PATH_PREDICATE_CALLS = frozenset(
+    {"isfile", "isdir", "exists", "is_file", "is_dir", "islink", "ismount", "isabs"}
+)
 # 値を入れる容器の操作（x.append(venv) など）。受け手の名前に危険を加える
 CONTAINER_MUTATORS = frozenset({"append", "extend", "insert", "add", "update", "setdefault"})
 
@@ -1421,10 +1425,11 @@ def _path_nodes(node: ast.AST) -> Iterator[ast.AST]:
             or (isinstance(current, ast.UnaryOp) and isinstance(current.op, ast.Not))
             or (
                 isinstance(current, ast.Call)
-                and _name(current.func).split(".")[-1] in NON_PATH_VALUE_CALLS
+                and _name(current.func).split(".")[-1]
+                in NON_PATH_VALUE_CALLS | PATH_PREDICATE_CALLS
             )
         ):
-            # 比較・否定や真偽値・数を返す呼び出しは、起動される値（パス）にならないので中を見ない
+            # 比較・否定や真偽値・数・ファイル判定を返す呼び出しは、起動される値（パス）にならないので中を見ない
             continue
         if isinstance(current, ast.IfExp):
             # 条件式は、選ばれうる2つの枝だけを見る（条件の判定に使われたパスは、起動される値ではない）

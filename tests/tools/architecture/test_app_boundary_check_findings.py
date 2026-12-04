@@ -1610,6 +1610,71 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_nested_predicate_in_launch_argument_is_not_a_path: 起動引数の中のファイル判定（str(os.path.isfile(python))）は、起動される値にならないことを検証する]
+    #   処理: [venv のパスを束縛し、判定の結果を文字列にして起動の引数に入れる文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [判定の結果は真偽値なので、判定の対象のパスは起動される値にならない（Codex の P2 指摘への対応）]
+    # }
+    def test_nested_predicate_in_launch_argument_is_not_a_path(self):
+        source = (
+            "import os\n"
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "subprocess.Popen([packaged_executable('Touka'), '--available', str(os.path.isfile(python))])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_nested_predicate_variants_are_not_paths: ファイル判定の別の形（os.path.isdir・Path.exists）も起動引数の中で数えないことを検証する]
+    #   処理: [venv のパスを束縛し、isdir と exists の判定結果を起動の引数に入れる文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [判定の名前は PATH_PREDICATE_CALLS の末尾の名前で照合する]
+    # }
+    def test_nested_predicate_variants_are_not_paths(self):
+        source = (
+            "import os\n"
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "subprocess.Popen([packaged_executable('Touka'), str(os.path.isdir(python)), str(python.exists())])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_nested_path_next_to_predicate_is_still_flagged: 判定と同じ引数の中でも、判定の外にあるパスは従来どおり数えることを検証する]
+    #   処理: [venv のパスを束縛し、判定の結果と生のパスを並べて起動の引数に入れる文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [判定の除外が、判定の外の危険な値まで消さないことを確かめる対照]
+    # }
+    def test_nested_path_next_to_predicate_is_still_flagged(self):
+        source = (
+            "import os\n"
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "subprocess.Popen([packaged_executable('Touka'), str(os.path.isfile(python)), str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_assigned_predicate_stays_clean: 判定の結果を先に変数へ入れて起動の引数に渡しても、ARCH005が出ないことを検証する]
+    #   処理: [venv のパスを束縛し、判定の結果を変数に入れてから起動の引数に入れる文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [既存の挙動（代入された判定は危険を持ち込まない）を崩していないことの対照]
+    # }
+    def test_assigned_predicate_stays_clean(self):
+        source = (
+            "import os\n"
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "flag = os.path.isfile(python)\n"
+            "subprocess.Popen([packaged_executable('Touka'), '--available', str(flag)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -81,7 +81,12 @@ def is_venv_python_source(value: ast.AST) -> bool:
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] == "venv_python":
         return True
     if isinstance(value, ast.Constant) and isinstance(value.value, str):
-        return is_python_path_text([value.value])
+        # コマンドの文字列（"/venv/bin/python other.py" や引用符付きの Windows のパス）は、先頭の語が実行ファイルなので、その語も調べる
+        tokens = value.value.split()
+        # 先頭の語がパス（区切りを含む）の時だけ調べる。「python.exe was not found」のような文は、実行ファイルのパスではない
+        is_path_word = bool(tokens) and ("/" in tokens[0] or "\\" in tokens[0])
+        first = [tokens[0].strip("\"'")] if is_path_word else []
+        return is_python_path_text([value.value]) or is_python_path_text(first)
     # パスを作る呼び出しだけを見る。is_file() のような真偽値を返す呼び出しは、パスではないので数えない
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
         return False
@@ -653,7 +658,11 @@ def _comprehension_run(
         body_in = merged
     flow.aliases = saved_aliases
     # 内包表記は1回も回らないかもしれないので、実行前の危険と繰り返しで変わった危険を合わせる（対象の名前は外へ残さない）
-    after = frozenset(set(state) | (set(body_in) - targets))
+    # 反復対象の名前が対象と同じ（for commands in commands）なら、その名前は外の容器を指すので、中の変更を外に残す
+    sources = {
+        generator.iter.id for generator in generators if isinstance(generator.iter, ast.Name)
+    }
+    after = frozenset(set(state) | (set(body_in) - (targets - sources)))
     return after, result_tainted
 
 

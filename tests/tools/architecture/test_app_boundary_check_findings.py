@@ -1821,6 +1821,49 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_shell_command_string_executable_is_classified: コマンドの文字列の先頭の実行ファイルが venv の Python なら、引数があっても ARCH005 になることを検証する]
+    #   処理: [venv の Python のパスと引数を1つの文字列に書いて変数に入れ、シェル経由で起動する文を解析して、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。先頭の語だけを実行ファイルとして見る]
+    # }
+    def test_shell_command_string_executable_is_classified(self):
+        source = (
+            "import subprocess\n"
+            "command = '/tmp/venv/bin/python other.py'\n"
+            "subprocess.Popen(command, shell=True)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_shell_command_of_safe_program_is_clean: 安全なプログラムを起動するシェル経由のコマンドは、ARCH005 にならないことを検証する]
+    #   処理: [安全なプログラムの文字列をシェル経由で起動する文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [先頭の語を見る規則が、無関係なコマンドを巻き込まないことの対照]
+    # }
+    def test_shell_command_of_safe_program_is_clean(self):
+        source = "import subprocess\nsubprocess.Popen('git status', shell=True)\n"
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_comprehension_shadowing_iterable_keeps_outer_mutation: 内包表記の対象が反復対象と同じ名前でも、要素の変更を外の容器へ残すことを検証する]
+    #   処理: [空の容器を要素に持つ容器を作り、同じ名前の対象で venv のパスを入れてから、容器の最初の要素で起動する文を解析して、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。対象の名前が外の容器を指す場合は、外の名前の危険を消さない]
+    # }
+    def test_comprehension_shadowing_iterable_keeps_outer_mutation(self):
+        source = (
+            "import subprocess\n"
+            "commands = [[]]\n"
+            "root = 1\n"
+            "[commands.append(str(venv_python(root))) for commands in commands]\n"
+            "subprocess.Popen(commands[0])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

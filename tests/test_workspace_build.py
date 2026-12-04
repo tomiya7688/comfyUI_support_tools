@@ -36,6 +36,9 @@ class WorkspaceBuildTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "CPython 3.11.18 through 3.12"):
                     builder._require_supported_python(version, implementation)
 
+    # Windows 専用の onedir 成果物を実際に組み立てるため、固定版の CPython と PyInstaller を要する。
+    # それらを満たさない環境（Linux など）では実行しない。
+    @unittest.skipUnless(os.name == "nt", "requires the pinned Windows onedir build environment")
     def test_build_discovers_own_src_package(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

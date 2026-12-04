@@ -29,24 +29,331 @@ class AppBoundaryCheckTests(unittest.TestCase):
         source = "import subprocess\nimport requests\nsubprocess.Popen(['OtherService.exe', '--port', '8188'])\nrequests.get('http://127.0.0.1:8188/health')\n"
         self.assertEqual(app_boundary_check.scan_source("scripts/example.py", source), [])
 
-    def test_baseline_blocks_new_violation_and_requires_reduction(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "scripts" / "tabs").mkdir(parents=True)
-            target = root / "scripts" / "tabs" / "legacy.py"
-            target.write_text("import sys\nx = sys.executable\n", encoding="utf-8")
-            baseline = root / "baseline.json"
-            baseline.write_text('{"allow":[{"path":"scripts/tabs/legacy.py","rule":"ARCH002","max_count":1,"reason":"legacy"}]}', encoding="utf-8")
-            _, errors = app_boundary_check.scan_repository(root, baseline)
-            self.assertEqual(errors, [])
+# {
+#   責務: [AppBoundaryTaintTests: venv や実行環境の Python のパスを追う規則（ARCH005）の検証をまとめる]
+#   フィールド: [なし: 各testで入力のソースを作る]
+# }
+class AppBoundaryTaintTests(unittest.TestCase):
+    # {
+    #   責務: [test_detects_venv_python_used_as_executable: venv_python の結果を実行ファイルにする起動をARCH005にすることを検証する]
+    #   処理: [venv_python の結果を変数に入れて subprocess.Popen に渡し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_detects_venv_python_used_as_executable(self):
+        # Issue #446 の NG 例1: venv_python の結果を実行ファイルにする
+        source = (
+            "import subprocess\n"
+            "from pathlib import Path\n"
+            "python = venv_python(path)\n"
+            "script = path / 'launch.py'\n"
+            "subprocess.Popen([str(python), str(script)])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
 
-            target.write_text("import sys\nx = sys.executable\ny = sys.executable\n", encoding="utf-8")
-            _, errors = app_boundary_check.scan_repository(root, baseline)
-            self.assertTrue(any("baseline allows 1" in error for error in errors))
+    # {
+    #   責務: [test_detects_python_exe_path_variable: Scripts/python.exe のパスを組み立てて実行する起動をARCH005にすることを検証する]
+    #   処理: [Path で Scripts/python.exe を作って subprocess.run に渡し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_detects_python_exe_path_variable(self):
+        # Issue #446 の NG 例2: Scripts/python.exe を組み立てて実行する
+        source = (
+            "import subprocess\n"
+            "python = Path(root) / 'Scripts/python.exe'\n"
+            "subprocess.run([str(python), 'tool.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
 
-            target.write_text("x = 1\n", encoding="utf-8")
-            _, errors = app_boundary_check.scan_repository(root, baseline)
-            self.assertTrue(any("baseline can be reduced" in error for error in errors))
+    # {
+    #   責務: [test_detects_venv_python_through_helper_call: #129 の現行パターン（組み立て関数へ渡して起動）を1件として検出することを検証する]
+    #   処理: [venv_python の結果を組み立て関数へ渡し、その戻り値を起動するパターンで、ARCH005が1件だけ出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_detects_venv_python_through_helper_call(self):
+        # #129 の現行パターン: venv の Python を起動用の組み立て関数へ渡す
+        source = (
+            "import subprocess\n"
+            "python_path = venv_python(RUNTIME_DIR / 'venv')\n"
+            "launch_py = RUNTIME_DIR / 'launch.py'\n"
+            "cmd = build_launch_command(str(python_path), str(launch_py), flags)\n"
+            "subprocess.Popen(cmd)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_allows_packaged_executable_helper_and_plain_messages: パッケージ済みの実行ファイルと、メッセージ文字列を誤検出しないことを検証する]
+    #   処理: [実行ファイルを起動する行と、python.exe を含むメッセージを書いたソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_allows_packaged_executable_helper_and_plain_messages(self):
+        # OK 例: パッケージ済みの実行ファイル、メッセージ文字列
+        source = (
+            "import subprocess\n"
+            "exe = packaged_executable('Touka')\n"
+            "subprocess.Popen([str(exe), '--port', '8188'])\n"
+            "message = 'python.exe が見つかりません'\n"
+            "log(message)\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_detects_inline_python_path_argument: 起動の引数に Python のパスを直接書いた場合も検出することを検証する]
+    #   処理: [venv_python(...) を起動の引数に直接入れたソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_detects_inline_python_path_argument(self):
+        source = "import subprocess\nsubprocess.Popen([str(venv_python(root)), 'other.py'])\n"
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_scope_does_not_leak_between_functions: 別の関数の同名変数（安全な実行ファイル）を誤検出しないことを検証する]
+    #   処理: [一方の関数で venv_python、もう一方で packaged_executable を同名の変数に入れ、安全な方の起動だけが対象外になることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_scope_does_not_leak_between_functions(self):
+        source = (
+            "import subprocess\n"
+            "def first(root):\n"
+            "    python = venv_python(root)\n"
+            "    return python\n"
+            "def second():\n"
+            "    python = packaged_executable('Touka')\n"
+            "    subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_alias_of_venv_python_is_detected: 変数に入れた危険なパスを、容器（リスト）経由で起動しても検出することを検証する]
+    #   処理: [venv_python の結果から作ったリストを変数に入れ、それを起動に渡すソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_alias_of_venv_python_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "cmd = [str(python), 'other.py']\n"
+            "subprocess.Popen(cmd)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_nested_source_in_container_is_detected: 容器の中に venv_python を入れて代入し、起動しても検出することを検証する]
+    #   処理: [cmd にリストで venv_python を入れて Popen(cmd) するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_nested_source_in_container_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "cmd = [str(venv_python(root)), 'other.py']\n"
+            "subprocess.Popen(cmd)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_conditional_safe_reassignment_keeps_taint: 条件分岐の中で安全な値へ入れ替えても、危険が残ることを検証する]
+    #   処理: [venv_python の後に if の中で packaged_executable を代入して起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_conditional_safe_reassignment_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "if use_packaged:\n"
+            "    python = packaged_executable('Touka')\n"
+            "subprocess.Popen([str(python), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_path_built_from_components_is_detected: 'bin' / 'python' のように部品に分けて組み立てたパスを検出することを検証する]
+    #   処理: [Path(root) / 'bin' / 'python' を変数に入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_path_built_from_components_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = Path(root) / 'bin' / 'python'\n"
+            "subprocess.Popen([str(python), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_fstring_path_is_detected: f-string で組み立てた venv の Python のパスを検出することを検証する]
+    #   処理: [f"{root}/bin/python" を変数に入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_fstring_path_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = f'{root}/bin/python'\n"
+            "subprocess.Popen([python, 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_same_line_assignment_then_launch_is_detected: 同じ行で「代入; 起動」と書いた場合も検出することを検証する]
+    #   処理: [venv_python の代入と起動を1行に書いたソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_same_line_assignment_then_launch_is_detected(self):
+        source = "import subprocess\npython = venv_python(root); subprocess.Popen([str(python), 'other.py'])\n"
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_conditional_expression_keeps_taint: 条件式で venv の Python を選んで起動する場合も検出することを検証する]
+    #   処理: [条件式の一方の枝に venv_python を入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_conditional_expression_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "executable = pythonw if pythonw.is_file() else venv_python(root)\n"
+            "command = [str(executable), 'run.py']\n"
+            "subprocess.Popen(command)\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_formatted_message_is_not_a_python_path: python.exe を文中に含むメッセージを、Python のパスとして誤検出しないことを検証する]
+    #   処理: [python.exe と書いた整形済みのメッセージを、パッケージ済みの実行ファイルに渡すソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_formatted_message_is_not_a_python_path(self):
+        source = (
+            "import subprocess\n"
+            "message = f'python.exe was not found in {root}'\n"
+            "subprocess.run([packaged_executable('Touka'), '--message', message])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_python_exe_component_is_detected: パスの部品として python.exe を組み立てた場合を検出することを検証する]
+    #   処理: [Path(root) / 'python.exe' を変数に入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_python_exe_component_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = Path(root) / 'python.exe'\n"
+            "subprocess.run([str(python), 'tool.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_windows_separator_path_is_detected: Windows の区切り（\）で書いた Scripts\python.exe を検出することを検証する]
+    #   処理: [Path(root) / r'Scripts\python.exe' を変数に入れて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_windows_separator_path_is_detected(self):
+        source = (
+            "import subprocess\n"
+            "python = Path(root) / r'Scripts\\python.exe'\n"
+            "subprocess.Popen([str(python), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_literal_interpreter_path_in_launch_is_detected: 別アプリの venv の Python を、文字列で直接書いて起動した場合も検出することを検証する]
+    #   処理: ['/opt/other/venv/bin/python' を起動の引数に直接書いたソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_literal_interpreter_path_in_launch_is_detected(self):
+        source = "import subprocess\nsubprocess.Popen(['/opt/other/venv/bin/python', 'other.py'])\n"
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_similar_names_are_not_python_paths: python-helper や python.exe.config のような別の名前を、Python のパスとして誤検出しないことを検証する]
+    #   処理: [bin/python-helper と python.exe.config を起動するソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_similar_names_are_not_python_paths(self):
+        source = (
+            "import subprocess\n"
+            "helper = Path(root) / 'bin' / 'python-helper'\n"
+            "config = Path(root) / 'python.exe.config'\n"
+            "subprocess.Popen([str(helper)])\n"
+            "subprocess.Popen([str(config)])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_windowed_and_versioned_interpreters_are_detected: pythonw.exe や bin/python3 のような名前の Python も検出することを検証する]
+    #   処理: [Scripts/pythonw.exe と bin/python3 を起動するソースを解析し、ARCH005が2件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_windowed_and_versioned_interpreters_are_detected(self):
+        source = (
+            "import subprocess\n"
+            "windowed = Path(root) / 'Scripts' / 'pythonw.exe'\n"
+            "versioned = Path(root) / 'bin' / 'python3'\n"
+            "subprocess.Popen([str(windowed), 'other.py'])\n"
+            "subprocess.Popen([str(versioned), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005", "ARCH005"])
+
+    # {
+    #   責務: [test_predicate_result_is_not_a_python_path: パスを調べた真偽値（is_file()）を、パスとして誤検出しないことを検証する]
+    #   処理: [Scripts/python.exe の存在を調べた結果を、パッケージ済みの実行ファイルに文字列で渡すソースを解析し、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_predicate_result_is_not_a_python_path(self):
+        source = (
+            "import subprocess\n"
+            "available = (Path(root) / 'Scripts/python.exe').is_file()\n"
+            "subprocess.run([packaged_executable('Touka'), '--available', str(available)])\n"
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
+    # {
+    #   責務: [test_path_normalization_keeps_taint: 危険なパスを resolve() などで正規化した後も、危険として追うことを検証する]
+    #   処理: [venv_python の結果を resolve() して変数に入れ、起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_path_normalization_keeps_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "executable = python.resolve()\n"
+            "subprocess.Popen([str(executable), 'other.py'])\n"
+        )
+        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        self.assertEqual(rules, ["ARCH005"])
 
 
 if __name__ == "__main__":

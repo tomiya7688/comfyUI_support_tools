@@ -66,6 +66,9 @@ def _read_link_target(link: Path) -> Path:
 
 
 def _is_reparse_point(path: Path) -> bool:
+    # Windows ではジャンクションなどの再解析ポイント、POSIX では symlink をリンクとみなす
+    if os.name != "nt":
+        return path.is_symlink()
     try:
         attributes = getattr(path.lstat(), "st_file_attributes", 0)
     except OSError:
@@ -156,6 +159,8 @@ def _create_directory_link(link: Path, target: Path) -> None:
 def _remove_directory_link(link: Path) -> None:
     if os.name == "nt" and _is_reparse_point(link):
         os.rmdir(link)
+    elif link.is_symlink():
+        link.unlink()
     elif link.is_dir():
         os.rmdir(link)
     else:

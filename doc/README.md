@@ -25,6 +25,7 @@
 | [Character Registry Profile schema](character_registry/profile_schema.md) | [Character Registry Profile Schema](character_registry/profile-schema.en.md) |
 | [処理設定契約（GUI状態との分離）](gui/settings_contract.md) | [Processing Settings Contract](en/settings_contract.md) |
 | [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
+| [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
 
 ### 既存文書の移行
 
@@ -58,4 +59,5 @@ Project-owned README files and documentation are maintained in both Japanese and
 ### Legacy migration
 
 Some existing documents currently exist in only one language. They will be paired progressively after content review rather than being replaced by unchecked bulk machine translation.
-When a legacy unpaired document is substantively changed, adding/updating its Japanese-English pair is part of the same PR.
+When a legacy unpaired document is substantively changed, adding/updating its Japanese-English pair is part of the same PR.
+| [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |

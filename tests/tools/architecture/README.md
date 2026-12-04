@@ -25,6 +25,7 @@ ARCH005 is a static, name-based approximation that runs per scope. The following
 - Only `contextlib.suppress(...)` is treated as suppressing an exception. Another context manager whose `__exit__` suppresses an exception is not known statically, so code after such a block is not reached by the exception path.
 - In a chained assignment (`a = b[...] = value`), a later target's subscript or attribute expression is evaluated against the state from before the statement, so a name rebound by an earlier target in the same statement may be read with its old value.
 - A path-producing call that wraps an argument (for example `' '.join([str(python), (python := 'other.py')])`) reconstructs the argument's taint from the final bindings, so an interpreter captured earlier in the argument may be missed.
+- An exception-type expression that rebinds a name is evaluated, but the binding is not carried into the following `except` handlers when the exception does not match. An interpreter captured there may therefore be missed by a later handler.
 
 # アーキテクチャ境界テスト（日本語）
 
@@ -53,3 +54,4 @@ ARCH005 は、関数の範囲ごとに名前で追う静的な近似です。次
 - 例外を抑止する文脈マネージャは、`contextlib.suppress(...)` だけを扱う。他の文脈マネージャの `__exit__` が例外を抑止するかは静的には分からないため、抑止された後の経路は追わない。
 - 連鎖代入（`a = b[...] = value`）では、後の対象の添字や属性の式を、文の前の状態で評価する。そのため、同じ文で先の対象が束縛し直した名前を、古い値のまま読むことがある。
 - 引数を包むパスを作る呼び出し（例: `' '.join([str(python), (python := 'other.py')])`）では、引数の危険を最後の束縛から組み直す。そのため、引数の中で先に取った実行環境の Python を見逃すことがある。
+- 例外の型の式で名前を付け替えても、例外が一致しない時はその束縛を後続の `except` へ引き継がない。そのため、後のハンドラで使う実行環境の Python を見逃すことがある。

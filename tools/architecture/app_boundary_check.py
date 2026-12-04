@@ -322,6 +322,19 @@ def _bind(state: frozenset[str], target: ast.AST, tainted: bool) -> frozenset[st
 
 
 # {
+#   責務: [_bind_target: 代入の対象の中の式を調べてから、対象へ危険を束縛する（for・with・内包表記の対象で起動を取りこぼさないため）]
+#   処理: [1: 対象の中の式（添字・属性の基の式と添字）を評価の順に調べる, 2: 調べた後の状態へ危険を束縛する]
+#   引数: [state: 束縛の前の危険な名前の集合, target: 束縛する対象の式, tainted: 値が危険かどうか, flow: 解析中の状態]
+#   戻り値: [frozenset[str]: 束縛した後の危険な名前の集合]
+#   補足: [対象の式は各反復・各要素の代入の時点で評価されるので、束縛の前に調べる]
+# }
+def _bind_target(
+    state: frozenset[str], target: ast.AST, tainted: bool, flow: _Flow
+) -> frozenset[str]:
+    return _bind(_scan_target(target, state, flow), target, tainted)
+
+
+# {
 #   責務: [expression_tainted: 式の値が、危険な Python のパスを受け取っているかを判定する]
 #   処理: [1: 式の中で、危険な名前が値として使われていれば真, 2: 式の中に venv のパスが直接書かれていれば真]
 #   引数: [node: 調べる式, state: その時点で危険な名前の集合]
@@ -581,12 +594,14 @@ def _comprehension_run(
     result_tainted = False
     # 繰り返しは前の回の効果を引き継ぐので、危険が増えなくなるまで、条件と要素を書かれた順に調べる
     while True:
-        current = _bind(body_in, first.target, first_tainted)
+        current = _bind_target(body_in, first.target, first_tainted, flow)
         for condition in first.ifs:
             current = _scan_expression(condition, current, flow) or frozenset()
         for generator in generators[1:]:
             current = _scan_expression(generator.iter, current, flow) or frozenset()
-            current = _bind(current, generator.target, _value_tainted(generator.iter, current))
+            current = _bind_target(
+                current, generator.target, _value_tainted(generator.iter, current), flow
+            )
             for condition in generator.ifs:
                 current = _scan_expression(condition, current, flow) or frozenset()
         for element in elements:
@@ -1069,7 +1084,7 @@ def _run_loop(
         if target is None:
             body_in = _scan_expression(header, head, flow)
         elif head is not None:
-            body_in = _bind(head, target, iterable_tainted)
+            body_in = _bind_target(head, target, iterable_tainted, flow)
         else:
             body_in = None
         body_out = _run_block(loop.body, body_in, flow)
@@ -1108,7 +1123,7 @@ def _run_with(
         inner = _scan_expression(item.context_expr, inner, flow)
         if inner is not None and item.optional_vars is not None:
             tainted = _value_tainted(item.context_expr, inner)
-            inner = _bind(inner, item.optional_vars, tainted)
+            inner = _bind_target(inner, item.optional_vars, tainted, flow)
     # 本体の途中で投げた例外を、with の外へ抑止されて続く経路として集める（contextlib.suppress の場合）
     body_seen: set[str] = set(inner) if inner is not None else set()
     flow.tries.append(body_seen)

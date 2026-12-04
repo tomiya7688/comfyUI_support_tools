@@ -1385,6 +1385,53 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_for_target_subscript_expression_is_scanned: for の対象の添字の中の起動を、反復の代入の時点で数えることを検証する]
+    #   処理: [venv_python を束縛し、for の対象の添字の中で起動する文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_for_target_subscript_expression_is_scanned(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "commands = {}\n"
+            "for commands[subprocess.Popen([str(python)])] in [0]:\n"
+            "    pass\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_with_target_attribute_expression_is_scanned: with の対象の属性の基の式の中の起動を、束縛の時点で数えることを検証する]
+    #   処理: [venv_python を束縛し、with の as の対象の添字の中で起動する文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_with_target_expression_is_scanned(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "c = {}\n"
+            "with open('x') as c[subprocess.Popen([str(python)])]:\n"
+            "    pass\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_comprehension_target_expression_is_scanned: 内包表記の対象の添字の中の起動を数えることを検証する]
+    #   処理: [venv_python を束縛し、内包表記の for の対象の添字の中で起動する式を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_comprehension_target_expression_is_scanned(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "commands = {}\n"
+            "[0 for commands[subprocess.Popen([str(python)])] in [0]]\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

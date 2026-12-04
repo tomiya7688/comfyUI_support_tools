@@ -12,7 +12,7 @@ The Japanese version is at [学習データのタグ選別.md](../学習デー�
 
 ### Summary
 
-This design adds a way to train only on dataset images that have specified tags. Three training paths are in scope: Touka's Fashionpedia segmentation training, the character registry's tagged dataset (caption tags), and LoRA training when it is added. All three use one matching rule, and the matching count is shown before training starts. If no image matches, training does not start and an error is returned.
+This design adds a way to train only on dataset images that have specified tags. Three training paths are in scope: Touka's Fashionpedia segmentation training, the character registry's tagged dataset (caption tags), and future training: LoRA, nuno SDXL training, or fine-tuning. All three use one matching rule, and the matching count is shown before training starts. If no image matches, training does not start and an error is returned.
 
 ### Goals
 
@@ -34,7 +34,7 @@ The source of tags depends on the training path.
 | --- | --- | --- |
 | Touka Fashionpedia segmentation | Category names of COCO-style annotations (for example `shirt`) | Annotation categories are used for training, but there is no per-image filter (only `--max-samples`) |
 | Character registry tagged dataset | Sidecar captions (comma-separated), read by `read_tagged_dataset` | Can be read, but there is no selection when exporting for training |
-| LoRA training | Either of the above | Not implemented (roadmap priority -3) |
+| LoRA training; nuno SDXL training or fine-tuning | Either of the above; captions (comma-separated) | Not implemented (no training code yet; LoRA is roadmap priority -3) |
 
 For Touka training, caption tags are not used. Category names are treated as per-image tags.
 
@@ -80,12 +80,13 @@ Touka is a separate application running in its own venv, so it does not import t
 
 - Use each asset's `tags` from `read_tagged_dataset`. These tags are already split and normalized from the caption.
 - The selection result is a list written for training input (pairs of image path and caption path).
-- The consumer of that list is decided in the LoRA stage. Until then, the scope ends at saving the selection list.
+- The consumer of that list is decided in the LoRA and SDXL stage. Until then, the scope ends at saving the selection list.
 
-### Application to LoRA training (later)
+### Application to LoRA, SDXL training, and fine-tuning (later)
 
-- LoRA training receives the same format as the selection list above as its input.
-- When LoRA training is implemented, it accepts this list as input. This design fixes only the list format.
+- LoRA, nuno SDXL training, and fine-tuning receive the same format as the selection list above as input.
+- Each trainer reads captions only for the images in the list. Images outside the condition are never read.
+- When they are implemented, they accept this list as input. This design fixes only the list format.
 
 ### Saving settings
 
@@ -96,7 +97,7 @@ Touka is a separate application running in its own venv, so it does not import t
 
 1. Stage 1: implement the matching rule on the Touka side and add the CLI options for Fashionpedia training. Fix the rule with tests.
 2. Stage 2: add saving of the selection list for the character registry's tagged dataset.
-3. Stage 3: when LoRA training is implemented, accept the selection list as input.
+3. Stage 3: when LoRA training, nuno SDXL training, or fine-tuning is implemented, accept the selection list as input.
 4. Stage 4: allow the condition to be set from the GUI.
 
 ### Test plan

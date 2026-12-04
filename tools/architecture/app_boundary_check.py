@@ -1256,17 +1256,24 @@ def _run_try(
     handler_seen: set[str] = set(handler_in)
     flow.tries.append(handler_seen)
     out = _run_block(statement.orelse, body_out, flow) if statement.orelse else body_out
+    # except* は、一致した節のすべてが順に実行されうるので、前の節の本体で増えた危険を後の節へ渡す。通常の except は1つだけ実行される
+    is_star = isinstance(statement, getattr(ast, "TryStar", ()))
+    carried: frozenset[str] = frozenset()
     for handler in statement.handlers:
+        base = handler_in | carried if is_star else handler_in
         # except の型の式は、例外を捕まえる時に評価されるので、例外側の状態で調べてから本体を調べる
         handler_state = (
-            _scan_expression(handler.type, handler_in, flow) or frozenset()
+            _scan_expression(handler.type, base, flow) or frozenset()
             if handler.type is not None
-            else handler_in
+            else base
         )
         # as の名前は、例外の値で置き換わるので、同じ名前の既存の危険を引き継がない
         if handler.name is not None:
             handler_state = frozenset(handler_state - {handler.name})
-        out = _join(out, _run_block(handler.body, handler_state, flow))
+        handler_out = _run_block(handler.body, handler_state, flow)
+        out = _join(out, handler_out)
+        if is_star and handler_out is not None:
+            carried = carried | handler_out
     flow.tries.pop()
     exceptional = frozenset(handler_seen)
     pending = (frame.breaks, frame.continues) if frame is not None else (None, None)

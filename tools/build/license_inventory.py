@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+import sysconfig
 from importlib.metadata import Distribution, PackageNotFoundError, distribution, distributions
 from pathlib import Path, PurePosixPath
 
@@ -107,6 +108,22 @@ _EXTERNAL_COMPONENTS = (
 )
 
 
+# {
+#   責務: 実行環境の site-packages ディレクトリを返す。
+#   処理: [
+#     1: sysconfig の purelib を返す（Windows では従来の sys.prefix/Lib/site-packages と同じ場所）
+#   ]
+#   引数: []
+#   戻り値: [site-packages の Path]
+#   副作用: なし
+#   エラー: なし
+#   補足: Linux の venv では lib/pythonX.Y/site-packages を指すため、Windows 固定の配置を前提にしない。
+# }
+def _site_packages() -> Path:
+    # 実行環境の純Pythonパッケージの配置先を、OS の配置規則に合わせて返す
+    return Path(sysconfig.get_path("purelib"))
+
+
 def _external_components() -> list[dict]:
     return [
         {
@@ -125,7 +142,7 @@ def _external_components() -> list[dict]:
 
 
 def _runtime_dependency_names(root: Path) -> list[str]:
-    site_packages = Path(sys.prefix) / "Lib" / "site-packages"
+    site_packages = _site_packages()
     available = {
         canonicalize_name(item.metadata["Name"]): item
         for item in distributions(path=[str(site_packages)])
@@ -407,7 +424,7 @@ def collect_license_inventory(
     """Copy Python/Tcl and runtime package licenses and emit resolved metadata."""
     root = root.resolve()
     distribution_dir = distribution_dir.resolve()
-    site_packages = Path(sys.prefix) / "Lib" / "site-packages"
+    site_packages = _site_packages()
     components = []
 
     python_license = Path(sys.base_prefix) / "LICENSE.txt"

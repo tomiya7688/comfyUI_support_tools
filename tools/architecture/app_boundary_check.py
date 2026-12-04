@@ -685,9 +685,15 @@ def _comprehension_run(
     flow.aliases = saved_aliases
     # 内包表記は1回も回らないかもしれないので、実行前の危険と繰り返しで変わった危険を合わせる（対象の名前は外へ残さない）
     # 反復対象の名前が対象と同じ（for commands in commands）なら、その名前は外の容器を指すので、中の変更を外に残す
-    sources = {
-        generator.iter.id for generator in generators if isinstance(generator.iter, ast.Name)
-    }
+    # 反復対象が前の内包表記の対象（同じ内包表記の中の名前）を指す時は、外の容器ではないので元にしない
+    sources: set[str] = set()
+    earlier: set[str] = set()
+    for generator in generators:
+        if isinstance(generator.iter, ast.Name) and generator.iter.id not in earlier:
+            sources.add(generator.iter.id)
+        earlier.update(
+            leaf.id for leaf in _target_leaves(generator.target) if isinstance(leaf, ast.Name)
+        )
     after = frozenset(set(state) | (set(body_in) - (targets - sources)))
     return after, result_tainted
 
@@ -998,6 +1004,12 @@ def _alias_groups(scope: ast.AST) -> dict[str, frozenset[str]]:
             targets = [node.target]
         else:
             continue
+        # 属性への代入（holder.command = x）は、受け手の対象と代入された名前を結ぶ（属性の中身の変更が受け手へ伝わる）
+        if isinstance(node.value, ast.Name):
+            for target in targets:
+                if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name):
+                    links.setdefault(target.value.id, set()).add(node.value.id)
+                    links.setdefault(node.value.id, set()).add(target.value.id)
         names = [target.id for target in targets if isinstance(target, ast.Name)]
         if isinstance(node.value, ast.Name):
             names.append(node.value.id)

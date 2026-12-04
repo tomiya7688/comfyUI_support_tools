@@ -2009,6 +2009,39 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_attribute_assigned_alias_reaches_launch: 属性へ代入した可変の容器への追加が、属性を通した起動に届くことを検証する]
+    #   処理: [空の容器を変数に入れ、属性へ代入してから、変数へ venv_python を追加し、属性の値で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。属性への代入も、受け手と代入された名前を結ぶ]
+    # }
+    def test_attribute_assigned_alias_reaches_launch(self):
+        source = (
+            "import subprocess\n"
+            "command = []\n"
+            "holder.command = command\n"
+            "command.append(str(venv_python(root)))\n"
+            "subprocess.Popen(holder.command)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_comprehension_local_iterable_does_not_leak_taint: 内包表記の中で前の対象を反復しても、外の同名の変数の危険を失わせず、内包表記の中の危険を外へ残さないことを検証する]
+    #   処理: [外の名前を安全な値にし、内包表記の中で venv_python を反復する対象へ束縛してから、外の名前で起動するソースを解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。前の対象を指す反復対象は、外の容器ではないので危険を外へ残さない]
+    # }
+    def test_comprehension_local_iterable_does_not_leak_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "letters = [c for python in [str(venv_python(root))] for c in python]\n"
+            "subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

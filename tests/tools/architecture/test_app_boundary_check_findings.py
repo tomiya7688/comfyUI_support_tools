@@ -1991,6 +1991,24 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_irrefutable_match_case_drops_unmatched_taint: ガードのない全てを受ける case の後は、どの case にも一致しない経路の危険を残さないことを検証する]
+    #   処理: [Python のパスを名前に入れてから、case _ だけの match で同じ名前を別の実行ファイルに置き換え、その名前で起動するソースを解析し、ARCH005 が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。case _ は必ず一つの本体を実行するので、置き換えられない経路の危険は残さない]
+    # }
+    def test_irrefutable_match_case_drops_unmatched_taint(self):
+        source = (
+            "import subprocess\n"
+            "python = venv_python(root)\n"
+            "match mode:\n"
+            "    case _:\n"
+            "        python = packaged_executable('Touka')\n"
+            "subprocess.Popen([str(python)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

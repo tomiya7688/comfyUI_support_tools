@@ -1388,7 +1388,8 @@ def _run_match(
         statement.subject, state if state is not None else frozenset(), flow
     )
     subject_state = None if state is None else scanned_state
-    out = subject_state
+    # 一致した case の本体の後の状態だけを集める（一致しない経路は fallthrough で扱う）
+    out: frozenset[str] | None = None
     fallthrough: frozenset[str] | None = None
     for case in statement.cases:
         case_state = _bind_captures(_join(subject_state, fallthrough), case.pattern, tainted)
@@ -1397,6 +1398,13 @@ def _run_match(
         )
         out = _join(out, _run_block(case.body, guard_state, flow))
         fallthrough = _join(fallthrough, guard_state)
+        # ガードのない全てを受ける case（case _: や case x:）の後は、どの case にも一致しない経路がないので、ここで打ち切る
+        if (
+            case.guard is None
+            and isinstance(case.pattern, ast.MatchAs)
+            and case.pattern.pattern is None
+        ):
+            return out
     return _join(out, fallthrough)
 
 

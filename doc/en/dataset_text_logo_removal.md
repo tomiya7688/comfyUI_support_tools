@@ -12,7 +12,7 @@ The Japanese version is at [データセットのロゴ・文字除去.md](../�
 
 ### Summary
 
-This design adds a function that removes the kinds of elements the user selects with checkboxes from images in a folder. The kinds are registered in a list, such as "logo" and "text (including speech-bubble dialogue)", so new kinds can be added later. Each selected kind has its own detection method. Original images are never overwritten; cleaned images go to a separate output folder. A report records which region was removed, under which kind, and by which method.
+This design adds a function that removes the kinds of elements the user selects with checkboxes from images in a folder. The kinds are registered in a list, such as "logo" and "text (including speech-bubble dialogue)", so new kinds can be added later. Each selected kind has its own detection method. Original images are never overwritten; cleaned images go to a separate output folder. A report records which region was removed, under which kind, and by which method. The same tool can also move low-quality images to a candidate folder for exclusion. Exclusion never deletes images, and the report records judgement values and thresholds without claiming that an image is truly low quality.
 
 ### Goals
 
@@ -35,10 +35,24 @@ In the GUI, targets are chosen with checkboxes. On the CLI, they are chosen by k
 | `manual` | Manually selected area | User-drawn mask | Stage 1 |
 | `text` | Text (including speech-bubble dialogue) | Text detection | Stage 2 |
 | `logo` | Logo | Logo detection (whether watermarks and signatures are included depends on the detector's training scope) | Stage 3 |
+| `quality` | Low-quality image (exclude) | Metrics (blur, exposure, resolution, and so on), plus optional AI judgement | Stage 2 (metrics), Stage 3 (AI judgement) |
 
 - Kinds are a registered list of detector and label pairs. A new kind is added by registering one more pair, without changing the main processing.
+- `quality` does not remove elements. It moves whole images to a candidate folder.
 - Future candidates (dates, specific signatures, and so on) are listed only as candidates. They are registered when each detector is ready, and are not implemented in this design.
 - "Manually selected area" is a common kind for removing regions that fit none of the other kinds.
+
+### Exclusion of low-quality images
+
+- Purpose: reduce the effort of a person reviewing every image when removing low-quality images from a dataset. This is not proof of low quality; it is an aid that proposes candidates for exclusion.
+- Action: images are not deleted. They are moved (or copied, if chosen) to a candidate folder. The moved list is kept, so every move can be reverted.
+- Methods:
+  - Metrics (stage 2, classical image processing): blur (variance of the Laplacian), exposure (nearly black or white), resolution (shorter side below a threshold), nearly single-colored images, and identical or near-identical images (perceptual hash).
+  - AI judgement (stage 3, optional): a score from a learned quality model. Used only when the user enables it.
+- Thresholds: defaults are in settings, and the user can change them. They are not fixed, because suitable values differ by dataset.
+- Report: for each candidate, record the method used, the judgement values (blur value, score, and so on), the threshold, and the reason.
+- Limits: deliberately blurred styles and dark compositions can also become candidates. The workflow assumes errors, so a person reviews the candidate list.
+- Reproducibility: the report records the method, thresholds, and model name, so the same run can be repeated under the same conditions.
 
 ### Processing flow
 
@@ -104,8 +118,8 @@ flowchart TD
 ### Staged implementation
 
 1. Stage 1: the kind registry, the `manual` kind, inpainting, saving, and reporting.
-2. Stage 2: register the `text` kind, including dialogue inside speech bubbles.
-3. Stage 3: register the `logo` kind, plus optional learned inpainting.
+2. Stage 2: register the `text` kind, including dialogue inside speech bubbles, and metrics-based `quality` exclusion.
+3. Stage 3: register the `logo` kind, AI judgement for `quality`, and optional learned inpainting.
 4. Stage 4: a GUI with checkbox selection, and per-region accept or reject.
 
 ### Test plan
@@ -116,12 +130,16 @@ flowchart TD
 - Inpainting: on a synthetic image with drawn text, the text inside the mask is gone after re-detection.
 - Report: kind, regions, method, confidence, and warnings are present.
 - Originals: the hash of each original image is the same before and after processing.
+- Exclusion: low-quality images are not deleted, they move to the candidate folder, and the move list is kept.
+- Metrics: on synthetic black, single-colored, and blurred images, the corresponding metric exceeds its threshold.
+- Judgement values: the report keeps judgement values, thresholds, and reasons.
 
 ### Completion criteria
 
 - Only the selected kinds are detected and removed, and each report entry's `kind` holds the kind key.
 - Originals are unchanged, and cleaned images are saved to the output folder.
 - On a synthetic test image, text inside the mask is confirmed removed by re-detection.
+- Low-quality images are moved to the candidate folder, not deleted, and the report keeps judgement values and thresholds.
 
 ### Decisions and rationale
 
@@ -129,3 +147,5 @@ flowchart TD
 - Kinds are registered in a list: a new kind can be added without changing the main processing.
 - Originals are never overwritten: wrong removals can be undone.
 - Stage 1 uses user-drawn areas and classical processing: it verifies the save and report mechanism before adding heavy dependencies.
+- Quality judgement proposes candidates rather than proving quality: both metrics and AI can misjudge, so a person reviews the list.
+- Exclusion moves rather than deletes: wrong exclusions can be reverted.

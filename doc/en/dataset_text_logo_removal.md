@@ -2,6 +2,8 @@
 
 [日本語](../データセットのロゴ・文字除去.md) | [English](#english)
 
+Detailed design: [dataset_text_logo_removal_detailed.md](dataset_text_logo_removal_detailed.md)
+
 ## 日本語
 
 The Japanese version is at [データセットのロゴ・文字除去.md](../データセットのロゴ・文字除去.md).

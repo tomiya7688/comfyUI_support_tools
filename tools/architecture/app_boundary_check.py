@@ -1468,7 +1468,8 @@ def _is_safe_replacement(call: ast.Call) -> bool:
     if not names or len(names) != len(values):
         return False
     if call.func.attr == "with_suffix":
-        return all(name.lower() not in {".exe", ""} for name in names)
+        # 数字で始まる拡張子（.11）は、python3.11 の版の部分を残して別の版の Python 名になりうるので安全と見ない
+        return all(name.lower() not in {".exe", ""} and not name[1:2].isdigit() for name in names)
     return not any(_is_python_binary_name(name) for name in names)
 
 

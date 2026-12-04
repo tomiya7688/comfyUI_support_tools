@@ -1942,6 +1942,23 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_versioned_suffix_keeps_interpreter_taint: 版の数字の拡張子への置換でも、Python の実行ファイルの危険が残ることを検証する]
+    #   処理: [python3.11 のパスを with_suffix で数字の拡張子に置き換えて起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。数字で始まる拡張子は、版の部分を残して別の Python 名になりうる]
+    # }
+    def test_versioned_suffix_keeps_interpreter_taint(self):
+        source = (
+            "import subprocess\n"
+            "from pathlib import Path\n"
+            "python = Path('/tmp/venv/bin/python3.11')\n"
+            "exe = python.with_suffix('.11')\n"
+            "subprocess.Popen([str(exe)])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
 
 if __name__ == "__main__":
     unittest.main()

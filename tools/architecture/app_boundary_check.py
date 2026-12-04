@@ -81,12 +81,7 @@ def is_venv_python_source(value: ast.AST) -> bool:
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] == "venv_python":
         return True
     if isinstance(value, ast.Constant) and isinstance(value.value, str):
-        # コマンドの文字列（"/venv/bin/python other.py" や引用符付きの Windows のパス）は、先頭の語が実行ファイルなので、その語も調べる
-        tokens = value.value.split()
-        # 先頭の語がパス（区切りを含む）の時だけ調べる。「python.exe was not found」のような文は、実行ファイルのパスではない
-        is_path_word = bool(tokens) and ("/" in tokens[0] or "\\" in tokens[0])
-        first = [tokens[0].strip("\"'")] if is_path_word else []
-        return is_python_path_text([value.value]) or is_python_path_text(first)
+        return is_python_path_text([value.value])
     # パスを作る呼び出しだけを見る。is_file() のような真偽値を返す呼び出しは、パスではないので数えない
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
         return False
@@ -492,6 +487,32 @@ def _scan(node: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]
 
 
 # {
+#   責務: [_is_shell_command_with_python: シェル経由の起動で、直書きのコマンドの先頭の語が Python のパスかを判定する]
+#   処理: [1: shell=True の引数があるか調べる, 2: 先頭の引数が文字列の定数か調べる, 3: その先頭の語が区切りを含むパスで、Python の実行ファイルなら真]
+#   引数: [node: 起動の呼び出しの構文ノード]
+#   戻り値: [bool: シェル経由で Python のパスを起動するコマンドなら真]
+#   補足: [変数に入れたコマンドの文字列は、ここでは見ない（既知の制限）。引数として渡す普通の文字列まで危険にしないため、起動の引数ではなく shell=True の直書きだけを見る]
+# }
+def _is_shell_command_with_python(node: ast.Call) -> bool:
+    shell = any(
+        keyword.arg == "shell"
+        and isinstance(keyword.value, ast.Constant)
+        and keyword.value.value is True
+        for keyword in node.keywords
+    )
+    if not shell or not node.args:
+        return False
+    command = node.args[0]
+    if not (isinstance(command, ast.Constant) and isinstance(command.value, str)):
+        return False
+    tokens = command.value.split()
+    # 先頭の語が区切りを含むパスの時だけ調べる。「python.exe was not found」のような文は、実行ファイルのパスではない
+    if not tokens or not ("/" in tokens[0] or "\\" in tokens[0]):
+        return False
+    return is_python_path_text([tokens[0].strip("\"'")])
+
+
+# {
 #   責務: [_scan_call: 呼び出しを評価の順に調べ、起動の判定と容器への追加を行う]
 #   処理: [1: 関数の式を調べる, 2: 引数を左から順に調べ、各引数は調べた時点の危険で記録する, 3: 起動なら、危険な引数があれば記録する, 4: 容器への追加なら、危険な引数の時に別名も危険にする]
 #   引数: [node: 呼び出しの構文ノード, running: 呼び出しの前の危険な名前の集合, flow: 解析中の状態]
@@ -506,7 +527,7 @@ def _scan_call(node: ast.Call, running: frozenset[str], flow: _Flow) -> frozense
         tainted_arguments.append(tainted)
         # 引数の評価の途中で例外が起きうるので、引数を評価した後の状態を try の記録へ残す
         _record(flow, current)
-    if is_launch_call(node) and any(tainted_arguments):
+    if is_launch_call(node) and (any(tainted_arguments) or _is_shell_command_with_python(node)):
         flow.flagged[id(node)] = node
     name = _mutated_name(node)
     if name is not None and any(tainted_arguments):
@@ -1056,7 +1077,11 @@ def _run_statement(
     statement: ast.stmt, state: frozenset[str] | None, flow: _Flow
 ) -> frozenset[str] | None:
     if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        return _scan_definition(statement, state, flow)
+        scanned = _scan_definition(statement, state, flow)
+        if scanned is None:
+            return None
+        # 定義は名前に新しい値（関数・クラス）を束縛するので、前の危険は残さない
+        return _bind(scanned, ast.Name(id=statement.name, ctx=ast.Store()), False)
     if isinstance(statement, ast.If):
         test_state = _scan_expression(statement.test, state, flow)
         then_out = _run_block(statement.body, test_state, flow)

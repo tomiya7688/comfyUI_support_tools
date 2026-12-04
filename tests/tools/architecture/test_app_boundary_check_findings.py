@@ -1830,9 +1830,7 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
     # }
     def test_shell_command_string_executable_is_classified(self):
         source = (
-            "import subprocess\n"
-            "command = '/tmp/venv/bin/python other.py'\n"
-            "subprocess.Popen(command, shell=True)\n"
+            "import subprocess\nsubprocess.Popen('/tmp/venv/bin/python other.py', shell=True)\n"
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
@@ -1863,6 +1861,38 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
             "subprocess.Popen(commands[0])\n"
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_message_argument_starting_with_python_path_is_clean: 起動するプログラムの引数の文字列が Python のパスで始まっても、ARCH005 にならないことを検証する]
+    #   処理: [パッケージ済みの実行ファイルに、Python のパスで始まるメッセージを引数として渡す文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。シェル経由の判定を、shell=True の直書きの起動だけに限る]
+    # }
+    def test_message_argument_starting_with_python_path_is_clean(self):
+        source = (
+            "import subprocess\n"
+            "subprocess.Popen([packaged_executable('Touka'), '--message', '/tmp/venv/bin/python was not found'])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
+    # {
+    #   責務: [test_definition_replaces_stale_interpreter_taint: 同じ名前の関数の定義が、前の危険な値を置き換えることを検証する]
+    #   処理: [venv のパスを入れた名前を、同じ名前の関数の定義で置き換えてから、パッケージ済みの実行ファイルとその名前を起動する文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。定義は名前に新しい値を束縛する]
+    # }
+    def test_definition_replaces_stale_interpreter_taint(self):
+        source = (
+            "import subprocess\n"
+            "root = 1\n"
+            "command = [str(venv_python(root))]\n"
+            "def command():\n"
+            "    pass\n"
+            "subprocess.Popen([packaged_executable('Touka'), str(command)])\n"
+        )
+        self.assertEqual(self._rules(source), [])
 
 
 if __name__ == "__main__":

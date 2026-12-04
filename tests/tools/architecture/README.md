@@ -26,6 +26,7 @@ ARCH005 is a static, name-based approximation that runs per scope. The following
 - In a chained assignment (`a = b[...] = value`), a later target's subscript or attribute expression is evaluated against the state from before the statement, so a name rebound by an earlier target in the same statement may be read with its old value.
 - A path-producing call that wraps an argument (for example `' '.join([str(python), (python := 'other.py')])`) reconstructs the argument's taint from the final bindings, so an interpreter captured earlier in the argument may be missed.
 - An exception-type expression that rebinds a name is evaluated, but the binding is not carried into the following `except` handlers when the exception does not match. An interpreter captured there may therefore be missed by a later handler.
+- Only a direct string literal passed with `shell=True` is checked for a Python interpreter path in its first token. A command string held in a variable and then passed with `shell=True` is not classified, so `cmd = '/tmp/venv/bin/python other.py'; subprocess.Popen(cmd, shell=True)` may be missed. Checking every string constant would also flag ordinary message arguments, so this case is accepted as a known limit.
 
 # アーキテクチャ境界テスト（日本語）
 
@@ -55,3 +56,4 @@ ARCH005 は、関数の範囲ごとに名前で追う静的な近似です。次
 - 連鎖代入（`a = b[...] = value`）では、後の対象の添字や属性の式を、文の前の状態で評価する。そのため、同じ文で先の対象が束縛し直した名前を、古い値のまま読むことがある。
 - 引数を包むパスを作る呼び出し（例: `' '.join([str(python), (python := 'other.py')])`）では、引数の危険を最後の束縛から組み直す。そのため、引数の中で先に取った実行環境の Python を見逃すことがある。
 - 例外の型の式で名前を付け替えても、例外が一致しない時はその束縛を後続の `except` へ引き継がない。そのため、後のハンドラで使う実行環境の Python を見逃すことがある。
+- `shell=True` で渡す文字列リテラルだけ、先頭のトークンに Python の実行環境のパスがないかを確認する。変数に入れたコマンド文字列を `shell=True` で渡す場合は分類しない。そのため、`cmd = '/tmp/venv/bin/python other.py'; subprocess.Popen(cmd, shell=True)` を見逃すことがある。すべての文字列定数を確認すると通常のメッセージ引数も危険と判定するため、この場合は既知の限界として受け入れる。

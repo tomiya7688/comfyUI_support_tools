@@ -1894,6 +1894,54 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), [])
 
+    # {
+    #   責務: [test_quoted_shell_path_with_spaces_is_classified: 空白を含む引用符付きの venv のパスをシェル経由で起動する文で、ARCH005 が1件出ることを検証する]
+    #   処理: [引用符で囲んだ空白入りのパスで Python を起動するシェル文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。先頭の語を空白で割らず、引用符の中を1語として扱う]
+    # }
+    def test_quoted_shell_path_with_spaces_is_classified(self):
+        source = (
+            "import subprocess\n"
+            "subprocess.Popen('\"/tmp/venv with space/bin/python\" other.py', shell=True)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_subscript_extracted_alias_reaches_container_launch: 添字で取り出した可変の別名への追加が、元の容器を起動する行に届くことを検証する]
+    #   処理: [容器の要素を別名に代入し、別名へ venv_python を追加してから、元の容器で起動するソースを解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [Codex の P2 指摘への対応。添字で取り出した名前を、取り出し元の容器と結ぶ]
+    # }
+    def test_subscript_extracted_alias_reaches_container_launch(self):
+        source = (
+            "import subprocess\n"
+            "commands = [[]]\n"
+            "command = commands[0]\n"
+            "command.append(str(venv_python(root)))\n"
+            "subprocess.Popen(commands[0])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_safe_subscript_alias_is_clean: 添字で取り出した別名に安全な値を入れても、ARCH005 にならないことを検証する]
+    #   処理: [容器の要素を別名に代入し、別名へ安全な値を追加してから、容器で起動するソースを解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    #   補足: [添字の結びつけが、無関係な値まで危険にしないことの対照]
+    # }
+    def test_safe_subscript_alias_is_clean(self):
+        source = (
+            "import subprocess\n"
+            "commands = [[]]\n"
+            "command = commands[0]\n"
+            "command.append('git')\n"
+            "subprocess.Popen(commands[0])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

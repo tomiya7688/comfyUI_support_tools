@@ -4,6 +4,7 @@ import argparse
 import ast
 import json
 import re
+import shlex
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -505,7 +506,11 @@ def _is_shell_command_with_python(node: ast.Call) -> bool:
     command = node.args[0]
     if not (isinstance(command, ast.Constant) and isinstance(command.value, str)):
         return False
-    tokens = command.value.split()
+    # 引用符で囲んだ空白入りのパスを1語として扱う（posix=False で引用符と区切りの\を残す）
+    try:
+        tokens = shlex.split(command.value, posix=False)
+    except ValueError:
+        tokens = command.value.split()
     # 先頭の語が区切りを含むパスの時だけ調べる。「python.exe was not found」のような文は、実行ファイルのパスではない
     if not tokens or not ("/" in tokens[0] or "\\" in tokens[0]):
         return False
@@ -996,6 +1001,9 @@ def _alias_groups(scope: ast.AST) -> dict[str, frozenset[str]]:
         names = [target.id for target in targets if isinstance(target, ast.Name)]
         if isinstance(node.value, ast.Name):
             names.append(node.value.id)
+        # 添字で取り出した値（x = container[0]）は、取り出し元の容器の要素なので、その容器の名前と結ぶ
+        if isinstance(node.value, ast.Subscript) and isinstance(node.value.value, ast.Name):
+            names.append(node.value.value.id)
         # 並び・組・集合の値（[x]・(x, y)）は、中に書いた名前の容器を含むので、対象の名前と中の名前を結ぶ（中身の変更が容器へ伝わる）
         if isinstance(node, ast.Assign) and isinstance(node.value, (ast.List, ast.Tuple, ast.Set)):
             for name in names:

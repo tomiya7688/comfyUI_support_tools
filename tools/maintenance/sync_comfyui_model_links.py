@@ -65,6 +65,18 @@ def _read_link_target(link: Path) -> Path:
     return target.resolve(strict=False)
 
 
+# {
+#   責務: パスが Windows の再解析ポイント、または POSIX の symlink かを判定する。
+#   処理: [
+#     1: POSIX では path.is_symlink() を返す
+#     2: Windows では lstat の st_file_attributes に再解析ポイントのビットがあるかを返す
+#   ]
+#   引数: [path: 判定するパス]
+#   戻り値: [再解析ポイントまたは symlink なら True、それ以外と取得失敗なら False]
+#   副作用: なし
+#   エラー: lstat の OSError は False として扱う
+#   補足: Windows のジャンクション処理は従来どおり。POSIX の symlink を修復対象にするために追加した。
+# }
 def _is_reparse_point(path: Path) -> bool:
     # Windows ではジャンクションなどの再解析ポイント、POSIX では symlink をリンクとみなす
     if os.name != "nt":
@@ -156,6 +168,19 @@ def _create_directory_link(link: Path, target: Path) -> None:
         os.symlink(target, link, target_is_directory=True)
 
 
+# {
+#   責務: ディレクトリリンク（ジャンクションまたは symlink）を削除する。
+#   処理: [
+#     1: Windows の再解析ポイントは os.rmdir で削除する
+#     2: POSIX の symlink は unlink で削除する（os.rmdir は symlink に失敗するため）
+#     3: 通常のディレクトリは os.rmdir で、それ以外は unlink で削除する
+#   ]
+#   引数: [link: 削除するリンクのパス]
+#   戻り値: []
+#   副作用: リンクをファイルシステムから削除する（リンク先の実体は削除しない）
+#   エラー: 削除できない場合は OSError を送出する
+#   補足: POSIX の symlink 対応のために分岐を追加した。
+# }
 def _remove_directory_link(link: Path) -> None:
     if os.name == "nt" and _is_reparse_point(link):
         os.rmdir(link)

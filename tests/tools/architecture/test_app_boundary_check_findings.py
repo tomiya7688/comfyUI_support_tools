@@ -1432,6 +1432,52 @@ class AppBoundaryReviewFindingTests(unittest.TestCase):
         )
         self.assertEqual(self._rules(source), ["ARCH005"])
 
+    # {
+    #   責務: [test_annotation_sees_assignment_rebinding: 値の代入で束縛した名前を、同じ文の注釈が見ることを検証する]
+    #   処理: [安全な名前を、venv のパスで束縛し直す注釈付き代入の文を解析し、注釈の中の起動が ARCH005 として1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_annotation_sees_assignment_rebinding(self):
+        source = (
+            "import subprocess\n"
+            "python = packaged_executable('Touka')\n"
+            "python: subprocess.Popen([str(python)]) = venv_python(root)\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_loop_element_mutation_taints_iterable: 反復の要素を変えた値が、反復の対象の容器に伝わることを検証する]
+    #   処理: [空の入れ子の容器を反復し、要素に venv のパスを追加した後で、容器の先頭を起動する文を解析し、ARCH005が1件出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_loop_element_mutation_taints_iterable(self):
+        source = (
+            "import subprocess\n"
+            "commands = [[]]\n"
+            "for command in commands:\n"
+            "    command.append(str(venv_python(root)))\n"
+            "subprocess.Popen(commands[0])\n"
+        )
+        self.assertEqual(self._rules(source), ["ARCH005"])
+
+    # {
+    #   責務: [test_loop_element_mutation_with_safe_value_is_clean: 反復の要素に安全な値を加えた時は、起動として数えないことを検証する]
+    #   処理: [空の入れ子の容器を反復し、要素に安全な値を追加した後で、容器の先頭を起動する文を解析し、ARCH005が出ないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_loop_element_mutation_with_safe_value_is_clean(self):
+        source = (
+            "import subprocess\n"
+            "commands = [[]]\n"
+            "for command in commands:\n"
+            "    command.append('safe.py')\n"
+            "subprocess.Popen(commands[0])\n"
+        )
+        self.assertEqual(self._rules(source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

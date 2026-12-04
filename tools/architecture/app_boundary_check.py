@@ -733,10 +733,17 @@ def _scan_assignment(
     current = _scan(statement.value, state if state is not None else frozenset(), flow)
     for target in targets:
         current = _scan_target(target, current, flow)
-    # 関数内の注釈は評価されず（PEP 526）、遅延評価（postponed）の注釈も評価されないので、その時は調べない
-    if isinstance(statement, ast.AnnAssign) and not flow.postponed and not flow.function_scope:
-        current = _scan(statement.annotation, current, flow)
     return None if state is None else current
+
+
+# {
+#   責務: [_annotation_evaluated: 注釈が定義の時点で評価される範囲かを判定する]
+#   処理: [1: 遅延評価（postponed）の時は評価されない, 2: 関数の中の注釈は評価されない（PEP 526）, 3: それ以外（モジュール・クラス）は評価される]
+#   引数: [flow: 解析中の状態]
+#   戻り値: [bool: 注釈を定義の時点で評価するなら真]
+# }
+def _annotation_evaluated(flow: _Flow) -> bool:
+    return not flow.postponed and not flow.function_scope
 
 
 # {
@@ -878,6 +885,14 @@ def _alias_groups(scope: ast.AST) -> dict[str, frozenset[str]]:
         ):
             links.setdefault(node.target.id, set()).add(node.value.id)
             links.setdefault(node.value.id, set()).add(node.target.id)
+        # 反復（for x in y）の要素の名前は、反復の対象の容器の要素を指すので、両方の名前を結ぶ（要素の変更は容器の中身の変更になる）
+        if (
+            isinstance(node, (ast.For, ast.AsyncFor))
+            and isinstance(node.target, ast.Name)
+            and isinstance(node.iter, ast.Name)
+        ):
+            links.setdefault(node.target.id, set()).add(node.iter.id)
+            links.setdefault(node.iter.id, set()).add(node.target.id)
         if isinstance(node, ast.Assign):
             targets = list(node.targets)
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -986,15 +1001,22 @@ def _run_statement(
         return _run_assert(statement, state, flow)
     if isinstance(statement, (ast.Assign, ast.AnnAssign)) and statement.value is not None:
         scanned = _scan_assignment(statement, state, flow)
+    elif isinstance(statement, ast.AnnAssign):
+        # 値の無い注釈では、対象の基の式だけを先に調べ、注釈は後で評価される範囲でだけ調べる
+        scanned = _scan_expression(statement.target, state, flow)
     else:
         scanned = _scan_expression(statement, state, flow)
     if isinstance(statement, (ast.Return, ast.Raise)):
         # 戻る・投げる時の式の効果は、途中で抜ける経路（try の例外側の finally）へ記録してから到達しないとする
         _record(flow, scanned)
         return None
-    if state is None or scanned is None:
+    after = None if state is None or scanned is None else _simple_effects(statement, state, scanned)
+    if isinstance(statement, ast.AnnAssign) and _annotation_evaluated(flow):
+        # 注釈は、値の代入で名前を束縛した後の状態で調べる（Python は値を束縛してから注釈を評価する）
+        _scan_expression(statement.annotation, after, flow)
+    if after is None:
         return None
-    return _spread_to_aliases(statement, _simple_effects(statement, state, scanned), flow)
+    return _spread_to_aliases(statement, after, flow)
 
 
 # {

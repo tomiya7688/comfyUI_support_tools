@@ -27,6 +27,7 @@ ARCH005 is a static, name-based approximation that runs per scope. The following
 - A path-producing call that wraps an argument (for example `' '.join([str(python), (python := 'other.py')])`) reconstructs the argument's taint from the final bindings, so an interpreter captured earlier in the argument may be missed.
 - An exception-type expression that rebinds a name is evaluated, but the binding is not carried into the following `except` handlers when the exception does not match. An interpreter captured there may therefore be missed by a later handler.
 - Only a direct string literal passed with `shell=True` is checked for a Python interpreter path in its first token. A command string held in a variable and then passed with `shell=True` is not classified, so `cmd = '/tmp/venv/bin/python other.py'; subprocess.Popen(cmd, shell=True)` may be missed. Checking every string constant would also flag ordinary message arguments, so this case is accepted as a known limit.
+- A mutable container that is inserted into another container by a method call (for example `commands.append(command)`) is not linked to the container, so a later mutation of `command` may not reach a launch of `commands[0]`. Aliases created by assignment, subscript, attribute, and literal are tracked; a method-call insertion is not.
 
 # アーキテクチャ境界テスト（日本語）
 
@@ -57,3 +58,4 @@ ARCH005 は、関数の範囲ごとに名前で追う静的な近似です。次
 - 引数を包むパスを作る呼び出し（例: `' '.join([str(python), (python := 'other.py')])`）では、引数の危険を最後の束縛から組み直す。そのため、引数の中で先に取った実行環境の Python を見逃すことがある。
 - 例外の型の式で名前を付け替えても、例外が一致しない時はその束縛を後続の `except` へ引き継がない。そのため、後のハンドラで使う実行環境の Python を見逃すことがある。
 - `shell=True` で渡す文字列リテラルだけ、先頭のトークンに Python の実行環境のパスがないかを確認する。変数に入れたコマンド文字列を `shell=True` で渡す場合は分類しない。そのため、`cmd = '/tmp/venv/bin/python other.py'; subprocess.Popen(cmd, shell=True)` を見逃すことがある。すべての文字列定数を確認すると通常のメッセージ引数も危険と判定するため、この場合は既知の限界として受け入れる。
+- 可変の容器を、メソッド呼び出しで別の容器へ入れた時（例: `commands.append(command)`）は、その容器と結ばない。そのため、後から `command` を変えても `commands[0]` の起動に届かないことがある。代入・添字・属性・リテラルによる別名は追うが、メソッド呼び出しによる格納は追わない。

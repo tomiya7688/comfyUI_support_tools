@@ -29,7 +29,54 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--validation-ratio", type=float, default=0.1)
     parser.add_argument("--no-pretrained", action="store_true")
+    parser.add_argument("--plan", type=Path, default=None, help="学習画面が保存した学習計画JSON。指定時は透過させる画像・透過素材・種類をここから読む")
     return parser.parse_args()
+
+
+# {
+#   責務: [load_plan: 学習画面が保存した計画JSONを読み、学習に使える条件か検証する]
+#   処理: [1: JSONを読む, 2: 版を確認する, 3: 種類・フォルダを確認する]
+#   引数: [path: 計画JSONのパス]
+#   戻り値: [dict: 検証済みの計画]
+# }
+def load_plan(path: Path) -> dict:
+    plan = json.loads(Path(path).read_text(encoding="utf-8"))
+    if plan.get("version") != 1:
+        raise ValueError("学習計画の版が対応していません")
+    kinds = plan.get("kinds", {})
+    if not (kinds.get("clothing_labels") or kinds.get("translucent_synthetic")):
+        raise ValueError("学習データの種類が1つも選ばれていません")
+    source = Path(plan.get("source_dir", ""))
+    if not source.is_dir():
+        raise ValueError(f"透過させる画像フォルダが見つかりません: {source}")
+    return plan
+
+
+# {
+#   責務: [translucent_ratio_for: 選ばれた種類から、1枚に透過合成をかける割合を決める]
+#   処理: [1: 透過合成だけなら1.0, 2: 通常画像だけなら0.0, 3: 両方なら0.5]
+#   引数: [kinds: 計画のkinds辞書]
+#   戻り値: [float: 透過合成をかける割合]
+# }
+def translucent_ratio_for(kinds: dict) -> float:
+    clothing = bool(kinds.get("clothing_labels"))
+    synthetic = bool(kinds.get("translucent_synthetic"))
+    if synthetic and clothing:
+        return 0.5
+    return 1.0 if synthetic else 0.0
+
+
+# {
+#   責務: [list_material_files: 透過素材の参考フォルダの画像ファイル一覧を作る]
+#   処理: [1: フォルダが未指定なら空を返す, 2: 対応する拡張子の画像を名前順に集める]
+#   引数: [folder: 透過素材の参考フォルダ（空文字は未指定）]
+#   戻り値: [list[Path]: 画像ファイルの一覧]
+# }
+def list_material_files(folder: str) -> list[Path]:
+    if not folder:
+        return []
+    root = Path(folder)
+    return sorted(path for path in root.rglob("*") if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg", ".png"})
 
 
 def validate_args(args: argparse.Namespace) -> None:
@@ -91,7 +138,13 @@ def main() -> None:
     args = parse_args()
     validate_args(args)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    dataset = FashionpediaTrainingDataset(args.dataset_root, image_size=args.image_size, max_samples=args.max_samples)
+    plan = load_plan(args.plan) if args.plan else None
+    if plan is not None:
+        args.dataset_root = Path(plan["source_dir"])
+    material_files = list_material_files(plan["material_dir"]) if plan else []
+    ratio = translucent_ratio_for(plan["kinds"]) if plan else 1.0
+    dataset = FashionpediaTrainingDataset(args.dataset_root, image_size=args.image_size, max_samples=args.max_samples,
+                                          material_files=material_files, translucent_ratio=ratio)
     train_indices, validation_indices = split_indices(len(dataset), args.validation_ratio)
     train_batches = loader(dataset, train_indices, args.batch_size, True)
     validation_batches = loader(dataset, validation_indices, args.batch_size, False)
@@ -105,7 +158,7 @@ def main() -> None:
         validation = validation_loss(model, validation_batches, criterion, device)
         history.append({"epoch": epoch, "train_loss": train_loss, "validation_loss": validation})
         print(f"epoch={epoch} train_loss={train_loss:.5f} validation_loss={validation:.5f}", flush=True)
-    metadata = {"name": MODEL_NAME, "architecture": "DeepLabV3 MobileNetV3 Large", "dataset": "Fashionpedia 46 classes + background", "device": str(device), "image_size": args.image_size, "batch_size": args.batch_size, "epochs": args.epochs, "pretrained": not args.no_pretrained, "created_at": datetime.now(timezone.utc).isoformat(), "history": history}
+    metadata = {"name": MODEL_NAME, "architecture": "DeepLabV3 MobileNetV3 Large", "dataset": "Fashionpedia 46 classes + background", "device": str(device), "image_size": args.image_size, "batch_size": args.batch_size, "epochs": args.epochs, "pretrained": not args.no_pretrained, "created_at": datetime.now(timezone.utc).isoformat(), "history": history, "training_plan": plan}
     model_path = save_model(model, args.model_dir, metadata)
     print(json.dumps({"model": str(model_path), "metadata": str(args.model_dir / 'metadata.json')}, ensure_ascii=False), flush=True)
 

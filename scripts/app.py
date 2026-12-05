@@ -35,6 +35,7 @@ from .tabs.docstring_audit import DocstringAuditTab
 from .tabs.dependency_status import DependencyStatusTab
 from .tabs.ollama_prompt import OllamaPromptTab
 from .tabs.touka_enhancer import ToukaEnhancerTab
+from .tabs.touka_training import ToukaTrainingTab
 from .tabs.outfit_wildcard import OutfitWildcardTab
 from .tabs.touka_evaluation_report import ToukaEvaluationReportTab
 from .tabs.wildcard_checker import WildcardCheckerTab
@@ -45,7 +46,7 @@ from .tabs.movie_to_text import MovieToTextTab
 from .widgets.scrollable_tab_container import ScrollableTabContainer
 from .widgets.tk_tab_settings_adapter import TkTabSettingsAdapter
 from .widgets.tab_navigation import TabNavigation
-from .widgets.dark_theme import DarkTheme
+from .widgets.dark_theme import DarkTheme, mark_primary_actions
 from .runtime_python import venv_python
 
 
@@ -156,15 +157,18 @@ class TabbedToolsApp(tk.Tk):
             ("Ollama Prompt", OllamaPromptTab),
             ("半透明素材強調", ToukaEnhancerTab),
             ("Touka評価履歴", ToukaEvaluationReportTab),
+            ("Touka学習", ToukaTrainingTab),
             ("服装ワイルドカード", OutfitWildcardTab),
         ]
 
         self.tab_frames = []
         self.tab_buttons = []
+        self.tab_indicators = []
         self.tab_instances = []
 
         navigation = TabNavigation(self)
         navigation.pack(fill="x", pady=(4, 0))
+        self.tab_navigation = navigation
 
         content = ttk.Frame(self)
         content.pack(fill="both", expand=True, padx=4, pady=4)
@@ -190,18 +194,31 @@ class TabbedToolsApp(tk.Tk):
                 self.tab_instances.append(tab)
 
             btn_parent = navigation.first_row if index < half else navigation.second_row
+            cell = tk.Frame(btn_parent, bg=DarkTheme.BACKGROUND)
+            cell.pack(side="left", padx=(0, 4), pady=(4, 0))
             btn = tk.Button(
-                btn_parent,
+                cell,
                 text=title,
-                relief="raised",
-                width=16,
-                padx=4,
-                pady=4,
+                relief="flat",
+                bd=0,
+                bg=DarkTheme.BACKGROUND,
+                fg=DarkTheme.MUTED,
+                activebackground=DarkTheme.PANEL,
+                activeforeground=DarkTheme.TEXT,
+                highlightthickness=0,
+                padx=12,
+                pady=5,
+                cursor="hand2",
                 command=lambda idx=index: self.show_tab(idx),
             )
-            btn.pack(side="left", padx=2, pady=2)
+            btn.pack(side="top")
+            indicator = tk.Frame(cell, height=2, bg=DarkTheme.BACKGROUND)
+            indicator.pack(side="top", fill="x")
             self.tab_buttons.append(btn)
+            self.tab_indicators.append(indicator)
 
+        for frame in self.tab_frames:
+            mark_primary_actions(frame)
         self.current_tab_index = None
         self.show_tab(0)
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -219,11 +236,20 @@ class TabbedToolsApp(tk.Tk):
             pass
         self.destroy()
 
+    # {
+    #   責務: [show_tab: 指定したタブを前面に出し、選択中の印を付け替える]
+    #   処理: [1: 前のタブの文字と下線を通常色へ戻す, 2: 対象タブを前面に出す, 3: 対象タブの文字と琥珀色の下線を強調する]
+    #   引数: [self: application window, index: 表示するタブの番号]
+    #   戻り値: []
+    # }
     def show_tab(self, index: int):
         if self.current_tab_index is not None:
-            self.tab_buttons[self.current_tab_index].config(relief="raised")
+            self.tab_buttons[self.current_tab_index].config(fg=DarkTheme.MUTED)
+            self.tab_indicators[self.current_tab_index].config(bg=DarkTheme.BACKGROUND)
         self.tab_frames[index].tkraise()
-        self.tab_buttons[index].config(relief="sunken")
+        self.tab_buttons[index].config(fg=DarkTheme.TEXT)
+        self.tab_indicators[index].config(bg=DarkTheme.ACCENT)
+        self.tab_navigation.reveal(self.tab_buttons[index])
         self.current_tab_index = index
 
 

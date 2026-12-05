@@ -42,10 +42,28 @@ def surface_shape(size: tuple[int, int], randomizer: Random) -> Image.Image:
     return mask.filter(ImageFilter.GaussianBlur(randomizer.uniform(4.0, 18.0)))
 
 
-def apply_translucent_surface(image: Image.Image, randomizer: Random) -> Image.Image:
-    """薄布・フィルム越しに見える入力画像を合成する。"""
+def surface_from_material(material: Image.Image, size: tuple[int, int], randomizer: Random) -> Image.Image:
+    """透過素材の参考画像から一部を切り出し、入力画像と同じ大きさの表面素材にする。"""
+    source = material.convert("RGB")
+    width, height = source.size
+    crop_width = randomizer.randint(max(1, width // 2), width)
+    crop_height = randomizer.randint(max(1, height // 2), height)
+    left = randomizer.randint(0, width - crop_width)
+    top = randomizer.randint(0, height - crop_height)
+    cropped = source.crop((left, top, left + crop_width, top + crop_height))
+    return cropped.resize(size, Image.Resampling.BILINEAR)
+
+
+def apply_translucent_surface(image: Image.Image, randomizer: Random, material: Image.Image | None = None) -> Image.Image:
+    """薄布・フィルム越しに見える入力画像を合成する。
+
+    materialを渡すと、その参考画像の一部を表面素材の色と模様に使う。渡さなければ単色の表面を使う。
+    """
     original = image.convert("RGB")
     alpha = Image.composite(alpha_map(original.size, randomizer), Image.new("L", original.size, 0), surface_shape(original.size, randomizer))
-    surface = Image.new("RGB", original.size, surface_color(randomizer))
+    if material is None:
+        surface = Image.new("RGB", original.size, surface_color(randomizer))
+    else:
+        surface = surface_from_material(material, original.size, randomizer)
     result = Image.composite(surface, original, alpha)
     return result.filter(ImageFilter.GaussianBlur(randomizer.uniform(0.0, 0.65)))

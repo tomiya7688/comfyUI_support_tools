@@ -36,6 +36,7 @@ from .tabs.dependency_status import DependencyStatusTab
 from .tabs.ollama_prompt import OllamaPromptTab
 from .tabs.touka_enhancer import ToukaEnhancerTab
 from .tabs.touka_training import ToukaTrainingTab
+from .tabs.model_training import ModelTrainingTab
 from .tabs.outfit_wildcard import OutfitWildcardTab
 from .tabs.touka_evaluation_report import ToukaEvaluationReportTab
 from .tabs.wildcard_checker import WildcardCheckerTab
@@ -159,6 +160,7 @@ class TabbedToolsApp(tk.Tk):
             ("Touka評価履歴", ToukaEvaluationReportTab),
             ("Touka学習", ToukaTrainingTab),
             ("服装ワイルドカード", OutfitWildcardTab),
+            ("モデル学習", ModelTrainingTab),
         ]
 
         self.tab_frames = []

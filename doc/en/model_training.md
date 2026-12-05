@@ -15,7 +15,8 @@ A feature that trains LoRA on SD1.5 and SDXL models inside the app. Training run
 | Trainer (diffusers + peft, LoRA, MSE loss, save and reload) | Implemented (`tools/model_training/lora_trainer.py`) |
 | CPU proof with a public test model | Implemented (`tools/model_training/prove_cpu.py`) |
 | External engine (kohya sd-scripts) | Not implemented. The plan accepts only `in_app` as `engine` |
-| GUI tab (Model training) | Not implemented. Next task |
+| GUI tab (Model training) | Implemented (`scripts/tabs/model_training.py`). Input check, start, and log view |
+| Run orchestration | Implemented (`scripts/backend/model_training_runner.py`). Saves the plan and starts the trainer |
 | Full fine-tuning | Not implemented. Comes after LoRA |
 
 ## Structure
@@ -52,7 +53,6 @@ Note: the proof shows that training, saving, and reloading work and that the out
 
 ## Open items
 
-- The "Model training" GUI tab, separate from Nuno.
 - Automatic installation of kohya sd-scripts and running `train_network.py`. The source version pin is decided then.
 - Measuring a real SD1.5 model on CPU, and running on a GPU environment.
 - Known limits: the family is detected only from file-name markers (tensor shapes and metadata are not read). SDXL uses a center crop, and the original size and crop offset are passed as the time conditions.

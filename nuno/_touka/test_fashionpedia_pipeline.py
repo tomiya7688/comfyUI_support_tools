@@ -232,6 +232,26 @@ class PlanRulesTests(DatasetFixtureCase):
             load_plan(path)
 
     # {
+    #   責務: [test_load_plan_rejects_missing_material_folder: 素材フォルダが消えた計画を学習前に拒否することを確認する]
+    #   処理: [1: 存在しない素材フォルダを指す計画を書き出す, 2: load_planがValueErrorを出すことを確認する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_load_plan_rejects_missing_material_folder(self):
+        from train_fashionpedia_segmentation import load_plan
+
+        plan = {
+            "version": 1,
+            "kinds": {"translucent_synthetic": True},
+            "source_dir": str(self.root),
+            "material_dir": str(self.root / "moved_away"),
+        }
+        path = self.root / "plan.json"
+        path.write_text(json.dumps(plan), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            load_plan(path)
+
+    # {
     #   責務: [test_dataset_applies_material_only_when_ratio_allows: 透過合成の割合が0なら画像を変えず、1なら変えることを確認する]
     #   処理: [1: 割合0と1のデータセットで同じサンプルを取り出す, 2: 画素が同じか違うかを確認する]
     #   引数: []

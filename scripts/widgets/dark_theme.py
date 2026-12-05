@@ -35,6 +35,13 @@ def mark_primary_actions(widget) -> None:
         mark_primary_actions(child)
 
 
+# {
+#   責務: [DarkTheme: 作業用の暗いテーマを全タブと共通部品へ適用する]
+#   フィールド: [色・フォント・余白の値を保持する（クラス属性）]
+#   副作用: [rootの背景色、既定フォント、ttkのスタイル、Tkのoption_addを変更する]
+#   エラー: [フォントが無い環境では既定のフォントへ切り替え、例外は出さない]
+#   補足: [色の値は1か所にまとめ、画面ごとの直書きを避ける]
+# }
 class DarkTheme:
     """作業用の暗いテーマを適用する。
 

@@ -118,6 +118,14 @@ def _model_directory_index(models_root: Path) -> dict[str, Path]:
     }
 
 
+# {
+#   責務: [build_plan: 設定のパスから、古い共有モデル先を指すリンクの修復計画を作る]
+#   処理: [1: 必須の設定を検証する, 2: ComfyUIのmodelsを走査する, 3: 新しい共有先に同名フォルダがあるリンクを修復対象にする]
+#   引数: [paths: paths.jsonの内容]
+#   戻り値: [RepairPlan: 修復対象とスキップ対象]
+#   エラー: [必須の設定が無い・ComfyUIのmodelsが無い時はModelLinkErrorを投げる]
+#   副作用: [ファイルシステムを読むだけで、リンクは変更しない]
+# }
 def build_plan(paths: dict[str, str]) -> RepairPlan:
     required = ("sd_root", "comfyui_dir")
     missing = [key for key in required if not isinstance(paths.get(key), str) or not paths[key].strip()]
@@ -190,6 +198,13 @@ def _create_directory_link(link: Path, target: Path) -> None:
 #   副作用: リンクをファイルシステムから削除する（リンク先の実体は削除しない）
 #   エラー: 削除できない場合は OSError を送出する
 #   補足: POSIX の symlink 対応のために分岐を追加した。
+# }
+# {
+#   責務: [_remove_directory_link: ディレクトリリンクを削除する（実体は消さない）]
+#   処理: [1: Windowsの接合点はos.rmdirで外す, 2: シンボリックリンクはunlinkで外す, 3: それ以外のディレクトリはos.rmdirで外す, 4: その他はunlinkで外す]
+#   引数: [link: 削除するリンク]
+#   戻り値: []
+#   副作用: [リンクだけを削除し、リンク先の実体は変更しない]
 # }
 def _remove_directory_link(link: Path) -> None:
     if os.name == "nt" and _is_reparse_point(link):

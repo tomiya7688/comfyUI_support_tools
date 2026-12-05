@@ -5,6 +5,12 @@ from tkinter import ttk
 class TabNavigation(ttk.Frame):
     """横幅を超えるタブボタンを横スクロールで扱うナビゲーション。"""
 
+    # {
+    #   責務: [__init__: タブボタンを横スクロールできる領域を作る]
+    #   処理: [1: 親の部品を初期化する, 2: キャンバスと横スクロールバーを作って連結する]
+    #   引数: [master: 親widget]
+    #   戻り値: []
+    # }
     def __init__(self, master):
         super().__init__(master)
         self.canvas = tk.Canvas(self, height=70, highlightthickness=0)

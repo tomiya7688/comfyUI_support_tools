@@ -52,6 +52,10 @@ class WorkspaceBuildTests(unittest.TestCase):
             tcl_license = root / "licenses" / "TclTk" / "license.terms"
             tcl_license.parent.mkdir(parents=True)
             tcl_license.write_text("Test Tcl/Tk terms", encoding="utf-8")
+            # 配布版に同梱する学習本体は、実際のリポジトリと同じ場所に置く
+            trainer = root / "tools" / "model_training" / "lora_trainer.py"
+            trainer.parent.mkdir(parents=True)
+            trainer.write_text("# test trainer", encoding="utf-8")
             exe = builder.executable_path(output)
             exe.parent.mkdir(parents=True)
             exe.touch()

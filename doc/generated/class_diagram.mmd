@@ -396,6 +396,16 @@ classDiagram
         +run()
     }
     ttk.Frame <|-- ImagesToWebpTab
+    class ModelTrainingTab {
+        +__init__()
+        +_build()
+        +_inputs()
+        +check()
+        +_check_in_background()
+        +start()
+        +_run()
+    }
+    ttk.Frame <|-- ModelTrainingTab
     class MovieToTextTab {
         +__init__()
         +_build()

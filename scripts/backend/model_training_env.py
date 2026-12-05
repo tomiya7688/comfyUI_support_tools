@@ -26,7 +26,6 @@ SETUP_TIMEOUT_SECONDS = 1800
 # 学習の再現性のため版を固定する。上げる時はこの表と試験を一緒に更新する。
 PINNED_PACKAGES = (
     "torch==2.5.1",
-    "torchvision==0.20.1",
     "diffusers==0.31.0",
     "transformers==4.46.3",
     "accelerate==1.1.1",
@@ -134,7 +133,7 @@ def build_setup_commands(base_python: str, env_dir: Path, torch_index: str) -> l
     python = str(venv_python(env_dir))
     venv_dir = str(env_dir / "venv")
     torch_packages = [
-        pkg for pkg in PINNED_PACKAGES if pkg.startswith(("torch==", "torchvision=="))
+        pkg for pkg in PINNED_PACKAGES if pkg.startswith("torch==")
     ]
     other_packages = [pkg for pkg in PINNED_PACKAGES if pkg not in torch_packages]
     return [

@@ -20,7 +20,7 @@ This document describes the design of full-weight fine-tuning, planned after LoR
 1. Load the base model with diffusers; freeze the VAE and text encoders.
 2. Make all UNet parameters trainable. Use the plan's `learning_rate`, with a smaller default than LoRA.
 3. Use the same MSE loss (noise prediction error) as LoRA.
-4. Use AdamW. When memory is short, use the 8-bit AdamW from `bitsandbytes`. If it cannot be imported, fall back to standard AdamW and record the reason in `training_status.json`.
+4. Use the 8-bit AdamW from `bitsandbytes` by default. Measurements (below) showed that fp32 standard AdamW did not run in 15GB. If 8-bit cannot be imported, do not silently fall back to standard AdamW; record the reason and do not start training.
 5. Save the trained UNet as safetensors. File names change on every run, as with LoRA.
 
 ## Plan additions
@@ -54,7 +54,16 @@ When `method` is `full`, the total tensor size of the base model (read from the 
 - Training core: on a small public test model, full-weight training → save to a temporary name → read back → rename, on CPU with few steps.
 - Quality on real models is outside this design (as with LoRA, it is checked after training a real model).
 
+## Measurements (this environment, CPU, 4 threads, 15GB, 256px, batch 1)
+
+| Optimizer | Result |
+| --- | --- |
+| Standard AdamW (fp32) | Killed by OOM during the first step. Resident memory reached about 13.9GB (weights, gradients and Adam state alone are about 13.7GB) |
+| SGD (no state, measurement only) | Load 2.2s, peak about 7.1GB, about 5s per step (forward and backward 4.6–5.6s, optimizer 0.2s) |
+
+8-bit AdamW is not measured on CPU (it has not been checked whether `bitsandbytes` runs on CPU). Its optimizer state is expected to be about a quarter of fp32 AdamW; this document treats that as an estimate.
+
 ## Open items
 
-- The concrete limit value (GB). It is decided after measuring a real model. This PR sets a provisional default and states the reason.
+- The limit value: since standard AdamW did not run in 15GB, the limit is set from the estimated 8-bit AdamW need and the measured peak. It is confirmed after measuring 8-bit AdamW.
 - Whether to use `bitsandbytes`. The CPU proof does not use it; the default is decided after measurement on a GPU environment.

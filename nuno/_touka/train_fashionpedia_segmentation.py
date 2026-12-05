@@ -18,6 +18,13 @@ from fashionpedia_segmentation_model import MODEL_NAME, default_model_dir, save_
 from fashionpedia_training_dataset import FashionpediaTrainingDataset
 
 
+# {
+#   責務: [parse_args: 学習コマンドの引数を読み取る]
+#   処理: [1: 学習条件の引数を定義する, 2: 引数を解析して返す]
+#   引数: []
+#   戻り値: [argparse.Namespace: 解析済みの引数]
+#   補足: [--plan を指定すると、学習画面が保存した計画JSONから透過させる画像・透過素材・種類を読む]
+# }
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Touka Fashionpedia segmentation training")
     parser.add_argument("--dataset-root", type=Path, default=Path(__file__).resolve().parents[2] / "user_data" / "input" / "image" / "dataset" / "fashionpedia")
@@ -49,6 +56,10 @@ def load_plan(path: Path) -> dict:
     source = Path(plan.get("source_dir", ""))
     if not source.is_dir():
         raise ValueError(f"透過させる画像フォルダが見つかりません: {source}")
+    material = plan.get("material_dir", "")
+    # 保存後に素材フォルダが消えた・空になった場合も、学習前に検出する
+    if material and not Path(material).is_dir():
+        raise ValueError(f"透過素材の参考フォルダが見つかりません: {material}")
     return plan
 
 
@@ -134,6 +145,14 @@ def validation_loss(model, batches, criterion, device) -> float:
     return total / max(1, len(batches))
 
 
+# {
+#   責務: [main: 学習データを用意し、モデルを学習して保存する]
+#   処理: [1: 引数と計画を読んで検証する, 2: 透過素材の参考フォルダを確認する, 3: データセットと分割を作る, 4: エポックごとに学習・検証する, 5: モデルと結果を保存する]
+#   引数: []
+#   戻り値: []
+#   エラー: [計画で指定された透過素材フォルダに画像が無い時は学習を始めず ValueError を投げる]
+#   副作用: [学習済みモデルとメタデータを保存し、進捗を標準出力へ出す]
+# }
 def main() -> None:
     args = parse_args()
     validate_args(args)
@@ -142,6 +161,9 @@ def main() -> None:
     if plan is not None:
         args.dataset_root = Path(plan["source_dir"])
     material_files = list_material_files(plan["material_dir"]) if plan else []
+    # 計画で透過素材フォルダを指定したのに画像が無い場合は、単色へ黙って変えず止める
+    if plan and plan["material_dir"] and not material_files:
+        raise ValueError(f"透過素材の参考フォルダに画像がありません: {plan['material_dir']}")
     ratio = translucent_ratio_for(plan["kinds"]) if plan else 1.0
     dataset = FashionpediaTrainingDataset(args.dataset_root, image_size=args.image_size, max_samples=args.max_samples,
                                           material_files=material_files, translucent_ratio=ratio)

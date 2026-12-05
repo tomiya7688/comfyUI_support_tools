@@ -11,10 +11,10 @@ from pathlib import Path
 from tkinter import ttk
 
 from ..backend.model_training_plan import DEVICE_CHOICES, TrainingInputs, validate_inputs
-from ..backend.model_training_runner import run_training
+from ..backend.model_training_runner import app_root, run_training
 from ..services import LabeledPathRow, LogBox
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = app_root()
 OUTPUT_RELATIVE = Path("user_data") / "output" / "model_training"
 
 

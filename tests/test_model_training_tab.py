@@ -23,9 +23,7 @@ class TrainerCommandTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_command_runs_trainer_with_plan_and_device(self):
-        command = trainer_command(
-            ROOT, Path("/env/python"), Path("/plans/plan.json"), "cpu"
-        )
+        command = trainer_command(ROOT, Path("/env/python"), Path("/plans/plan.json"), "cpu")
         self.assertEqual(command[0], "/env/python")
         self.assertTrue(command[1].endswith("tools/model_training/lora_trainer.py"))
         self.assertEqual(command[2:], ["--plan", "/plans/plan.json", "--device", "cpu"])
@@ -44,7 +42,9 @@ class RunTrainingTests(unittest.TestCase):
     # }
     def test_invalid_inputs_stop_before_any_setup(self):
         messages = []
-        inputs = TrainingInputs(base_model="missing.safetensors", data_dir="/no/such", output_dir="/tmp/x")
+        inputs = TrainingInputs(
+            base_model="missing.safetensors", data_dir="/no/such", output_dir="/tmp/x"
+        )
         code = run_training(ROOT, inputs, messages.append)
         self.assertEqual(code, 1)
         self.assertTrue(messages)

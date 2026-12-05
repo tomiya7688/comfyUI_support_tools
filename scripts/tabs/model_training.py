@@ -76,10 +76,12 @@ class ModelTrainingTab(ttk.Frame):
             mode="file",
             filetypes=[("safetensors", "*.safetensors")],
         ).pack(fill="x", pady=2)
-        LabeledPathRow(paths, "学習データのフォルダ（画像と同名の .txt）", self.data_dir, mode="dir").pack(
+        LabeledPathRow(
+            paths, "学習データのフォルダ（画像と同名の .txt）", self.data_dir, mode="dir"
+        ).pack(fill="x", pady=2)
+        LabeledPathRow(paths, "保存先のフォルダ", self.output_dir, mode="dir").pack(
             fill="x", pady=2
         )
-        LabeledPathRow(paths, "保存先のフォルダ", self.output_dir, mode="dir").pack(fill="x", pady=2)
 
         numbers = ttk.LabelFrame(self, text="2. 学習の条件", padding=8)
         numbers.pack(fill="x", pady=3)
@@ -101,7 +103,11 @@ class ModelTrainingTab(ttk.Frame):
             anchor="w", pady=(8, 0)
         )
         ttk.Combobox(
-            numbers, textvariable=self.device, values=list(DEVICE_CHOICES), state="readonly", width=10
+            numbers,
+            textvariable=self.device,
+            values=list(DEVICE_CHOICES),
+            state="readonly",
+            width=10,
         ).pack(anchor="w")
 
         actions = ttk.LabelFrame(self, text="3. 確認と開始", padding=8)
@@ -188,7 +194,9 @@ class ModelTrainingTab(ttk.Frame):
     def _run(self, inputs: TrainingInputs):
         try:
             code = run_training(PROJECT_ROOT, inputs, self.logbox.log)
-            self.logbox.log("学習が終わりました。" if code == 0 else f"学習は終了コード {code} で止まりました。")
+            self.logbox.log(
+                "学習が終わりました。" if code == 0 else f"学習は終了コード {code} で止まりました。"
+            )
         except Exception as error:  # noqa: BLE001 - 画面を止めないため、理由をログへ出す
             self.logbox.log(f"学習中にエラーが起きました: {error}")
         finally:

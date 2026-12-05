@@ -15,6 +15,7 @@ from ..backend.touka_training_plan import (
     write_plan,
 )
 from ..services import LogBox, LabeledPathRow
+from ..widgets.dark_theme import DarkTheme
 from ..subapp_runtime import launch_packaged_executable, packaged_executable
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -60,17 +61,17 @@ class ToukaTrainingTab(ttk.Frame):
         kinds.pack(fill="x", pady=3)
         ttk.Checkbutton(kinds, text="通常の衣類画像（そのまま学習する）", variable=self.use_clothing, command=self._update_summary).pack(anchor="w")
         ttk.Checkbutton(kinds, text="透過合成画像（衣類画像に薄い布を重ねて学習する）", variable=self.use_synthetic, command=self._update_summary).pack(anchor="w")
-        self.summary = ttk.Label(kinds, text="", wraplength=620, foreground="#1a5fb4")
+        self.summary = ttk.Label(kinds, text="", wraplength=620, foreground=DarkTheme.ACCENT)
         self.summary.pack(anchor="w", pady=(6, 0))
         self._update_summary()
 
         folders = ttk.LabelFrame(self, text="2. 使うフォルダ", padding=8)
         folders.pack(fill="x", pady=3)
         LabeledPathRow(folders, "衣類画像フォルダ（必須）", self.source_dir, mode="dir").pack(fill="x", pady=2)
-        ttk.Label(folders, text="Fashionpedia形式のフォルダを選びます。中に images/train2020 と annotations/instances_attributes_train2020.json が必要です。", wraplength=620, foreground="#666").pack(anchor="w")
+        ttk.Label(folders, text="Fashionpedia形式のフォルダを選びます。中に images/train2020 と annotations/instances_attributes_train2020.json が必要です。", style="Hint.TLabel", wraplength=620).pack(anchor="w")
         LabeledPathRow(folders, "薄い布の見本フォルダ（任意）", self.material_dir, mode="dir").pack(fill="x", pady=(8, 2))
-        ttk.Label(folders, text="重ねる布の色や模様を、この中の画像から取ります。空欄なら単色の布を使います。", wraplength=620, foreground="#666").pack(anchor="w")
-        ttk.Label(folders, text="強調対象の見本は、この画面では使いません（「半透明素材強調」タブで設定します）。", wraplength=620, foreground="#666").pack(anchor="w", pady=(8, 0))
+        ttk.Label(folders, text="重ねる布の色や模様を、この中の画像から取ります。空欄なら単色の布を使います。", style="Hint.TLabel", wraplength=620).pack(anchor="w")
+        ttk.Label(folders, text="強調対象の見本は、この画面では使いません（「半透明素材強調」タブで設定します）。", style="Hint.TLabel", wraplength=620).pack(anchor="w", pady=(8, 0))
         row = ttk.Frame(folders)
         row.pack(anchor="w", pady=(6, 0))
         ttk.Button(row, text="フォルダの中身を確認", command=self.inspect).pack(side="left")
@@ -80,7 +81,7 @@ class ToukaTrainingTab(ttk.Frame):
         start = ttk.LabelFrame(self, text="3. 学習を開始", padding=8)
         start.pack(fill="x", pady=3)
         ttk.Button(start, text="学習を開始", command=self.start).pack(anchor="w")
-        ttk.Label(start, text="学習本体は専用の実行ファイルで動きます。まだ用意されていない場合は、手動で実行するコマンドを下のログに出します。", wraplength=620, foreground="#666").pack(anchor="w", pady=(4, 0))
+        ttk.Label(start, text="学習本体は専用の実行ファイルで動きます。まだ用意されていない場合は、手動で実行するコマンドを下のログに出します。", style="Hint.TLabel", wraplength=620).pack(anchor="w", pady=(4, 0))
 
         self.logbox = LogBox(self)
         self.logbox.pack(fill="both", expand=True, pady=(6, 0))

@@ -58,10 +58,11 @@ When `method` is `full`, the total tensor size of the base model (read from the 
 
 | Optimizer | Result |
 | --- | --- |
-| Standard AdamW (fp32) | Killed by OOM during the first step. Resident memory reached about 13.9GB (weights, gradients and Adam state alone are about 13.7GB) |
+| Standard AdamW (fp32), no swap | Killed by OOM during the first step. Resident memory reached about 13.9GB (weights, gradients and Adam state alone are about 13.7GB) |
+| Standard AdamW (fp32), 16GB swap | Both steps completed. Peak resident about 13.3GB. Forward and backward 6–8s, optimizer 11–12s (about 18–20s per step). Loss 1.83 → 1.75 |
 | SGD (no state, measurement only) | Load 2.2s, peak about 7.1GB, about 5s per step (forward and backward 4.6–5.6s, optimizer 0.2s) |
 
-8-bit AdamW is not measured on CPU (it has not been checked whether `bitsandbytes` runs on CPU). Its optimizer state is expected to be about a quarter of fp32 AdamW; this document treats that as an estimate.
+8-bit AdamW is not measured on CPU (it has not been checked whether `bitsandbytes` runs on CPU). Standard AdamW does run with swap, but the optimizer step dominates the time; the plan is to try 8-bit first and otherwise use standard AdamW with swap.
 
 ## Open items
 

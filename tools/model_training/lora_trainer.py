@@ -299,6 +299,29 @@ def write_status(path: Path, state: dict) -> None:
 
 
 # {
+#   責務: [_encode_captions_in_chunks: キャプションを一定の件数ずつ埋め込みにし、結果を連結する（データセット全体を一度に処理しない）]
+#   処理: [1: 一定件数ごとに区切る, 2: 各区切りを encode_prompts で埋め込みにする, 3: 埋め込みと pooled 出力を連結する]
+#   引数: [pipe: パイプライン, captions: キャプションの一覧, device: 計算装置, family: sd15 または sdxl]
+#   戻り値: [tuple[torch.Tensor, object]: 全件の埋め込みと、SDXL の pooled 出力（SD1.5 は None）]
+# }
+def _encode_captions_in_chunks(pipe, captions: list[str], device: str, family: str):
+    import torch
+
+    chunk = 8
+    embeddings = []
+    pooled_parts = []
+    for start in range(0, len(captions), chunk):
+        part_embeddings, part_pooled = encode_prompts(
+            pipe, captions[start : start + chunk], device, family
+        )
+        embeddings.append(part_embeddings.cpu())
+        if part_pooled is not None:
+            pooled_parts.append(part_pooled.cpu())
+    pooled = torch.cat(pooled_parts, dim=0) if pooled_parts else None
+    return torch.cat(embeddings, dim=0), pooled
+
+
+# {
 #   責務: [acquire_run_lock: 同じ出力先で2つの学習が同時に動かないよう、ロックのファイルを作る]
 #   処理: [1: 出力フォルダを作る, 2: ロックのファイルを排他的に作る, 3: 既にあれば使用中として失敗させる]
 #   引数: [output_dir: 出力先のフォルダ]
@@ -371,7 +394,7 @@ def _train_locked(plan: dict, device_request, output_dir: Path, status_path: Pat
     resolution = int(plan["resolution"])
     latents, geometry = encode_images(pipe, samples, resolution, device, torch.float32)
     captions = [caption or "" for _, caption in samples]
-    embeddings, pooled = encode_prompts(pipe, captions, device, plan["family"])
+    embeddings, pooled = _encode_captions_in_chunks(pipe, captions, device, plan["family"])
     # 作った埋め込みは CPU に置き、学習の1ステップ分だけ装置へ送る（装置のメモリを画像数で使い切らない）
     latents = latents.cpu()
     embeddings = embeddings.cpu()

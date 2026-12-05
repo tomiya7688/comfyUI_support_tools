@@ -35,6 +35,7 @@ from .tabs.docstring_audit import DocstringAuditTab
 from .tabs.dependency_status import DependencyStatusTab
 from .tabs.ollama_prompt import OllamaPromptTab
 from .tabs.touka_enhancer import ToukaEnhancerTab
+from .tabs.touka_training import ToukaTrainingTab
 from .tabs.touka_evaluation_report import ToukaEvaluationReportTab
 from .tabs.wildcard_checker import WildcardCheckerTab
 from .tabs.wildcard_move import WildcardMoveTab
@@ -155,6 +156,7 @@ class TabbedToolsApp(tk.Tk):
             ("Ollama Prompt", OllamaPromptTab),
             ("半透明素材強調", ToukaEnhancerTab),
             ("Touka評価履歴", ToukaEvaluationReportTab),
+            ("Touka学習", ToukaTrainingTab),
         ]
 
         self.tab_frames = []

@@ -25,6 +25,7 @@
 | [Character Registry Profile schema](character_registry/profile_schema.md) | [Character Registry Profile Schema](character_registry/profile-schema.en.md) |
 | [処理設定契約（GUI状態との分離）](gui/settings_contract.md) | [Processing Settings Contract](en/settings_contract.md) |
 | [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
+| [モデル学習（LoRA）](モデル学習.md) | [Model training (LoRA)](en/model_training.md) |
 
 ### 既存文書の移行
 

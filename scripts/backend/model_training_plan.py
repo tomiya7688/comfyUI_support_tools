@@ -1,0 +1,154 @@
+"""モデル学習の計画を作る・検証する・保存する。
+
+GUIと学習実行（専用環境）の間の受け渡しに使う計画JSONを作る。
+学習の実行はここでは行わない。学習に使える系統（SD1.5・SDXL）の判定もここで行う。
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from src.comfyui_support_tools.shared.model_identity import ModelFamily, classify_model
+
+PLAN_VERSION = 1
+DEVICE_CHOICES = ("auto", "cuda", "mps", "cpu")
+IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
+# 実装済みの学習方式。外部ツール（sd-scripts）の実行はまだ無いので含めない。
+ENGINES = ("in_app",)
+FAMILY_CODES = {ModelFamily.SD_1_5: "sd15", ModelFamily.SDXL: "sdxl"}
+
+
+@dataclass(frozen=True)
+# {
+#   責務: [TrainingInputs: 画面で入力された学習の条件をまとめる不変のデータ]
+#   フィールド: [base_model: 元モデルのパス, data_dir: 画像とキャプションのフォルダ, output_dir: 保存先, steps: 学習ステップ数, rank: LoRAのrank, learning_rate: 学習率, resolution: 解像度, batch_size: 1回に使う件数, engine: 学習の方式, device: 使う装置の指定]
+# }
+class TrainingInputs:
+    base_model: str
+    data_dir: str
+    output_dir: str
+    steps: int = 1000
+    rank: int = 16
+    learning_rate: float = 1e-4
+    resolution: int = 512
+    batch_size: int = 1
+    engine: str = "in_app"
+    device: str = "auto"
+
+
+@dataclass(frozen=True)
+# {
+#   責務: [DataCheck: 学習フォルダの確認結果を保持する不変のデータ]
+#   フィールド: [image_count: 画像の件数, caption_count: キャプションの件数, error: 問題の理由（無ければ空）]
+# }
+class DataCheck:
+    image_count: int
+    caption_count: int
+    error: str
+
+
+# {
+#   責務: [family_for_model: 元モデルの系統を判定し、学習に使える系統の略号を返す]
+#   処理: [1: 系統を判定する, 2: SD1.5・SDXL なら略号を返す, 3: それ以外は理由付きの例外にする]
+#   引数: [base_model: 元モデルのパス]
+#   戻り値: [str: sd15 または sdxl]
+# }
+def family_for_model(base_model: str) -> str:
+    classification = classify_model(base_model)
+    code = FAMILY_CODES.get(classification.family)
+    if code is None:
+        raise ValueError(
+            f"この系統は学習に対応していません（判定: {classification.family.value}）。SD1.5 と SDXL だけ学習できます。"
+        )
+    return code
+
+
+# {
+#   責務: [check_data_folder: 学習フォルダに画像とキャプションがあるかを確かめる]
+#   処理: [1: フォルダの存在を確かめる, 2: 画像を数える, 3: 同名の .txt キャプションを数える]
+#   引数: [data_dir: 学習フォルダ]
+#   戻り値: [DataCheck: 確認結果]
+# }
+def check_data_folder(data_dir: str) -> DataCheck:
+    folder = Path(data_dir)
+    if not folder.is_dir():
+        return DataCheck(0, 0, "学習フォルダが見つかりません")
+    images = [path for path in folder.rglob("*") if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES]
+    captions = [path for path in images if path.with_suffix(".txt").is_file()]
+    if not images:
+        return DataCheck(0, 0, "学習フォルダに画像がありません")
+    return DataCheck(len(images), len(captions), "")
+
+
+# {
+#   責務: [validate_inputs: 学習の条件に不備が無いかを確かめ、不備の理由を一覧で返す]
+#   処理: [1: 元モデルの系統を確かめる, 2: 学習フォルダを確かめる, 3: 数値の範囲と方式を確かめる]
+#   引数: [inputs: 画面の入力]
+#   戻り値: [list[str]: 不備の理由。空なら開始できる]
+# }
+def validate_inputs(inputs: TrainingInputs) -> list[str]:
+    errors: list[str] = []
+    if not Path(inputs.base_model).exists() and "/" not in inputs.base_model:
+        errors.append("元モデルが見つかりません")
+    else:
+        try:
+            family_for_model(inputs.base_model)
+        except ValueError as error:
+            errors.append(str(error))
+    check = check_data_folder(inputs.data_dir)
+    if check.error:
+        errors.append(check.error)
+    if inputs.steps <= 0:
+        errors.append("ステップ数は1以上にしてください")
+    if inputs.rank <= 0:
+        errors.append("rank は1以上にしてください")
+    if inputs.learning_rate <= 0:
+        errors.append("学習率は0より大きくしてください")
+    if inputs.resolution <= 0 or inputs.resolution % 8 != 0:
+        errors.append("解像度は8の倍数の正の数にしてください")
+    if inputs.batch_size <= 0:
+        errors.append("バッチサイズは1以上にしてください")
+    if inputs.engine not in ENGINES:
+        errors.append(f"対応していない学習方式です: {inputs.engine}")
+    if inputs.device not in DEVICE_CHOICES:
+        errors.append(f"対応していない装置です: {inputs.device}")
+    return errors
+
+
+# {
+#   責務: [build_plan: 検証済みの入力から計画JSONの内容を作る]
+#   処理: [1: 系統を判定する, 2: 版・方式・条件を辞書にまとめる]
+#   引数: [inputs: 検証済みの入力]
+#   戻り値: [dict: 計画の内容]
+# }
+def build_plan(inputs: TrainingInputs) -> dict:
+    return {
+        "version": PLAN_VERSION,
+        "engine": inputs.engine,
+        "base_model": inputs.base_model,
+        "family": family_for_model(inputs.base_model),
+        "data_dir": str(Path(inputs.data_dir)),
+        "output_dir": str(Path(inputs.output_dir)),
+        "output_name": "trained_lora.safetensors",
+        "steps": int(inputs.steps),
+        "rank": int(inputs.rank),
+        "learning_rate": float(inputs.learning_rate),
+        "resolution": int(inputs.resolution),
+        "batch_size": int(inputs.batch_size),
+        "device": inputs.device,
+        "seed": 42,
+    }
+
+
+# {
+#   責務: [write_plan: 計画JSONを指定の場所へ保存する]
+#   処理: [1: 保存先のフォルダを作る, 2: 計画をJSONとして書く]
+#   引数: [plan: 計画の内容, path: 保存先]
+#   戻り値: [Path: 保存したファイル]
+# }
+def write_plan(plan: dict, path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path

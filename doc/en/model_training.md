@@ -49,11 +49,11 @@ Note: the proof shows that training, saving, and reloading work and that the out
 
 ## Tests
 
-`tests/test_model_training.py` covers family detection, data checks, validation, plan saving, environment markers (first install, skipped re-run, reinstall after GPU change, no marker after a failed install), and the trainer's device choice. It performs no real installs or downloads.
+`tests/test_model_training.py` covers family detection from tensor layout and file names, refusal of unreadable files, data checks, validation, plan saving, environment markers (first install, skipped re-run, reinstall after GPU change, no marker after a failed install), and the trainer's device choice. It performs no real installs or downloads.
 
 ## Open items
 
 - Automatic installation of kohya sd-scripts and running `train_network.py`. The source version pin is decided then.
 - Measuring a real SD1.5 model on CPU, and running on a GPU environment.
-- Known limits: the family is detected only from file-name markers (tensor shapes and metadata are not read). SDXL uses a center crop, and the original size and crop offset are passed as the time conditions.
+- Family detection uses file-name markers plus the safetensors header (metadata and tensor shapes); tensor data is not read. A file that cannot be read is refused before training starts. Known limits: SDXL uses a center crop, and the original size and crop offset are passed as the time conditions.
 - The dedicated environment is rebuilt when pinned versions or the GPU/CPU choice change. A failed install leaves no marker, so the next run installs again.

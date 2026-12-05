@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -44,6 +45,28 @@ def make_dataset(root: Path) -> Path:
 #   戻り値: []
 #   フィールド: [なし。各試験が一時フォルダを個別に作る]
 # }
+
+# {
+#   責務: [write_safetensors_header: テンソル本体を含まないsafetensorsのヘッダだけを書く（テスト用）]
+#   処理: [1: UNetのcross-attentionとconv_inの形を並べる, 2: ヘッダ長とJSONを書く]
+#   引数: [path: 保存先, cross_attention: cross-attentionの次元（768ならSD1.5、2048ならSDXL）]
+#   戻り値: [Path: 保存したファイル]
+#   副作用: [ファイルを1つ書く]
+# }
+def write_safetensors_header(path: Path, cross_attention: int) -> Path:
+    header = {
+        "model.diffusion_model.input_blocks.0.0.weight": {"dtype": "F16", "shape": [320, 4, 3, 3], "data_offsets": [0, 0]},
+        "model.diffusion_model.input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight": {
+            "dtype": "F16",
+            "shape": [320, cross_attention],
+            "data_offsets": [0, 0],
+        },
+    }
+    body = json.dumps(header).encode("utf-8")
+    path.write_bytes(struct.pack("<Q", len(body)) + body)
+    return path
+
+
 class ModelTrainingPlanTests(unittest.TestCase):
     # {
     #   責務: [setUp: 試験用の一時フォルダと学習データを用意する]
@@ -72,8 +95,7 @@ class ModelTrainingPlanTests(unittest.TestCase):
     #   戻り値: [TrainingInputs: 学習の入力]
     # }
     def inputs(self, **overrides) -> TrainingInputs:
-        model = self.root / "stable-diffusion-v1-5.safetensors"
-        model.write_bytes(b"")
+        model = write_safetensors_header(self.root / "stable-diffusion-v1-5.safetensors", cross_attention=768)
         values = {
             "base_model": str(model),
             "data_dir": str(self.data),
@@ -89,10 +111,41 @@ class ModelTrainingPlanTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_family_detection(self):
-        self.assertEqual(family_for_model("stable-diffusion-v1-5"), "sd15")
-        self.assertEqual(family_for_model("sd_xl_base_1.0"), "sdxl")
-        with self.assertRaises(ValueError):
-            family_for_model("flux1-dev")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sd15 = write_safetensors_header(root / "stable-diffusion-v1-5.safetensors", cross_attention=768)
+            sdxl = write_safetensors_header(root / "sd_xl_base_1.0.safetensors", cross_attention=2048)
+            self.assertEqual(family_for_model(str(sd15)), "sd15")
+            self.assertEqual(family_for_model(str(sdxl)), "sdxl")
+
+    # {
+    #   責務: [test_family_comes_from_tensor_layout_not_file_name: ファイル名に目印が無くても、テンソルの形から系統を判定できることを確かめる]
+    #   処理: [1: 目印の無い名前でSD1.5・SDXLの形のヘッダを書く, 2: それぞれの系統を判定する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_family_comes_from_tensor_layout_not_file_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plain15 = write_safetensors_header(root / "model_a.safetensors", cross_attention=768)
+            plain_xl = write_safetensors_header(root / "model_b.safetensors", cross_attention=2048)
+            self.assertEqual(family_for_model(str(plain15)), "sd15")
+            self.assertEqual(family_for_model(str(plain_xl)), "sdxl")
+
+    # {
+    #   責務: [test_unreadable_model_is_refused: safetensorsとして読めないファイルを理由付きで拒否することを確かめる]
+    #   処理: [1: 壊れたファイルを書く, 2: family_for_modelがValueErrorを出すことを確かめる]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_unreadable_model_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broken = Path(tmp) / "broken.safetensors"
+            broken.write_bytes(b"not a safetensors file")
+            with self.assertRaises(ValueError):
+                family_for_model(str(broken))
+            with self.assertRaises(ValueError):
+                family_for_model(str(Path(tmp) / "missing.safetensors"))
 
     # {
     #   責務: [test_data_folder_counts_captions: 画像とキャプションの件数を数えることを確かめる]

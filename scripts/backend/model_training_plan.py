@@ -13,6 +13,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from src.comfyui_support_tools.shared.model_identity import ModelFamily, ModelKind, classify_model
+from src.comfyui_support_tools.shared.safetensors_metadata import (
+    SafetensorsMetadataError,
+    read_safetensors_evidence,
+)
 
 PLAN_VERSION = 1
 DEVICE_CHOICES = ("auto", "cuda", "mps", "cpu")
@@ -58,9 +62,11 @@ class DataCheck:
 
 # {
 #   責務: [family_for_model: 元モデルの系統を判定し、学習に使える系統の略号を返す]
-#   処理: [1: 系統を判定する, 2: SD1.5・SDXL なら略号を返す, 3: それ以外は理由付きの例外にする]
+#   処理: [1: .ckpt を拒否する, 2: safetensors のヘッダ（メタデータと形状）だけを読む, 3: 系統と完全なチェックポイントかを判定する, 4: SD1.5・SDXL なら略号を返す, 5: それ以外は理由付きの例外にする]
 #   引数: [base_model: 元モデルのパス]
 #   戻り値: [str: sd15 または sdxl]
+#   エラー: [.ckpt・読めない safetensors・完全でないモデル・対応外の系統は ValueError]
+#   補足: [ファイル名だけでなく、ヘッダのメタデータとテンソルの形から判定する。テンソルの本体は読まない]
 # }
 def family_for_model(base_model: str) -> str:
     path = Path(base_model)
@@ -68,7 +74,11 @@ def family_for_model(base_model: str) -> str:
         raise ValueError(
             ".ckpt は安全に読めないため使えません。safetensors 形式のモデルを選んでください。"
         )
-    classification = classify_model(base_model)
+    try:
+        metadata, tensor_shapes = read_safetensors_evidence(base_model)
+    except SafetensorsMetadataError as error:
+        raise ValueError(f"元モデルを safetensors として読めませんでした: {error}") from error
+    classification = classify_model(base_model, metadata=metadata, tensor_shapes=tensor_shapes)
     if classification.kind not in COMPLETE_KINDS:
         raise ValueError(
             f"元モデルは完全なチェックポイントを選んでください（判定: {classification.kind.value}）。"

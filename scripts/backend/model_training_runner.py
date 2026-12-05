@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import uuid
@@ -79,6 +80,9 @@ def run_training(root: Path, inputs: TrainingInputs, log: Callable[[str], None])
     python = venv_python(environment_dir(root))
     command = trainer_command(root, python, plan_path, inputs.device)
     try:
+        # 子の出力も UTF-8 にそろえる（Windows の既定の文字コードで日本語が崩れないように）
+        environment = os.environ.copy()
+        environment["PYTHONIOENCODING"] = "utf-8"
         process = subprocess.Popen(
             command,
             stdout=subprocess.PIPE,
@@ -86,6 +90,7 @@ def run_training(root: Path, inputs: TrainingInputs, log: Callable[[str], None])
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=environment,
         )
     except OSError as error:
         log(f"学習本体を起動できませんでした: {error}")

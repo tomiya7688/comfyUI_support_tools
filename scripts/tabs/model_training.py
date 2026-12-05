@@ -158,6 +158,16 @@ class ModelTrainingTab(ttk.Frame):
         inputs = self._inputs()
         if inputs is None:
             return
+        # フォルダの走査は時間がかかるため、画面のスレッドを止めず別スレッドで行う
+        threading.Thread(target=self._check_in_background, args=(inputs,), daemon=True).start()
+
+    # {
+    #   責務: [_check_in_background: 入力の検証を別スレッドで行い、結果をログに出す]
+    #   処理: [1: 検証する, 2: 不備を1行ずつ出す, 3: 不備が無ければ開始できると出す]
+    #   引数: [inputs: 画面の条件]
+    #   戻り値: []
+    # }
+    def _check_in_background(self, inputs: TrainingInputs):
         errors = validate_inputs(inputs)
         if errors:
             for message in errors:
@@ -177,8 +187,7 @@ class ModelTrainingTab(ttk.Frame):
             self.logbox.log("学習が実行中です。終わるまで待ってください。")
             return
         inputs = self._inputs()
-        if inputs is None or validate_inputs(inputs):
-            self.check()
+        if inputs is None:
             return
         self._running = True
         self.logbox.log("学習を始めます。")

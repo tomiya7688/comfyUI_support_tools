@@ -14,6 +14,7 @@ wildcards/
 output/
 user_data/input/models/
 user_data/input/image/
+user_data/input/datasets/
 user_data/input/config/
 user_data/input/preset/
 user_data/output/

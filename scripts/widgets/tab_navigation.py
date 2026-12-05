@@ -21,6 +21,18 @@ class TabNavigation(ttk.Frame):
         self.content.bind("<Configure>", self._update_scroll_region)
         self.canvas.bind("<Shift-MouseWheel>", self._scroll_horizontal)
 
+    # {
+    #   責務: [reveal: 選んだタブのボタンが横幅の中に見えるよう、横スクロールを合わせる]
+    #   処理: [1: ボタンの位置と全体の幅を求める, 2: 左端が見える位置へ表示を移す]
+    #   引数: [self: ナビゲーション, widget: 見せたいボタンを含む部品]
+    #   戻り値: []
+    # }
+    def reveal(self, widget) -> None:
+        self.update_idletasks()
+        total = max(1, self.content.winfo_width())
+        left = widget.winfo_rootx() - self.content.winfo_rootx()
+        self.canvas.xview_moveto(max(0.0, (left - 24) / total))
+
     def _update_scroll_region(self, _event):
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
 

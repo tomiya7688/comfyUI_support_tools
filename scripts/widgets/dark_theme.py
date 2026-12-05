@@ -17,6 +17,24 @@ def _pick_family(candidates: tuple[str, ...], fallback: str) -> str:
     return fallback
 
 
+PRIMARY_ACTION_WORDS = ("起動", "開始", "実行", "変換", "生成", "作成", "出力", "タグ化")
+
+
+# {
+#   責務: [mark_primary_actions: 画面内の主要な操作ボタンへ強調用のスタイルを付ける]
+#   処理: [1: 子widgetを再帰的にたどる, 2: ttkのボタンで文字が主要な操作語を含むものへAccent.TButtonを付ける]
+#   引数: [widget: 調べる親widget]
+#   戻り値: []
+# }
+def mark_primary_actions(widget) -> None:
+    for child in widget.winfo_children():
+        if isinstance(child, ttk.Button):
+            label = str(child.cget("text"))
+            if any(word in label for word in PRIMARY_ACTION_WORDS):
+                child.configure(style="Accent.TButton")
+        mark_primary_actions(child)
+
+
 class DarkTheme:
     """作業用の暗いテーマを適用する。
 

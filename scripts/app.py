@@ -45,7 +45,7 @@ from .tabs.movie_to_text import MovieToTextTab
 from .widgets.scrollable_tab_container import ScrollableTabContainer
 from .widgets.tk_tab_settings_adapter import TkTabSettingsAdapter
 from .widgets.tab_navigation import TabNavigation
-from .widgets.dark_theme import DarkTheme
+from .widgets.dark_theme import DarkTheme, mark_primary_actions
 from .runtime_python import venv_python
 
 
@@ -166,6 +166,7 @@ class TabbedToolsApp(tk.Tk):
 
         navigation = TabNavigation(self)
         navigation.pack(fill="x", pady=(4, 0))
+        self.tab_navigation = navigation
 
         content = ttk.Frame(self)
         content.pack(fill="both", expand=True, padx=4, pady=4)
@@ -214,6 +215,8 @@ class TabbedToolsApp(tk.Tk):
             self.tab_buttons.append(btn)
             self.tab_indicators.append(indicator)
 
+        for frame in self.tab_frames:
+            mark_primary_actions(frame)
         self.current_tab_index = None
         self.show_tab(0)
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -244,6 +247,7 @@ class TabbedToolsApp(tk.Tk):
         self.tab_frames[index].tkraise()
         self.tab_buttons[index].config(fg=DarkTheme.TEXT)
         self.tab_indicators[index].config(bg=DarkTheme.ACCENT)
+        self.tab_navigation.reveal(self.tab_buttons[index])
         self.current_tab_index = index
 
 

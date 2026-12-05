@@ -59,12 +59,13 @@ When `method` is `full`, the total tensor size of the base model (read from the 
 | Optimizer | Result |
 | --- | --- |
 | Standard AdamW (fp32), no swap | Killed by OOM during the first step. Resident memory reached about 13.9GB (weights, gradients and Adam state alone are about 13.7GB) |
+| 8-bit AdamW (`bitsandbytes` 0.50.2, CPU), no swap | Both steps completed. Peak resident about 9.4GB. Forward and backward 4–7s, optimizer 9–10s (about 13–16s per step). Loss 1.79 → 1.72 |
 | Standard AdamW (fp32), 16GB swap | Both steps completed. Peak resident about 13.3GB. Forward and backward 6–8s, optimizer 11–12s (about 18–20s per step). Loss 1.83 → 1.75 |
 | SGD (no state, measurement only) | Load 2.2s, peak about 7.1GB, about 5s per step (forward and backward 4.6–5.6s, optimizer 0.2s) |
 
-8-bit AdamW is not measured on CPU (it has not been checked whether `bitsandbytes` runs on CPU). Standard AdamW does run with swap, but the optimizer step dominates the time; the plan is to try 8-bit first and otherwise use standard AdamW with swap.
+8-bit AdamW runs on CPU and completed without swap. `bitsandbytes` 0.44.1 did not run on CPU, so 0.50.2 is used (it is recorded as a pinned version at implementation time).
 
 ## Open items
 
-- The limit value: since standard AdamW did not run in 15GB, the limit is set from the estimated 8-bit AdamW need and the measured peak. It is confirmed after measuring 8-bit AdamW.
-- Whether to use `bitsandbytes`. The CPU proof does not use it; the default is decided after measurement on a GPU environment.
+- Limit value (provisional decision): required memory ≈ fp32 size of the base model × 2.7 + activation memory. For the SD1.5 UNet (3.44GB) this matches the measured 9.4GB. If the estimate exceeds 90% of available memory, training does not start and the reason is returned. The activation term depends on resolution and batch, so the formula is provisional and based on the 256px, batch 1 measurement.
+- 8-bit AdamW measurement on a GPU environment (not done). The CPU result is adopted first; the formula is revised with GPU results.

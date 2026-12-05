@@ -4,7 +4,6 @@ import importlib.util
 import json
 import os
 import platform
-import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -37,16 +36,15 @@ class WorkspaceBuildTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "CPython 3.11.18 through 3.12"):
                     builder._require_supported_python(version, implementation)
 
-    @unittest.skipUnless(os.name == "nt", "Windows版PyInstaller成果物（.exe / .pyd）を前提とする試験のため、Windows CIで実行する")
+    # Windows 専用の onedir 成果物を実際に組み立てるため、固定版の CPython と PyInstaller を要する。
+    # それらを満たさない環境（Linux など）では実行しない。
+    @unittest.skipUnless(os.name == "nt", "requires the pinned Windows onedir build environment")
     def test_build_discovers_own_src_package(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             output = root / "dist"
             (root / "LICENSE").write_text("MIT test license", encoding="utf-8")
             (root / "THIRD_PARTY_NOTICES.md").write_text("Test notices", encoding="utf-8")
-            base_prefix = root / "base-prefix"
-            base_prefix.mkdir()
-            (base_prefix / "LICENSE.txt").write_text("Python test license", encoding="utf-8")
             (root / "requirements-kadoka-tools.txt").write_text(
                 (ROOT / "requirements-kadoka-tools.txt").read_text(encoding="utf-8"),
                 encoding="utf-8",
@@ -59,7 +57,6 @@ class WorkspaceBuildTests(unittest.TestCase):
             exe.touch()
             injected_path = os.pathsep.join(("foreign-native-bin", os.environ.get("PATH", "")))
             with (
-                mock.patch.object(sys, "base_prefix", str(base_prefix)),
                 mock.patch.object(platform, "machine", return_value="AMD64"),
                 mock.patch.object(
                     platform,

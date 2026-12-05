@@ -29,6 +29,7 @@
 | [データセットのロゴ・文字除去](データセットのロゴ・文字除去.md) | [Dataset text and logo removal](en/dataset_text_logo_removal.md) |
 | [データセットのロゴ・文字除去 詳細設計](データセットのロゴ・文字除去_詳細設計.md) | [Dataset text and logo removal (detailed design)](en/dataset_text_logo_removal_detailed.md) |
 | [プロンプト指定のレタッチ](プロンプト指定のレタッチ.md) | [Prompt-based retouch](en/prompt_retouch.md) |
+| [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
 
 ### 既存文書の移行
 

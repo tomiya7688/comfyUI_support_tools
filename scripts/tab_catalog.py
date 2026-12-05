@@ -38,6 +38,7 @@ TAB_CATALOG = (
     ("ToukaEnhancerTab", "半透明素材強調", "Image・Video"),
     ("ToukaEvaluationReportTab", "Touka評価履歴", "Image・Video"),
     ("ToukaTrainingTab", "Touka学習", "Image・Video"),
+    ("OutfitWildcardTab", "服装ワイルドカード", "Image・Video"),
 )
 
 

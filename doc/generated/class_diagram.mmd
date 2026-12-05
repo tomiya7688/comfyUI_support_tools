@@ -113,6 +113,12 @@ classDiagram
         +request_stop()
         +request_start()
     }
+    class FashionClipScorer {
+        +__init__()
+        +_label_probs()
+        +score()
+        +region_tag_line()
+    }
     class WorkflowModelInput {
     }
     TypedDict <|-- WorkflowModelInput
@@ -173,6 +179,11 @@ classDiagram
         +payload()
         +correct()
     }
+    class OutfitVideoJob {
+    }
+    class CommandError {
+    }
+    RuntimeError <|-- CommandError
     class PixAITaggerServer {
         +__init__()
         +_write_log()
@@ -186,6 +197,10 @@ classDiagram
         +apply()
     }
     class PromptLoraFinding {
+    }
+    class SegformerPartSegmenter {
+        +__init__()
+        +segment()
     }
     class StaticSpecGenerator {
         +generate()
@@ -250,6 +265,10 @@ classDiagram
         +scene_timestamps()
         +build_segment_command()
         +run()
+    }
+    class WdTagger {
+        +__init__()
+        +general_tags()
     }
     class AIImageClusterTab {
         +__init__()
@@ -404,6 +423,15 @@ classDiagram
         +load_preset()
     }
     ttk.Frame <|-- OllamaPromptTab
+    class OutfitWildcardTab {
+        +__init__()
+        +_build()
+        +job()
+        +run_thread()
+        +_run_locked()
+        +run()
+    }
+    ttk.Frame <|-- OutfitWildcardTab
     class PromptGenerateTab {
         +__init__()
         +_build()

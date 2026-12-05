@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import threading
+import tkinter as tk
 from pathlib import Path
+from tkinter import ttk
 
-from ..context import *
 from ..backend.touka_training_plan import (
     TrainingRequest,
     build_plan,
@@ -14,15 +15,19 @@ from ..backend.touka_training_plan import (
     validate_request,
     write_plan,
 )
-from ..services import LogBox, LabeledPathRow
-from ..widgets.dark_theme import DarkTheme
+from ..services import LabeledPathRow, LogBox
 from ..subapp_runtime import launch_packaged_executable, packaged_executable
+from ..widgets.dark_theme import DarkTheme
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PLAN_PATH = PROJECT_ROOT / "user_data" / "input" / "models" / "touka" / "training_plan.json"
 TRAINER_DIR = PROJECT_ROOT / "nuno" / "_touka"
 
 
+# {
+#   責務: [学習データの種類と参考フォルダを選び、学習計画を保存して学習を依頼する画面]
+#   フィールド: [use_clothing: 衣類画像の種類, use_synthetic: 透過合成の種類, source_dir: 衣類画像フォルダ, material_dir: 薄い布の見本フォルダ, logbox: ログ表示]
+# }
 class ToukaTrainingTab(ttk.Frame):
     """学習データの種類と参考フォルダを選び、学習計画を保存して学習を依頼する画面。
 
@@ -55,23 +60,58 @@ class ToukaTrainingTab(ttk.Frame):
     #   戻り値: []
     # }
     def _build(self):
-        ttk.Label(self, text="学習データを作って学習させるための設定です。1から順に入力してください。", wraplength=640).pack(anchor="w", pady=(0, 6))
+        ttk.Label(
+            self,
+            text="学習データを作って学習させるための設定です。1から順に入力してください。",
+            wraplength=640,
+        ).pack(anchor="w", pady=(0, 6))
 
-        kinds = ttk.LabelFrame(self, text="1. 学習に使う画像の種類（1つ以上選んでください）", padding=8)
+        kinds = ttk.LabelFrame(
+            self, text="1. 学習に使う画像の種類（1つ以上選んでください）", padding=8
+        )
         kinds.pack(fill="x", pady=3)
-        ttk.Checkbutton(kinds, text="通常の衣類画像（そのまま学習する）", variable=self.use_clothing, command=self._update_summary).pack(anchor="w")
-        ttk.Checkbutton(kinds, text="透過合成画像（衣類画像に薄い布を重ねて学習する）", variable=self.use_synthetic, command=self._update_summary).pack(anchor="w")
+        ttk.Checkbutton(
+            kinds,
+            text="通常の衣類画像（そのまま学習する）",
+            variable=self.use_clothing,
+            command=self._update_summary,
+        ).pack(anchor="w")
+        ttk.Checkbutton(
+            kinds,
+            text="透過合成画像（衣類画像に薄い布を重ねて学習する）",
+            variable=self.use_synthetic,
+            command=self._update_summary,
+        ).pack(anchor="w")
         self.summary = ttk.Label(kinds, text="", wraplength=620, foreground=DarkTheme.ACCENT)
         self.summary.pack(anchor="w", pady=(6, 0))
         self._update_summary()
 
         folders = ttk.LabelFrame(self, text="2. 使うフォルダ", padding=8)
         folders.pack(fill="x", pady=3)
-        LabeledPathRow(folders, "衣類画像フォルダ（必須）", self.source_dir, mode="dir").pack(fill="x", pady=2)
-        ttk.Label(folders, text="Fashionpedia形式のフォルダを選びます。中に images/train2020 と annotations/instances_attributes_train2020.json が必要です。", style="Hint.TLabel", wraplength=620).pack(anchor="w")
-        LabeledPathRow(folders, "薄い布の見本フォルダ（任意）", self.material_dir, mode="dir").pack(fill="x", pady=(8, 2))
-        ttk.Label(folders, text="重ねる布の色や模様を、この中の画像から取ります。空欄なら単色の布を使います。", style="Hint.TLabel", wraplength=620).pack(anchor="w")
-        ttk.Label(folders, text="強調対象の見本は、この画面では使いません（「半透明素材強調」タブで設定します）。", style="Hint.TLabel", wraplength=620).pack(anchor="w", pady=(8, 0))
+        LabeledPathRow(folders, "衣類画像フォルダ（必須）", self.source_dir, mode="dir").pack(
+            fill="x", pady=2
+        )
+        ttk.Label(
+            folders,
+            text="Fashionpedia形式のフォルダを選びます。中に images/train2020 と annotations/instances_attributes_train2020.json が必要です。",
+            style="Hint.TLabel",
+            wraplength=620,
+        ).pack(anchor="w")
+        LabeledPathRow(folders, "薄い布の見本フォルダ（任意）", self.material_dir, mode="dir").pack(
+            fill="x", pady=(8, 2)
+        )
+        ttk.Label(
+            folders,
+            text="重ねる布の色や模様を、この中の画像から取ります。空欄なら単色の布を使います。",
+            style="Hint.TLabel",
+            wraplength=620,
+        ).pack(anchor="w")
+        ttk.Label(
+            folders,
+            text="強調対象の見本は、この画面では使いません（「半透明素材強調」タブで設定します）。",
+            style="Hint.TLabel",
+            wraplength=620,
+        ).pack(anchor="w", pady=(8, 0))
         row = ttk.Frame(folders)
         row.pack(anchor="w", pady=(6, 0))
         ttk.Button(row, text="フォルダの中身を確認", command=self.inspect).pack(side="left")
@@ -81,7 +121,12 @@ class ToukaTrainingTab(ttk.Frame):
         start = ttk.LabelFrame(self, text="3. 学習を開始", padding=8)
         start.pack(fill="x", pady=3)
         ttk.Button(start, text="学習を開始", command=self.start).pack(anchor="w")
-        ttk.Label(start, text="学習本体は専用の実行ファイルで動きます。まだ用意されていない場合は、手動で実行するコマンドを下のログに出します。", style="Hint.TLabel", wraplength=620).pack(anchor="w", pady=(4, 0))
+        ttk.Label(
+            start,
+            text="学習本体は専用の実行ファイルで動きます。まだ用意されていない場合は、手動で実行するコマンドを下のログに出します。",
+            style="Hint.TLabel",
+            wraplength=620,
+        ).pack(anchor="w", pady=(4, 0))
 
         self.logbox = LogBox(self)
         self.logbox.pack(fill="both", expand=True, pady=(6, 0))
@@ -140,7 +185,11 @@ class ToukaTrainingTab(ttk.Frame):
             source = inspect_source_folder(request.source_dir)
             material = inspect_material_folder(request.material_dir)
             text = f"透過させる画像 {source.image_count} 件 / 注釈 {'OK' if source.annotation_found else '無し'}"
-            text += f" ／ 透過素材 {material.image_count} 件" if request.material_dir else " ／ 透過素材 未指定"
+            text += (
+                f" ／ 透過素材 {material.image_count} 件"
+                if request.material_dir
+                else " ／ 透過素材 未指定"
+            )
             self.after(0, lambda: self.status.configure(text=text))
             for item in (source, material):
                 if item.error:
@@ -180,7 +229,9 @@ class ToukaTrainingTab(ttk.Frame):
             executable = packaged_executable("ToukaFashionpediaTraining")
             if not executable.is_file():
                 self.logbox.log(f"学習の実行ファイルが未導入です: {executable}")
-                self.logbox.log(f"Touka専用環境で手動実行: python train_fashionpedia_segmentation.py --plan \"{saved}\"（作業フォルダ: {TRAINER_DIR}）")
+                self.logbox.log(
+                    f'Touka専用環境で手動実行: python train_fashionpedia_segmentation.py --plan "{saved}"（作業フォルダ: {TRAINER_DIR}）'
+                )
                 return
             self.logbox.log("学習を依頼しました。進捗は学習の実行ファイルのログに出ます。")
             launch_packaged_executable(executable, "--plan", str(saved))

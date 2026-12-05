@@ -12,6 +12,7 @@ from PIL import Image
 
 try:
     import torch  # noqa: F401
+
     HAS_TORCH = True
 except ImportError:
     HAS_TORCH = False
@@ -22,6 +23,7 @@ except ImportError:
 #   処理: [setUpで画像3枚と注釈を作り、tearDownで片付ける]
 #   引数: []
 #   戻り値: []
+#   フィールド: [root: 作成したデータのフォルダ, tmp: 一時フォルダの管理対象]
 # }
 class DatasetFixtureCase(unittest.TestCase):
     """一時フォルダに小さなFashionpedia形式のデータを作る共通の土台。"""
@@ -43,10 +45,18 @@ class DatasetFixtureCase(unittest.TestCase):
             Image.new("RGB", (64, 80), (90, 90, 90)).save(root / "images" / "train2020" / name)
             images.append({"id": index, "file_name": name})
             # 分類IDは0始まりで、学習時は1始まりのラベルへ変換される
-            annotations.append({"id": index, "image_id": index, "category_id": index, "area": 400.0,
-                                "segmentation": [[4.0, 4.0, 30.0, 4.0, 30.0, 30.0, 4.0, 30.0]]})
+            annotations.append(
+                {
+                    "id": index,
+                    "image_id": index,
+                    "category_id": index,
+                    "area": 400.0,
+                    "segmentation": [[4.0, 4.0, 30.0, 4.0, 30.0, 30.0, 4.0, 30.0]],
+                }
+            )
         (root / "annotations" / "instances_attributes_train2020.json").write_text(
-            json.dumps({"images": images, "annotations": annotations}), encoding="utf-8")
+            json.dumps({"images": images, "annotations": annotations}), encoding="utf-8"
+        )
         self.root = root
 
     # {
@@ -58,11 +68,13 @@ class DatasetFixtureCase(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+
 # {
 #   責務: [FashionpediaPipelineTests: Fashionpedia学習パイプラインの変換・分割・保存読込を検証する]
 #   処理: [共通の土台で作ったデータを使い、各関数の結果を確認する]
 #   引数: []
 #   戻り値: []
+#   フィールド: [なし。各試験が必要なデータを個別に作る]
 # }
 @unittest.skipUnless(HAS_TORCH, "torch が無いため学習パイプラインの試験を飛ばす")
 class FashionpediaPipelineTests(DatasetFixtureCase):
@@ -114,7 +126,12 @@ class FashionpediaPipelineTests(DatasetFixtureCase):
     #   戻り値: []
     # }
     def test_saved_model_loads_and_predicts_clothing_label_map(self):
-        from fashionpedia_segmentation_model import CLASS_COUNT, create_model, load_model, save_model
+        from fashionpedia_segmentation_model import (
+            CLASS_COUNT,
+            create_model,
+            load_model,
+            save_model,
+        )
 
         model_dir = self.root / "model"
         model = create_model(pretrained=False)
@@ -147,6 +164,7 @@ class FashionpediaPipelineTests(DatasetFixtureCase):
 #   処理: [1: 参考画像を作る, 2: 参考画像あり・なしの合成結果の大きさと色を調べる]
 #   引数: []
 #   戻り値: []
+#   フィールド: [なし。各試験が必要な画像を個別に作る]
 # }
 class TranslucentSurfaceTests(unittest.TestCase):
     # {
@@ -157,6 +175,7 @@ class TranslucentSurfaceTests(unittest.TestCase):
     # }
     def test_material_changes_surface_and_keeps_size(self):
         from random import Random
+
         from PIL import Image
         from translucent_surface_augmenter import apply_translucent_surface
 
@@ -173,6 +192,7 @@ class TranslucentSurfaceTests(unittest.TestCase):
 #   処理: [1: 種類ごとの透過合成割合を調べる, 2: 不正な計画を拒否することを確認する]
 #   引数: []
 #   戻り値: []
+#   フィールド: [なし。各試験が一時データの土台を使う]
 # }
 @unittest.skipUnless(HAS_TORCH, "torch が無いため学習スクリプトの試験を飛ばす")
 class PlanRulesTests(DatasetFixtureCase):
@@ -187,7 +207,9 @@ class PlanRulesTests(DatasetFixtureCase):
 
         self.assertEqual(translucent_ratio_for({"translucent_synthetic": True}), 1.0)
         self.assertEqual(translucent_ratio_for({"clothing_labels": True}), 0.0)
-        self.assertEqual(translucent_ratio_for({"clothing_labels": True, "translucent_synthetic": True}), 0.5)
+        self.assertEqual(
+            translucent_ratio_for({"clothing_labels": True, "translucent_synthetic": True}), 0.5
+        )
 
     # {
     #   責務: [test_load_plan_rejects_unknown_version: 対応していない版の計画を拒否することを確認する]
@@ -198,7 +220,12 @@ class PlanRulesTests(DatasetFixtureCase):
     def test_load_plan_rejects_unknown_version(self):
         from train_fashionpedia_segmentation import load_plan
 
-        plan = {"version": 2, "kinds": {"clothing_labels": True}, "source_dir": str(self.root), "material_dir": ""}
+        plan = {
+            "version": 2,
+            "kinds": {"clothing_labels": True},
+            "source_dir": str(self.root),
+            "material_dir": "",
+        }
         path = self.root / "plan.json"
         path.write_text(json.dumps(plan), encoding="utf-8")
         with self.assertRaises(ValueError):
@@ -215,11 +242,14 @@ class PlanRulesTests(DatasetFixtureCase):
 
         material = self.root / "material.png"
         Image.new("RGB", (32, 32), (250, 40, 40)).save(material)
-        plain = FashionpediaTrainingDataset(self.root, image_size=64, material_files=[material], translucent_ratio=0.0)[0]
-        overlaid = FashionpediaTrainingDataset(self.root, image_size=64, material_files=[material], translucent_ratio=1.0)[0]
+        plain = FashionpediaTrainingDataset(
+            self.root, image_size=64, material_files=[material], translucent_ratio=0.0
+        )[0]
+        overlaid = FashionpediaTrainingDataset(
+            self.root, image_size=64, material_files=[material], translucent_ratio=1.0
+        )[0]
         self.assertFalse(torch.equal(plain["pixel_values"], overlaid["pixel_values"]))
         self.assertTrue(torch.equal(plain["labels"], overlaid["labels"]))
-
 
 
 if __name__ == "__main__":

@@ -110,11 +110,11 @@ def load_base_pipeline(base_model: str, family: str, dtype):
 
 # {
 #   責務: [encode_prompts: キャプションを text encoder の出力へ変換する（SDXL は2つ分を連結する）]
-#   処理: [1: 各 text encoder で token 化して埋め込みを作る, 2: SDXL なら連結し pooled 出力も返す]
-#   引数: [pipe: パイプライン, captions: キャプションの一覧, device: 計算装置]
+#   処理: [1: 各 text encoder で token 化する, 2: SD1.5 は最終層、SDXL は末尾から2番目の層を埋め込みにする, 3: SDXL なら連結し pooled 出力も返す]
+#   引数: [pipe: パイプライン, captions: キャプションの一覧, device: 計算装置, family: sd15 または sdxl]
 #   戻り値: [tuple[torch.Tensor, object]: 埋め込みと、SDXL の pooled 出力（SD1.5 は None）]
 # }
-def encode_prompts(pipe, captions: list[str], device: str):
+def encode_prompts(pipe, captions: list[str], device: str, family: str):
     import torch
 
     encoders = [(pipe.tokenizer, pipe.text_encoder)]
@@ -132,10 +132,12 @@ def encode_prompts(pipe, captions: list[str], device: str):
         ).input_ids.to(device)
         with torch.no_grad():
             output = encoder(tokens, output_hidden_states=True)
-        if index == 0:
+        # SD1.5 は最終層（last_hidden_state）、SDXL は末尾から2番目の層を使う（diffusers の学習と同じ）
+        if family == "sdxl":
             hidden_parts.append(output.hidden_states[-2])
         else:
-            hidden_parts.append(output.hidden_states[-2])
+            hidden_parts.append(output[0])
+        if index == 1:
             pooled = output[0]
     return torch.cat(hidden_parts, dim=-1), pooled
 
@@ -227,12 +229,12 @@ def write_status(path: Path, state: dict) -> None:
 #   引数: [plan: 検証済みの計画, device_request: 利用者が指定した装置]
 #   戻り値: [dict: 学習の結果（保存先・使った装置・損失など）]
 # }
-def train(plan: dict, device_request: str = "auto") -> dict:
+def train(plan: dict, device_request: str | None = None) -> dict:
     import torch
     import torch.nn.functional as functional
     from diffusers import DDPMScheduler, StableDiffusionPipeline, StableDiffusionXLPipeline
 
-    device = choose_device(device_request)
+    device = choose_device(device_request or plan.get("device", "auto"))
     dtype = torch.float16 if device == "cuda" else torch.float32
     seed = int(plan.get("seed", 42))
     torch.manual_seed(seed)
@@ -245,7 +247,8 @@ def train(plan: dict, device_request: str = "auto") -> dict:
         {"state": "loading", "device": device, "steps_done": 0, "steps": int(plan["steps"])},
     )
     pipe = load_base_pipeline(plan["base_model"], plan["family"], dtype)
-    pipe.vae.to(device=device, dtype=dtype).requires_grad_(False)
+    # SDXL の VAE は半精度で NaN になりやすいため、符号化は float32 で行う
+    pipe.vae.to(device=device, dtype=torch.float32).requires_grad_(False)
     pipe.text_encoder.to(device=device).requires_grad_(False)
     if getattr(pipe, "text_encoder_2", None) is not None:
         pipe.text_encoder_2.to(device=device).requires_grad_(False)
@@ -254,11 +257,14 @@ def train(plan: dict, device_request: str = "auto") -> dict:
 
     samples = collect_samples(Path(plan["data_dir"]))
     resolution = int(plan["resolution"])
-    latents = encode_images(pipe, samples, resolution, device, dtype)
+    latents = encode_images(pipe, samples, resolution, device, torch.float32).to(dtype)
     captions = [caption or "" for _, caption in samples]
-    embeddings, pooled = encode_prompts(pipe, captions, device)
+    embeddings, pooled = encode_prompts(pipe, captions, device, plan["family"])
 
     scheduler = DDPMScheduler.from_config(pipe.scheduler.config)
+    prediction_type = scheduler.config.prediction_type
+    if prediction_type not in ("epsilon", "v_prediction"):
+        raise ValueError(f"対応していない予測の種類です: {prediction_type}")
     trainable = add_lora(pipe.unet, int(plan["rank"]))
     optimizer = torch.optim.AdamW(trainable, lr=float(plan["learning_rate"]))
     batch_size = min(int(plan.get("batch_size", 1)), len(samples))
@@ -291,7 +297,11 @@ def train(plan: dict, device_request: str = "auto") -> dict:
             encoder_hidden_states=embeddings[indices].to(dtype),
             added_cond_kwargs=added or None,
         ).sample
-        loss = functional.mse_loss(prediction.float(), noise.float())
+        if prediction_type == "v_prediction":
+            target = scheduler.get_velocity(batch_latents, noise, timesteps)
+        else:
+            target = noise
+        loss = functional.mse_loss(prediction.float(), target.float())
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
@@ -336,7 +346,7 @@ def train(plan: dict, device_request: str = "auto") -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="LoRA学習を計画JSONに従って実行する")
     parser.add_argument("--plan", required=True, type=Path)
-    parser.add_argument("--device", default="auto", choices=["auto", "cuda", "mps", "cpu"])
+    parser.add_argument("--device", default=None, choices=["auto", "cuda", "mps", "cpu"])
     args = parser.parse_args(argv)
     try:
         plan = load_plan(args.plan)

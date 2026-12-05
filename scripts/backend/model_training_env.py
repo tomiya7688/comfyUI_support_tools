@@ -118,10 +118,12 @@ def needs_setup(env_dir: Path, torch_index: str) -> bool:
 # {
 #   責務: [build_setup_commands: 専用環境の作成と導入に使うコマンドの一覧を作る]
 #   処理: [1: venv の作成を並べる, 2: torch を配布元付きで入れる, 3: 残りの固定版を入れる]
-#   引数: [base_python: 作成に使う Python, env_dir: 学習専用環境のフォルダ, torch_index: torch の配布元のURL]
+#   引数: [base_python: 作成に使う Python, env_dir: 学習専用環境のフォルダ, torch_index: torch の配布元のURL, force_torch: 既存の torch を入れ直すか]
 #   戻り値: [list[list[str]]: 実行するコマンドの一覧]
 # }
-def build_setup_commands(base_python: str, env_dir: Path, torch_index: str) -> list[list[str]]:
+def build_setup_commands(
+    base_python: str, env_dir: Path, torch_index: str, force_torch: bool = False
+) -> list[list[str]]:
     python = str(venv_python(env_dir))
     venv_dir = str(env_dir / "venv")
     torch_packages = [
@@ -131,7 +133,16 @@ def build_setup_commands(base_python: str, env_dir: Path, torch_index: str) -> l
     return [
         [base_python, "-m", "venv", venv_dir],
         [python, "-m", "pip", "install", "--upgrade", "pip"],
-        [python, "-m", "pip", "install", "--index-url", torch_index, *torch_packages],
+        [
+            python,
+            "-m",
+            "pip",
+            "install",
+            *(["--force-reinstall"] if force_torch else []),
+            "--index-url",
+            torch_index,
+            *torch_packages,
+        ],
         [python, "-m", "pip", "install", *other_packages],
     ]
 
@@ -159,7 +170,9 @@ def ensure_environment(
     env_dir.mkdir(parents=True, exist_ok=True)
     python = base_python or sys.executable
     log(f"学習の専用環境を用意します（{'GPU（CUDA）' if gpu_available else 'CPU'} 版）。")
-    for command in build_setup_commands(python, env_dir, torch_index):
+    # 印が既にあれば以前の導入があるので、torch の配布元が変わった分を入れ直す
+    force_torch = (env_dir / MARKER_NAME).is_file()
+    for command in build_setup_commands(python, env_dir, torch_index, force_torch):
         log("実行: " + " ".join(command[-3:]))
         result = runner(command, capture_output=True, text=True, check=False)
         if result.returncode != 0:

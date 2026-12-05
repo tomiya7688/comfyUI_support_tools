@@ -24,9 +24,14 @@ class TrainerCommandTests(unittest.TestCase):
     # }
     def test_command_runs_trainer_with_plan_and_device(self):
         command = trainer_command(ROOT, Path("/env/python"), Path("/plans/plan.json"), "cpu")
-        self.assertEqual(command[0], "/env/python")
-        self.assertTrue(command[1].endswith("tools/model_training/lora_trainer.py"))
-        self.assertEqual(command[2:], ["--plan", "/plans/plan.json", "--device", "cpu"])
+        # Windows では区切りが \ になるため、文字列ではなくパスとして比べる
+        self.assertEqual(Path(command[0]), Path("/env/python"))
+        self.assertEqual(
+            Path(command[1]).parts[-3:], ("tools", "model_training", "lora_trainer.py")
+        )
+        self.assertEqual(command[2], "--plan")
+        self.assertEqual(Path(command[3]), Path("/plans/plan.json"))
+        self.assertEqual(command[4:], ["--device", "cpu"])
 
 
 # {

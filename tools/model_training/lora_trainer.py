@@ -202,21 +202,24 @@ def encode_images(pipe, samples, resolution: int, device: str, dtype):
         with Image.open(image_path) as source:
             image = source.convert("RGB")
         orig_height, orig_width = image.height, image.width
-        side = min(image.size)
-        left = (image.width - side) // 2
-        top = (image.height - side) // 2
+        # SDXL の流儀に合わせ、短い辺を解像度へ縮めてから中央で切り抜く。
+        # 切り抜き位置は縮めた後の座標で記録する（time_ids はこの座標を使う）
+        scale = resolution / min(orig_height, orig_width)
+        new_width = max(resolution, round(orig_width * scale))
+        new_height = max(resolution, round(orig_height * scale))
+        image = image.resize((new_width, new_height), Image.BICUBIC)
+        top = (new_height - resolution) // 2
+        left = (new_width - resolution) // 2
         geometry.append((orig_height, orig_width, top, left))
-        image = image.crop((left, top, left + side, top + side)).resize(
-            (resolution, resolution), Image.BICUBIC
-        )
+        image = image.crop((left, top, left + resolution, top + resolution))
         array = np.asarray(image).astype("float32") / 127.5 - 1.0
         tensor = (
             torch.from_numpy(array).permute(2, 0, 1).unsqueeze(0).to(device=device, dtype=dtype)
         )
         with torch.no_grad():
-            latents.append(
-                pipe.vae.encode(tensor).latent_dist.sample() * pipe.vae.config.scaling_factor
-            )
+            # 画像ごとに CPU へ移してから保持する（件数が多い時に装置のメモリを圧迫しない）
+            latent = pipe.vae.encode(tensor).latent_dist.sample() * pipe.vae.config.scaling_factor
+            latents.append(latent.cpu())
     return torch.cat(latents, dim=0), geometry
 
 

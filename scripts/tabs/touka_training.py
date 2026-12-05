@@ -27,7 +27,7 @@ class ToukaTrainingTab(ttk.Frame):
 
     責務: 3つの画面（種類の選択・フォルダ指定・確認と開始）を1つのタブにまとめる。
     処理: 確認ボタンでフォルダを検査し、開始ボタンで検証・計画保存・学習の依頼を行う。
-    フィールド: 種類のチェック、3つのフォルダ入力、ログ表示。
+    フィールド: 種類のチェック、2つのフォルダ入力、ログ表示。
     副作用: 計画JSONを user_data/input/models/touka/ へ保存する。
     エラー: 不備は画面のログに理由を出し、学習は開始しない。
     補足: 学習本体はToukaの専用環境で動くため、この画面は計画の作成と依頼だけを担当する。
@@ -45,40 +45,64 @@ class ToukaTrainingTab(ttk.Frame):
         self.use_synthetic = tk.BooleanVar(value=True)
         self.source_dir = tk.StringVar()
         self.material_dir = tk.StringVar()
-        self.reference_dir = tk.StringVar()
         self._build()
 
     # {
-    #   責務: [_build: 3つの画面に対応する部品を配置する]
-    #   処理: [1: 学習データの種類を配置する, 2: フォルダ指定を配置する, 3: 確認と開始を配置する, 4: ログを配置する]
+    #   責務: [_build: 学習画面の部品を、上から順に読める3つの区切りで配置する]
+    #   処理: [1: 説明文を置く, 2: 学習に使う画像の種類を選ばせる, 3: 使うフォルダと確認を置く, 4: 学習の開始とログを置く]
     #   引数: []
     #   戻り値: []
     # }
     def _build(self):
-        kinds = ttk.LabelFrame(self, text="1. 学習データの種類", padding=8)
+        ttk.Label(self, text="学習データを作って学習させるための設定です。1から順に入力してください。", wraplength=640).pack(anchor="w", pady=(0, 6))
+
+        kinds = ttk.LabelFrame(self, text="1. 学習に使う画像の種類（1つ以上選んでください）", padding=8)
         kinds.pack(fill="x", pady=3)
-        ttk.Checkbutton(kinds, text="通常の衣類画像（透過なし）", variable=self.use_clothing).pack(anchor="w")
-        ttk.Checkbutton(kinds, text="透過合成データ（透過させる画像に透過素材を重ねる）", variable=self.use_synthetic).pack(anchor="w")
-        ttk.Label(kinds, text="動画フレームデータは未実装のため選べません。", foreground="#888").pack(anchor="w")
+        ttk.Checkbutton(kinds, text="通常の衣類画像（そのまま学習する）", variable=self.use_clothing, command=self._update_summary).pack(anchor="w")
+        ttk.Checkbutton(kinds, text="透過合成画像（衣類画像に薄い布を重ねて学習する）", variable=self.use_synthetic, command=self._update_summary).pack(anchor="w")
+        self.summary = ttk.Label(kinds, text="", wraplength=620, foreground="#1a5fb4")
+        self.summary.pack(anchor="w", pady=(6, 0))
+        self._update_summary()
 
-        folders = ttk.LabelFrame(self, text="2. フォルダ", padding=8)
+        folders = ttk.LabelFrame(self, text="2. 使うフォルダ", padding=8)
         folders.pack(fill="x", pady=3)
-        LabeledPathRow(folders, "透過させる画像フォルダ", self.source_dir, mode="dir").pack(fill="x", pady=2)
-        ttk.Label(folders, text="Fashionpedia形式（annotations と images/train2020）。注釈付きの衣類画像を入れます。", foreground="#888").pack(anchor="w")
-        LabeledPathRow(folders, "透過素材の参考フォルダ", self.material_dir, mode="dir").pack(fill="x", pady=2)
-        ttk.Label(folders, text="任意。薄手の布の見本画像。未指定なら単色の表面だけを使います。", foreground="#888").pack(anchor="w")
-        LabeledPathRow(folders, "強調対象の参考フォルダ", self.reference_dir, mode="dir").pack(fill="x", pady=2)
-        ttk.Label(folders, text="学習には使いません（半透明素材強調タブの強調対象プリセット用）。", foreground="#888").pack(anchor="w")
-        ttk.Button(folders, text="フォルダを確認", command=self.inspect).pack(anchor="w", pady=4)
-        self.status = ttk.Label(folders, text="未確認")
-        self.status.pack(anchor="w")
+        LabeledPathRow(folders, "衣類画像フォルダ（必須）", self.source_dir, mode="dir").pack(fill="x", pady=2)
+        ttk.Label(folders, text="Fashionpedia形式のフォルダを選びます。中に images/train2020 と annotations/instances_attributes_train2020.json が必要です。", wraplength=620, foreground="#666").pack(anchor="w")
+        LabeledPathRow(folders, "薄い布の見本フォルダ（任意）", self.material_dir, mode="dir").pack(fill="x", pady=(8, 2))
+        ttk.Label(folders, text="重ねる布の色や模様を、この中の画像から取ります。空欄なら単色の布を使います。", wraplength=620, foreground="#666").pack(anchor="w")
+        ttk.Label(folders, text="強調対象の見本は、この画面では使いません（「半透明素材強調」タブで設定します）。", wraplength=620, foreground="#666").pack(anchor="w", pady=(8, 0))
+        row = ttk.Frame(folders)
+        row.pack(anchor="w", pady=(6, 0))
+        ttk.Button(row, text="フォルダの中身を確認", command=self.inspect).pack(side="left")
+        self.status = ttk.Label(row, text="まだ確認していません")
+        self.status.pack(side="left", padx=(10, 0))
 
-        start = ttk.LabelFrame(self, text="3. 確認と開始", padding=8)
+        start = ttk.LabelFrame(self, text="3. 学習を開始", padding=8)
         start.pack(fill="x", pady=3)
-        ttk.Button(start, text="学習計画を保存して学習を依頼", command=self.start).pack(anchor="w", pady=4)
+        ttk.Button(start, text="学習を開始", command=self.start).pack(anchor="w")
+        ttk.Label(start, text="学習本体は専用の実行ファイルで動きます。まだ用意されていない場合は、手動で実行するコマンドを下のログに出します。", wraplength=620, foreground="#666").pack(anchor="w", pady=(4, 0))
 
         self.logbox = LogBox(self)
         self.logbox.pack(fill="both", expand=True, pady=(6, 0))
+
+    # {
+    #   責務: [_update_summary: 選んだ種類で学習データがどう作られるかを一文で示す]
+    #   処理: [1: 両方選ばれていれば半分ずつの説明, 2: 透過合成だけなら全画像に重ねる説明, 3: 通常だけなら重ねない説明, 4: 何も選ばれていなければ注意を出す]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def _update_summary(self):
+        clothing = bool(self.use_clothing.get())
+        synthetic = bool(self.use_synthetic.get())
+        if clothing and synthetic:
+            text = "衣類画像と透過合成画像を半分ずつ使って学習します。"
+        elif synthetic:
+            text = "すべての画像に薄い布を重ねて学習します。"
+        elif clothing:
+            text = "薄い布は重ねず、衣類画像をそのまま学習します。"
+        else:
+            text = "種類が選ばれていません。1つ以上選んでください。"
+        self.summary.configure(text=text)
 
     # {
     #   責務: [_request: 画面の入力を学習条件にまとめる]

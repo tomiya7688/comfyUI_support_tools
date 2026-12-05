@@ -67,7 +67,9 @@ def has_nvidia_gpu() -> bool:
     if smi is None:
         return False
     try:
-        result = subprocess.run([smi, "-L"], capture_output=True, text=True, timeout=20, check=False)
+        result = subprocess.run(
+            [smi, "-L"], capture_output=True, text=True, timeout=20, check=False
+        )
     except (OSError, subprocess.TimeoutExpired):
         return False
     return result.returncode == 0
@@ -122,7 +124,9 @@ def needs_setup(env_dir: Path, torch_index: str) -> bool:
 def build_setup_commands(base_python: str, env_dir: Path, torch_index: str) -> list[list[str]]:
     python = str(venv_python(env_dir))
     venv_dir = str(env_dir / "venv")
-    torch_packages = [pkg for pkg in PINNED_PACKAGES if pkg.startswith(("torch==", "torchvision=="))]
+    torch_packages = [
+        pkg for pkg in PINNED_PACKAGES if pkg.startswith(("torch==", "torchvision=="))
+    ]
     other_packages = [pkg for pkg in PINNED_PACKAGES if pkg not in torch_packages]
     return [
         [base_python, "-m", "venv", venv_dir],
@@ -163,7 +167,10 @@ def ensure_environment(
             return False
     marker = env_dir / MARKER_NAME
     marker.write_text(
-        json.dumps({"fingerprint": requirements_fingerprint(torch_index), "torch_index": torch_index}, indent=2),
+        json.dumps(
+            {"fingerprint": requirements_fingerprint(torch_index), "torch_index": torch_index},
+            indent=2,
+        ),
         encoding="utf-8",
     )
     log("学習の専用環境の用意が終わりました。")

@@ -29,7 +29,16 @@ def load_plan(path: Path) -> dict:
     plan = json.loads(Path(path).read_text(encoding="utf-8"))
     if plan.get("version") != PLAN_VERSION:
         raise ValueError(f"対応していない計画の版です: {plan.get('version')}")
-    for key in ("base_model", "family", "data_dir", "output_dir", "steps", "rank", "learning_rate", "resolution"):
+    for key in (
+        "base_model",
+        "family",
+        "data_dir",
+        "output_dir",
+        "steps",
+        "rank",
+        "learning_rate",
+        "resolution",
+    ):
         if key not in plan:
             raise ValueError(f"計画に必要な項目がありません: {key}")
     if plan["family"] not in SUPPORTED_FAMILIES:
@@ -148,11 +157,17 @@ def encode_images(pipe, samples, resolution: int, device: str, dtype):
         side = min(image.size)
         left = (image.width - side) // 2
         top = (image.height - side) // 2
-        image = image.crop((left, top, left + side, top + side)).resize((resolution, resolution), Image.BICUBIC)
+        image = image.crop((left, top, left + side, top + side)).resize(
+            (resolution, resolution), Image.BICUBIC
+        )
         array = np.asarray(image).astype("float32") / 127.5 - 1.0
-        tensor = torch.from_numpy(array).permute(2, 0, 1).unsqueeze(0).to(device=device, dtype=dtype)
+        tensor = (
+            torch.from_numpy(array).permute(2, 0, 1).unsqueeze(0).to(device=device, dtype=dtype)
+        )
         with torch.no_grad():
-            latents.append(pipe.vae.encode(tensor).latent_dist.sample() * pipe.vae.config.scaling_factor)
+            latents.append(
+                pipe.vae.encode(tensor).latent_dist.sample() * pipe.vae.config.scaling_factor
+            )
     return torch.cat(latents, dim=0)
 
 
@@ -165,7 +180,9 @@ def encode_images(pipe, samples, resolution: int, device: str, dtype):
 def add_lora(unet, rank: int) -> list:
     from peft import LoraConfig
 
-    config = LoraConfig(r=rank, lora_alpha=rank, init_lora_weights="gaussian", target_modules=LORA_TARGET_MODULES)
+    config = LoraConfig(
+        r=rank, lora_alpha=rank, init_lora_weights="gaussian", target_modules=LORA_TARGET_MODULES
+    )
     unet.add_adapter(config)
     trainable = [param for param in unet.parameters() if param.requires_grad]
     for param in trainable:
@@ -185,7 +202,10 @@ def save_lora(pipe_class, unet, output_dir: Path, name: str) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     state_dict = get_peft_model_state_dict(unet)
     pipe_class.save_lora_weights(
-        save_directory=str(output_dir), unet_lora_layers=state_dict, weight_name=name, safe_serialization=True
+        save_directory=str(output_dir),
+        unet_lora_layers=state_dict,
+        weight_name=name,
+        safe_serialization=True,
     )
     return output_dir / name
 
@@ -220,7 +240,10 @@ def train(plan: dict, device_request: str = "auto") -> dict:
 
     output_dir = Path(plan["output_dir"])
     status_path = output_dir / "training_status.json"
-    write_status(status_path, {"state": "loading", "device": device, "steps_done": 0, "steps": int(plan["steps"])})
+    write_status(
+        status_path,
+        {"state": "loading", "device": device, "steps_done": 0, "steps": int(plan["steps"])},
+    )
     pipe = load_base_pipeline(plan["base_model"], plan["family"], dtype)
     pipe.vae.to(device=device, dtype=dtype).requires_grad_(False)
     pipe.text_encoder.to(device=device).requires_grad_(False)
@@ -242,30 +265,52 @@ def train(plan: dict, device_request: str = "auto") -> dict:
     total_steps = int(plan["steps"])
     losses: list[float] = []
     started = time.time()
-    write_status(status_path, {"state": "training", "device": device, "steps_done": 0, "steps": total_steps})
+    write_status(
+        status_path, {"state": "training", "device": device, "steps_done": 0, "steps": total_steps}
+    )
 
     for step in range(1, total_steps + 1):
         indices = random.sample(range(len(samples)), batch_size)
         batch_latents = latents[indices]
         noise = torch.randn_like(batch_latents)
-        timesteps = torch.randint(0, scheduler.config.num_train_timesteps, (batch_size,), device=device).long()
+        timesteps = torch.randint(
+            0, scheduler.config.num_train_timesteps, (batch_size,), device=device
+        ).long()
         noisy = scheduler.add_noise(batch_latents, noise, timesteps)
         added = {}
         if pooled is not None:
-            size_ids = torch.tensor([[resolution, resolution, 0, 0, resolution, resolution]] * batch_size, device=device, dtype=dtype)
+            size_ids = torch.tensor(
+                [[resolution, resolution, 0, 0, resolution, resolution]] * batch_size,
+                device=device,
+                dtype=dtype,
+            )
             added = {"text_embeds": pooled[indices].to(dtype), "time_ids": size_ids}
         prediction = pipe.unet(
-            noisy.to(dtype), timesteps, encoder_hidden_states=embeddings[indices].to(dtype), added_cond_kwargs=added or None
+            noisy.to(dtype),
+            timesteps,
+            encoder_hidden_states=embeddings[indices].to(dtype),
+            added_cond_kwargs=added or None,
         ).sample
         loss = functional.mse_loss(prediction.float(), noise.float())
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
         losses.append(float(loss.detach()))
-        write_status(status_path, {"state": "training", "device": device, "steps_done": step, "steps": total_steps, "last_loss": losses[-1]})
+        write_status(
+            status_path,
+            {
+                "state": "training",
+                "device": device,
+                "steps_done": step,
+                "steps": total_steps,
+                "last_loss": losses[-1],
+            },
+        )
         print(f"step {step}/{total_steps} loss={losses[-1]:.4f} device={device}", flush=True)
 
-    pipeline_class = StableDiffusionXLPipeline if plan["family"] == "sdxl" else StableDiffusionPipeline
+    pipeline_class = (
+        StableDiffusionXLPipeline if plan["family"] == "sdxl" else StableDiffusionPipeline
+    )
     name = str(plan.get("output_name", "trained_lora.safetensors"))
     saved = save_lora(pipeline_class, pipe.unet, output_dir, name)
     result = {

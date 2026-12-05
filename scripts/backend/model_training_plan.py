@@ -20,11 +20,11 @@ ENGINES = ("in_app",)
 FAMILY_CODES = {ModelFamily.SD_1_5: "sd15", ModelFamily.SDXL: "sdxl"}
 
 
-@dataclass(frozen=True)
 # {
 #   責務: [TrainingInputs: 画面で入力された学習の条件をまとめる不変のデータ]
 #   フィールド: [base_model: 元モデルのパス, data_dir: 画像とキャプションのフォルダ, output_dir: 保存先, steps: 学習ステップ数, rank: LoRAのrank, learning_rate: 学習率, resolution: 解像度, batch_size: 1回に使う件数, engine: 学習の方式, device: 使う装置の指定]
 # }
+@dataclass(frozen=True)
 class TrainingInputs:
     base_model: str
     data_dir: str
@@ -38,11 +38,11 @@ class TrainingInputs:
     device: str = "auto"
 
 
-@dataclass(frozen=True)
 # {
 #   責務: [DataCheck: 学習フォルダの確認結果を保持する不変のデータ]
 #   フィールド: [image_count: 画像の件数, caption_count: キャプションの件数, error: 問題の理由（無ければ空）]
 # }
+@dataclass(frozen=True)
 class DataCheck:
     image_count: int
     caption_count: int
@@ -75,7 +75,11 @@ def check_data_folder(data_dir: str) -> DataCheck:
     folder = Path(data_dir)
     if not folder.is_dir():
         return DataCheck(0, 0, "学習フォルダが見つかりません")
-    images = [path for path in folder.rglob("*") if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES]
+    images = [
+        path
+        for path in folder.rglob("*")
+        if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
+    ]
     captions = [path for path in images if path.with_suffix(".txt").is_file()]
     if not images:
         return DataCheck(0, 0, "学習フォルダに画像がありません")

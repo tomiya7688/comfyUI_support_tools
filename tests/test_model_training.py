@@ -2,8 +2,6 @@
 
 import importlib.util
 import json
-import shutil
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -203,10 +201,14 @@ class ManagedEnvironmentTests(unittest.TestCase):
     # }
     def test_first_run_installs_and_second_run_skips(self):
         logs = []
-        self.assertTrue(env.ensure_environment(self.root, "python3", self.fake_runner, logs.append, gpu=False))
+        self.assertTrue(
+            env.ensure_environment(self.root, "python3", self.fake_runner, logs.append, gpu=False)
+        )
         first = len(self.calls)
         self.assertGreater(first, 0)
-        self.assertTrue(env.ensure_environment(self.root, "python3", self.fake_runner, logs.append, gpu=False))
+        self.assertTrue(
+            env.ensure_environment(self.root, "python3", self.fake_runner, logs.append, gpu=False)
+        )
         self.assertEqual(len(self.calls), first)
 
     # {
@@ -230,6 +232,12 @@ class ManagedEnvironmentTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_failed_install_leaves_no_marker(self):
+        # {
+        #   責務: [failing: 常に失敗する導入コマンドの結果を返す]
+        #   処理: [失敗の結果（終了コード1）を返す]
+        #   引数: [command: 実行されるコマンド, kwargs: 実行時の追加指定]
+        #   戻り値: [SimpleNamespace: 失敗を示す結果]
+        # }
         def failing(command, **kwargs):
             return SimpleNamespace(returncode=1, stderr="network down")
 
@@ -255,7 +263,9 @@ class ManagedEnvironmentTests(unittest.TestCase):
 #   戻り値: []
 #   フィールド: [なし。読み込みは試験内で行う]
 # }
-@unittest.skipUnless(importlib.util.find_spec("torch") is not None, "torch が無いため装置選択の試験を飛ばす")
+@unittest.skipUnless(
+    importlib.util.find_spec("torch") is not None, "torch が無いため装置選択の試験を飛ばす"
+)
 class TrainerDeviceTests(unittest.TestCase):
     # {
     #   責務: [test_auto_prefers_available_gpu_else_cpu: 自動選択がGPUを優先し、無ければCPUになることを確かめる]

@@ -28,7 +28,9 @@ def make_dataset(data_dir: Path) -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
     for index, color in enumerate([(200, 40, 40), (40, 200, 40), (40, 40, 200)]):
         Image.new("RGB", (96, 96), color).save(data_dir / f"img{index}.png")
-        (data_dir / f"img{index}.txt").write_text(f"a plain colored square, sample {index}", encoding="utf-8")
+        (data_dir / f"img{index}.txt").write_text(
+            f"a plain colored square, sample {index}", encoding="utf-8"
+        )
 
 
 # {
@@ -44,9 +46,17 @@ def verify_lora(lora_dir: Path, weight_name: str) -> tuple[int, float]:
 
     pipe = StableDiffusionPipeline.from_pretrained(TINY_MODEL, safety_checker=None)
 
+    # {
+    #   責務: [generate: 同じ条件で1枚生成し、結果の画像を返す]
+    #   処理: [固定の乱数種で生成器を作り、2ステップで1枚生成する]
+    #   引数: []
+    #   戻り値: [numpy.ndarray: 生成した画像]
+    # }
     def generate():
         generator = torch.Generator("cpu").manual_seed(0)
-        return pipe("a plain colored square", num_inference_steps=2, generator=generator, output_type="np").images[0]
+        return pipe(
+            "a plain colored square", num_inference_steps=2, generator=generator, output_type="np"
+        ).images[0]
 
     base = generate()
     pipe.load_lora_weights(str(lora_dir), weight_name=weight_name)

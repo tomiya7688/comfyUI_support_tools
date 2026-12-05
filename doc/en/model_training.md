@@ -29,7 +29,8 @@ A feature that trains LoRA on SD1.5 and SDXL models inside the app. Training run
 - The base model is loaded with diffusers. Images become latents through the VAE, and captions become embeddings through the text encoder(s).
 - A peft LoRA is attached to the UNet (`to_q`, `to_k`, `to_v`, `to_out.0`), and only the LoRA weights are trained.
 - Each step adds noise and minimizes the MSE between the predicted and actual noise.
-- The result is saved as a diffusers-format safetensors file. After saving, the file is loaded back into the base model with `load_lora_weights` to confirm it works.
+- The result is saved as a diffusers-format safetensors file. After saving, the file's contents are checked (LoRA weights exist and every value is finite). Loading it back into the base model and confirming that the output changes is done by the CPU proof (`prove_cpu.py`).
+- Safety and re-run rules: only `.safetensors` base models are accepted (`.ckpt` is refused because it is pickle-based). Each run gets a new output name and never overwrites an existing LoRA. Two runs cannot use the same output folder at once. On failure, `training_status.json` is set to `failed`.
 
 ## CPU proof
 
@@ -54,3 +55,5 @@ Note: the proof shows that training, saving, and reloading work and that the out
 - The "Model training" GUI tab, separate from Nuno.
 - Automatic installation of kohya sd-scripts and running `train_network.py`. The source version pin is decided then.
 - Measuring a real SD1.5 model on CPU, and running on a GPU environment.
+- Known limits: the family is detected only from file-name markers (tensor shapes and metadata are not read). SDXL uses a center crop, and the original size and crop offset are passed as the time conditions.
+- The dedicated environment is rebuilt when pinned versions or the GPU/CPU choice change. A failed install leaves no marker, so the next run installs again.

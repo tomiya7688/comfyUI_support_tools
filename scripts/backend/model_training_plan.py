@@ -7,10 +7,12 @@ GUIと学習実行（専用環境）の間の受け渡しに使う計画JSONを�
 from __future__ import annotations
 
 import json
+import math
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from src.comfyui_support_tools.shared.model_identity import ModelFamily, classify_model
+from src.comfyui_support_tools.shared.model_identity import ModelFamily, ModelKind, classify_model
 
 PLAN_VERSION = 1
 DEVICE_CHOICES = ("auto", "cuda", "mps", "cpu")
@@ -18,6 +20,11 @@ IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 # 実装済みの学習方式。外部ツール（sd-scripts）の実行はまだ無いので含めない。
 ENGINES = ("in_app",)
 FAMILY_CODES = {ModelFamily.SD_1_5: "sd15", ModelFamily.SDXL: "sdxl"}
+# 学習の元にできる種類。LoRA・VAE・単体UNet は完全なモデルではないので除く。
+# unknown は名前から種類が分からない完全なモデルとして扱う（系統は別に確かめる）
+COMPLETE_KINDS = (ModelKind.CHECKPOINT, ModelKind.UNKNOWN)
+# 安全に読めるのは safetensors だけ。.ckpt は pickle として任意コードを実行しうる
+SAFE_SUFFIXES = (".safetensors",)
 
 
 # {
@@ -56,7 +63,16 @@ class DataCheck:
 #   戻り値: [str: sd15 または sdxl]
 # }
 def family_for_model(base_model: str) -> str:
+    path = Path(base_model)
+    if path.suffix.lower() == ".ckpt":
+        raise ValueError(
+            ".ckpt は安全に読めないため使えません。safetensors 形式のモデルを選んでください。"
+        )
     classification = classify_model(base_model)
+    if classification.kind not in COMPLETE_KINDS:
+        raise ValueError(
+            f"元モデルは完全なチェックポイントを選んでください（判定: {classification.kind.value}）。"
+        )
     code = FAMILY_CODES.get(classification.family)
     if code is None:
         raise ValueError(
@@ -108,8 +124,8 @@ def validate_inputs(inputs: TrainingInputs) -> list[str]:
         errors.append("ステップ数は1以上にしてください")
     if inputs.rank <= 0:
         errors.append("rank は1以上にしてください")
-    if inputs.learning_rate <= 0:
-        errors.append("学習率は0より大きくしてください")
+    if not math.isfinite(inputs.learning_rate) or inputs.learning_rate <= 0:
+        errors.append("学習率は0より大きい数にしてください")
     if inputs.resolution <= 0 or inputs.resolution % 8 != 0:
         errors.append("解像度は8の倍数の正の数にしてください")
     if inputs.batch_size <= 0:
@@ -135,7 +151,8 @@ def build_plan(inputs: TrainingInputs) -> dict:
         "family": family_for_model(inputs.base_model),
         "data_dir": str(Path(inputs.data_dir)),
         "output_dir": str(Path(inputs.output_dir)),
-        "output_name": "trained_lora.safetensors",
+        # 実行ごとに別の名前にし、以前の LoRA を上書きしない
+        "output_name": f"trained_lora_{uuid.uuid4().hex[:12]}.safetensors",
         "steps": int(inputs.steps),
         "rank": int(inputs.rank),
         "learning_rate": float(inputs.learning_rate),

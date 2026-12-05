@@ -293,3 +293,158 @@ class TrainerDeviceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# {
+#   責務: [ReviewFixTests: レビューで指摘された入力・環境・保存の不具合が直っていることを確かめる]
+#   処理: [1: 出力名の安全性を確かめる, 2: 不正な計画を拒むことを確かめる, 3: 環境の印・時間切れ・起動失敗を確かめる]
+#   フィールド: []
+# }
+class ReviewFixTests(unittest.TestCase):
+    # {
+    #   責務: [test_output_name_must_be_a_plain_safetensors_file: 出力名にフォルダ指定や別形式を使えないことを確かめる]
+    #   処理: [1: 親フォルダ・区切り・.ckpt を拒む, 2: 普通の名前は通す]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_output_name_must_be_a_plain_safetensors_file(self):
+        from tools.model_training.lora_trainer import validate_output_name
+
+        for bad in ("../x.safetensors", "sub/x.safetensors", "x.ckpt", ""):
+            with self.subTest(name=bad), self.assertRaises(ValueError):
+                validate_output_name(bad)
+        validate_output_name("trained_lora_1.safetensors")
+
+    # {
+    #   責務: [test_checkpoint_files_are_refused: .ckpt を元モデルに使えないことを確かめる]
+    #   処理: [1: 系統の判定で .ckpt を拒む]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_checkpoint_files_are_refused(self):
+        with self.assertRaises(ValueError):
+            family_for_model("old_model.ckpt")
+
+    # {
+    #   責務: [test_non_finite_learning_rate_is_refused: NaN の学習率を入力と計画の両方で拒むことを確かめる]
+    #   処理: [1: 入力検証で NaN を拒む, 2: 計画の読み込みで NaN を拒む]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_non_finite_learning_rate_is_refused(self):
+        from tools.model_training.lora_trainer import load_plan
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = make_dataset(Path(tmp))
+            inputs = TrainingInputs(
+                base_model="model.safetensors",
+                data_dir=str(data),
+                output_dir=str(Path(tmp) / "out"),
+                learning_rate=float("nan"),
+            )
+            self.assertTrue(any("学習率" in error for error in validate_inputs(inputs)))
+            plan = {
+                "version": 1,
+                "base_model": "model.safetensors",
+                "family": "sd15",
+                "engine": "in_app",
+                "data_dir": str(data),
+                "output_dir": str(Path(tmp) / "out"),
+                "output_name": "x.safetensors",
+                "steps": 1,
+                "rank": 4,
+                "learning_rate": float("nan"),
+                "resolution": 512,
+            }
+            path = Path(tmp) / "plan.json"
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_plan(path)
+
+    # {
+    #   責務: [test_marker_that_is_not_an_object_means_setup_needed: 中身が辞書でない印を壊れた印として扱うことを確かめる]
+    #   処理: [1: 配列の印を書く, 2: 用意が必要と判定されることを確かめる]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_marker_that_is_not_an_object_means_setup_needed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env_dir = Path(tmp)
+            env.venv_python(env_dir).parent.mkdir(parents=True)
+            env.venv_python(env_dir).write_text("", encoding="utf-8")
+            (env_dir / env.MARKER_NAME).write_text("[1, 2]", encoding="utf-8")
+            self.assertTrue(env.needs_setup(env_dir, env.TORCH_INDEX_CPU))
+
+    # {
+    #   責務: [test_timeout_and_launch_errors_return_false: 導入コマンドの時間切れと起動失敗を例外にせず失敗として返すことを確かめる]
+    #   処理: [1: 時間切れの runner で False を確かめる, 2: 起動失敗の runner で False を確かめる]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_timeout_and_launch_errors_return_false(self):
+        import subprocess
+
+        # {
+        #   責務: [timeout_runner: 時間切れを起こすコマンド実行関数を作る]
+        #   処理: [TimeoutExpired を投げる]
+        #   引数: [command: 実行されるコマンド]
+        #   戻り値: [なし、または失敗を示す結果]
+        # }
+        def timeout_runner(command, **kwargs):
+            raise subprocess.TimeoutExpired(command, 1)
+
+        # {
+        #   責務: [launch_error_runner: 起動に失敗するコマンド実行関数を作る]
+        #   処理: [OSError を投げる]
+        #   引数: [command: 実行されるコマンド]
+        #   戻り値: [なし、または失敗を示す結果]
+        # }
+        def launch_error_runner(command, **kwargs):
+            raise OSError("no such file")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logs = []
+            self.assertFalse(
+                env.ensure_environment(Path(tmp), "python3", timeout_runner, logs.append, gpu=False)
+            )
+            self.assertFalse(
+                env.ensure_environment(
+                    Path(tmp), "python3", launch_error_runner, logs.append, gpu=False
+                )
+            )
+
+    # {
+    #   責務: [test_failed_reinstall_removes_old_marker: 入れ直しの途中で失敗した時、古い印を残さないことを確かめる]
+    #   処理: [1: 1回目を成功させる, 2: GPU の有無を変えて2回目を失敗させる, 3: 印が無いことを確かめる]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_failed_reinstall_removes_old_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            calls = []
+
+            # {
+            #   責務: [runner: 1回目は成功、2回目以降の pip 導入を失敗させる]
+            #   処理: [呼び出しを記録し、条件に応じて結果を返す]
+            #   引数: [command: 実行されるコマンド]
+            #   戻り値: [なし、または失敗を示す結果]
+            # }
+            def runner(command, **kwargs):
+                calls.append(command)
+                if command[1:3] == ["-m", "venv"]:
+                    env.venv_python(Path(command[-1]).parent).parent.mkdir(
+                        parents=True, exist_ok=True
+                    )
+                    env.venv_python(Path(command[-1]).parent).write_text("", encoding="utf-8")
+                # 2回目（GPU 版への入れ直し）の pip 導入だけ失敗させる
+                failing = len(calls) > 4 and "pip" in command
+                return SimpleNamespace(returncode=1 if failing else 0, stderr="boom")
+
+            self.assertTrue(
+                env.ensure_environment(root, "python3", runner, lambda _: None, gpu=False)
+            )
+            self.assertFalse(
+                env.ensure_environment(root, "python3", runner, lambda _: None, gpu=True)
+            )
+            self.assertFalse((env.environment_dir(root) / env.MARKER_NAME).exists())

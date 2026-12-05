@@ -6,14 +6,17 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 TINY_MODEL = "hf-internal-testing/tiny-stable-diffusion-pipe"
-TRAINER = Path(__file__).resolve().parent / "lora_trainer.py"
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
 
 
 # {
@@ -81,6 +84,7 @@ def main() -> int:
             "version": 1,
             "base_model": TINY_MODEL,
             "family": "sd15",
+            "engine": "in_app",
             "data_dir": str(data_dir),
             "output_dir": str(out_dir),
             "output_name": "tiny_lora.safetensors",
@@ -93,18 +97,18 @@ def main() -> int:
         }
         plan_path = root / "plan.json"
         plan_path.write_text(json.dumps(plan), encoding="utf-8")
-        training = subprocess.run(
-            [sys.executable, str(TRAINER), "--plan", str(plan_path), "--device", "cpu"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if training.returncode != 0:
-            print(training.stderr[-800:])
+        # 学習本体の CLI（main）を同じプロセスで呼ぶ。出力は捕まえて結果の行だけ読む
+        import lora_trainer
+
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(io.StringIO()):
+            code = lora_trainer.main(["--plan", str(plan_path), "--device", "cpu"])
+        if code != 0:
+            print("学習に失敗しました")
             return 1
-        result = json.loads(training.stdout.strip().splitlines()[-1])
+        result = json.loads(captured.getvalue().strip().splitlines()[-1])
         print("学習結果:", json.dumps(result, ensure_ascii=False))
-        tensors, diff = verify_lora(out_dir, "tiny_lora.safetensors")
+        tensors, diff = verify_lora(out_dir, plan["output_name"])
         print(f"読み戻し: LoRA の層 {tensors} 個 / 出力の画素差の平均 {diff:.6f}")
         ok = result["state"] == "done" and tensors > 0 and diff > 0
         print("結果: 証明できました" if ok else "結果: 証明できませんでした")

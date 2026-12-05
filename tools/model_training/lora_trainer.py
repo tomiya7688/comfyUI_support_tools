@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 import random
 import sys
 import time
@@ -15,25 +17,50 @@ from pathlib import Path
 
 PLAN_VERSION = 1
 SUPPORTED_FAMILIES = ("sd15", "sdxl")
+SUPPORTED_ENGINES = ("in_app",)
+SUPPORTED_DEVICES = ("auto", "cuda", "mps", "cpu")
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 LORA_TARGET_MODULES = ["to_q", "to_k", "to_v", "to_out.0"]
+STATUS_NAME = "training_status.json"
+LOCK_NAME = "training.lock"
 
 
 # {
-#   責務: [load_plan: 計画JSONを読み、学習に必要な項目が揃っているか確かめる]
-#   処理: [1: JSONを読む, 2: 版と必須項目を確かめる, 3: 数値の範囲を確かめる]
+#   責務: [validate_output_name: 出力ファイル名が1つのファイル名として安全かを確かめる]
+#   処理: [1: 文字列かを確かめる, 2: パス区切りや親フォルダ指定を拒む, 3: safetensors の拡張子を求める]
+#   引数: [name: 出力ファイル名]
+#   戻り値: []
+#   エラー: [不正な名前の時は ValueError を出す]
+# }
+def validate_output_name(name: object) -> None:
+    if not isinstance(name, str) or not name:
+        raise ValueError("出力ファイル名が空です")
+    if "/" in name or "\\" in name or name in (".", "..") or Path(name).name != name:
+        raise ValueError(f"出力ファイル名にフォルダの指定は使えません: {name}")
+    if not name.endswith(".safetensors"):
+        raise ValueError("出力ファイル名は .safetensors で終えてください")
+
+
+# {
+#   責務: [load_plan: 計画JSONを読み、学習に必要な項目と値の範囲が正しいかを確かめる]
+#   処理: [1: JSONを読み辞書か確かめる, 2: 版と必須項目を確かめる, 3: 方式・系統・装置を確かめる, 4: 数値の範囲と出力名を確かめる]
 #   引数: [path: 計画JSONのパス]
 #   戻り値: [dict: 検証済みの計画]
+#   エラー: [不備があれば ValueError を出す]
 # }
 def load_plan(path: Path) -> dict:
     plan = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(plan, dict):
+        raise ValueError("計画は JSON のオブジェクトにしてください")
     if plan.get("version") != PLAN_VERSION:
         raise ValueError(f"対応していない計画の版です: {plan.get('version')}")
     for key in (
         "base_model",
         "family",
+        "engine",
         "data_dir",
         "output_dir",
+        "output_name",
         "steps",
         "rank",
         "learning_rate",
@@ -41,12 +68,23 @@ def load_plan(path: Path) -> dict:
     ):
         if key not in plan:
             raise ValueError(f"計画に必要な項目がありません: {key}")
+    if plan["engine"] not in SUPPORTED_ENGINES:
+        raise ValueError(f"対応していない学習方式です: {plan['engine']}")
     if plan["family"] not in SUPPORTED_FAMILIES:
         raise ValueError(f"対応していないモデルの系統です: {plan['family']}")
-    if int(plan["steps"]) <= 0 or int(plan["rank"]) <= 0:
-        raise ValueError("ステップ数と rank は1以上にしてください")
-    if int(plan["resolution"]) % 8 != 0:
-        raise ValueError("解像度は8の倍数にしてください")
+    if str(plan["base_model"]).lower().endswith(".ckpt"):
+        raise ValueError(".ckpt は安全に読めないため使えません。safetensors を選んでください")
+    if plan.get("device", "auto") not in SUPPORTED_DEVICES:
+        raise ValueError(f"対応していない装置です: {plan.get('device')}")
+    if int(plan["steps"]) <= 0 or int(plan["rank"]) <= 0 or int(plan.get("batch_size", 1)) <= 0:
+        raise ValueError("ステップ数・rank・バッチサイズは1以上にしてください")
+    learning_rate = float(plan["learning_rate"])
+    if not math.isfinite(learning_rate) or learning_rate <= 0:
+        raise ValueError("学習率は0より大きい有限の数にしてください")
+    resolution = int(plan["resolution"])
+    if resolution <= 0 or resolution % 8 != 0:
+        raise ValueError("解像度は8の倍数の正の数にしてください")
+    validate_output_name(plan["output_name"])
     return plan
 
 
@@ -55,11 +93,12 @@ def load_plan(path: Path) -> dict:
 #   処理: [1: CUDAが使えればcudaを返す, 2: Apple の MPS が使えればmpsを返す, 3: どちらも無ければcpuを返す]
 #   引数: [requested: 利用者の指定（auto・cuda・mps・cpu）]
 #   戻り値: [str: 使う装置の名前]
+#   エラー: [指定した装置が使えない時は RuntimeError を出す]
 # }
 def choose_device(requested: str = "auto") -> str:
     import torch
 
-    if requested not in ("auto", "cuda", "mps", "cpu"):
+    if requested not in SUPPORTED_DEVICES:
         raise ValueError(f"対応していない装置です: {requested}")
     cuda_ok = torch.cuda.is_available()
     mps_ok = getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available()
@@ -77,6 +116,7 @@ def choose_device(requested: str = "auto") -> str:
 #   処理: [1: 画像フォルダを再帰的に調べる, 2: 同名の .txt をキャプションとして読む, 3: キャプションが無い画像は空の文字として扱う]
 #   引数: [data_dir: 画像とキャプションのフォルダ]
 #   戻り値: [list[tuple[Path, str]]: 画像のパスとキャプションの組]
+#   エラー: [使える画像が1枚も無い時は ValueError を出す]
 # }
 def collect_samples(data_dir: Path) -> list[tuple[Path, str]]:
     samples: list[tuple[Path, str]] = []
@@ -92,17 +132,20 @@ def collect_samples(data_dir: Path) -> list[tuple[Path, str]]:
 
 
 # {
-#   責務: [load_base_pipeline: 元になるモデルを読み込む。フォルダ形式と単体ファイル形式の両方に対応する]
-#   処理: [1: 系統に合うパイプラインを選ぶ, 2: フォルダなら from_pretrained、ファイルなら from_single_file で読む]
+#   責務: [load_base_pipeline: 元になるモデルを読み込む。フォルダ形式と safetensors 単体ファイルの両方に対応する]
+#   処理: [1: 系統に合うパイプラインを選ぶ, 2: safetensors 単体なら from_single_file、それ以外は from_pretrained で読む]
 #   引数: [base_model: モデルのフォルダまたはsafetensorsファイル, family: sd15 または sdxl, dtype: 重みの型]
 #   戻り値: [object: 読み込んだパイプライン]
+#   エラー: [.ckpt は読まずに ValueError を出す]
 # }
 def load_base_pipeline(base_model: str, family: str, dtype):
     from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline
 
+    if base_model.lower().endswith(".ckpt"):
+        raise ValueError(".ckpt は安全に読めないため使えません")
     pipeline_class = StableDiffusionXLPipeline if family == "sdxl" else StableDiffusionPipeline
     path = Path(base_model)
-    if path.is_file() and path.suffix.lower() in (".safetensors", ".ckpt"):
+    if path.is_file() and path.suffix.lower() == ".safetensors":
         return pipeline_class.from_single_file(str(path), torch_dtype=dtype)
     # フォルダまたは Hugging Face のリポジトリ名は from_pretrained で読む
     return pipeline_class.from_pretrained(base_model, torch_dtype=dtype, safety_checker=None)
@@ -143,10 +186,10 @@ def encode_prompts(pipe, captions: list[str], device: str, family: str):
 
 
 # {
-#   責務: [encode_images: 画像を VAE の潜在表現へ変換する]
-#   処理: [1: 画像を読み正方形に切り抜いて解像度へ縮小する, 2: 画素を -1〜1 へ直す, 3: VAE で潜在表現を作る]
+#   責務: [encode_images: 画像を VAE の潜在表現へ変換し、SDXL の条件に使う元の大きさと切り抜き位置も返す]
+#   処理: [1: 画像を読み正方形に中央で切り抜いて解像度へ縮小する, 2: 画素を -1〜1 へ直す, 3: VAE で潜在表現を作る, 4: 元の大きさと切り抜き位置を記録する]
 #   引数: [pipe: パイプライン, samples: 画像とキャプション, resolution: 解像度, device: 計算装置, dtype: 型]
-#   戻り値: [torch.Tensor: 潜在表現の並び]
+#   戻り値: [tuple[torch.Tensor, list[tuple[int, int, int, int]]]: 潜在表現の並びと、各画像の（元の高さ・幅・切り抜きの上・左）]
 # }
 def encode_images(pipe, samples, resolution: int, device: str, dtype):
     import numpy as np
@@ -154,11 +197,15 @@ def encode_images(pipe, samples, resolution: int, device: str, dtype):
     from PIL import Image
 
     latents = []
+    geometry: list[tuple[int, int, int, int]] = []
     for image_path, _ in samples:
-        image = Image.open(image_path).convert("RGB")
+        with Image.open(image_path) as source:
+            image = source.convert("RGB")
+        orig_height, orig_width = image.height, image.width
         side = min(image.size)
         left = (image.width - side) // 2
         top = (image.height - side) // 2
+        geometry.append((orig_height, orig_width, top, left))
         image = image.crop((left, top, left + side, top + side)).resize(
             (resolution, resolution), Image.BICUBIC
         )
@@ -170,7 +217,7 @@ def encode_images(pipe, samples, resolution: int, device: str, dtype):
             latents.append(
                 pipe.vae.encode(tensor).latent_dist.sample() * pipe.vae.config.scaling_factor
             )
-    return torch.cat(latents, dim=0)
+    return torch.cat(latents, dim=0), geometry
 
 
 # {
@@ -193,15 +240,20 @@ def add_lora(unet, rank: int) -> list:
 
 
 # {
-#   責務: [save_lora: 学習したLoRAを safetensors として保存する]
-#   処理: [1: 出力フォルダを作る, 2: UNetのLoRA重みを取り出す, 3: diffusers の形式で保存する]
+#   責務: [save_lora: 学習したLoRAを safetensors として保存する。既存の同名ファイルは上書きしない]
+#   処理: [1: 出力フォルダを作る, 2: 同名ファイルが無いか確かめる, 3: UNetのLoRA重みを取り出す, 4: diffusers の形式で保存する]
 #   引数: [pipe_class: パイプラインの種類, unet: LoRAを付けたUNet, output_dir: 保存先, name: ファイル名]
 #   戻り値: [Path: 保存したファイル]
+#   エラー: [同名のファイルが既にあれば FileExistsError を出す]
 # }
 def save_lora(pipe_class, unet, output_dir: Path, name: str) -> Path:
     from peft.utils import get_peft_model_state_dict
 
+    validate_output_name(name)
     output_dir.mkdir(parents=True, exist_ok=True)
+    target = output_dir / name
+    if target.exists():
+        raise FileExistsError(f"同じ名前の LoRA が既にあります。別の出力名にしてください: {target}")
     state_dict = get_peft_model_state_dict(unet)
     pipe_class.save_lora_weights(
         save_directory=str(output_dir),
@@ -209,27 +261,89 @@ def save_lora(pipe_class, unet, output_dir: Path, name: str) -> Path:
         weight_name=name,
         safe_serialization=True,
     )
-    return output_dir / name
+    return target
+
+
+# {
+#   責務: [verify_saved_lora: 保存した LoRA の中身が有効かを確かめる（キーの存在と数値の有限性）]
+#   処理: [1: safetensors として読む, 2: LoRA の重みが1つ以上あるか確かめる, 3: 全ての値が有限かを確かめる]
+#   引数: [path: 保存したLoRAのファイル]
+#   戻り値: [int: LoRA の重みの件数]
+#   エラー: [中身が無い・壊れている時は ValueError を出す]
+# }
+def verify_saved_lora(path: Path) -> int:
+    import torch
+    from safetensors.torch import load_file
+
+    tensors = load_file(str(path))
+    lora_keys = [key for key in tensors if "lora" in key]
+    if not lora_keys:
+        raise ValueError("保存したファイルに LoRA の重みがありません")
+    for key in lora_keys:
+        if not torch.isfinite(tensors[key]).all():
+            raise ValueError(f"保存した LoRA に有限でない値があります: {key}")
+    return len(lora_keys)
 
 
 # {
 #   責務: [write_status: 学習の進み具合を状態ファイルへ書く。GUIがこれを読んで表示する]
-#   処理: [1: 状態を辞書にまとめる, 2: JSONとして上書きする]
+#   処理: [1: 状態を辞書にまとめる, 2: 一時ファイルへ書く, 3: 一時ファイルで本体を置き換える（読む側が途中の内容を見ないため）]
 #   引数: [path: 状態ファイル, state: 状態の辞書]
 #   戻り値: []
 # }
 def write_status(path: Path, state: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temporary, path)
 
 
 # {
-#   責務: [train: 計画に従ってLoRAを学習し、保存する]
-#   処理: [1: 計画と装置を決める, 2: モデルとデータを読み、潜在表現と埋め込みを作る, 3: 指定ステップだけ学習する, 4: LoRAを保存し、結果を状態へ書く]
-#   引数: [plan: 検証済みの計画, device_request: 利用者が指定した装置]
+#   責務: [acquire_run_lock: 同じ出力先で2つの学習が同時に動かないよう、ロックのファイルを作る]
+#   処理: [1: 出力フォルダを作る, 2: ロックのファイルを排他的に作る, 3: 既にあれば使用中として失敗させる]
+#   引数: [output_dir: 出力先のフォルダ]
+#   戻り値: [Path: 作ったロックのファイル]
+#   エラー: [既に別の学習が使用中なら RuntimeError を出す]
+# }
+def acquire_run_lock(output_dir: Path) -> Path:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    lock = output_dir / LOCK_NAME
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError as error:
+        raise RuntimeError(
+            "同じ出力先で別の学習が動いています。終わってから再度お試しください"
+        ) from error
+    os.close(fd)
+    return lock
+
+
+# {
+#   責務: [train: 計画に従ってLoRAを学習し、保存する。失敗時は状態ファイルに失敗を残す]
+#   処理: [1: 出力先のロックを取る, 2: 学習本体を実行する, 3: 失敗した場合は失敗の状態を書いて例外を渡す, 4: 最後に必ずロックを外す]
+#   引数: [plan: 検証済みの計画, device_request: 利用者が指定した装置（None なら計画の値）]
 #   戻り値: [dict: 学習の結果（保存先・使った装置・損失など）]
 # }
 def train(plan: dict, device_request: str | None = None) -> dict:
+    output_dir = Path(plan["output_dir"])
+    lock = acquire_run_lock(output_dir)
+    status_path = output_dir / STATUS_NAME
+    try:
+        return _train_locked(plan, device_request, output_dir, status_path)
+    except Exception as error:
+        write_status(status_path, {"state": "failed", "error": str(error)})
+        raise
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+# {
+#   責務: [_train_locked: ロックを取った後の学習本体。モデルとデータを読み、学習して保存する]
+#   処理: [1: 装置と乱数を決める, 2: モデルを読み VAE・text encoder を準備する, 3: 画像とキャプションを埋め込みにする, 4: 指定ステップだけ学習する, 5: LoRA を保存して中身を確かめる]
+#   引数: [plan: 検証済みの計画, device_request: 利用者が指定した装置, output_dir: 出力先, status_path: 状態ファイル]
+#   戻り値: [dict: 学習の結果]
+# }
+def _train_locked(plan: dict, device_request, output_dir: Path, status_path: Path) -> dict:
     import torch
     import torch.nn.functional as functional
     from diffusers import DDPMScheduler, StableDiffusionPipeline, StableDiffusionXLPipeline
@@ -240,8 +354,6 @@ def train(plan: dict, device_request: str | None = None) -> dict:
     torch.manual_seed(seed)
     random.seed(seed)
 
-    output_dir = Path(plan["output_dir"])
-    status_path = output_dir / "training_status.json"
     write_status(
         status_path,
         {"state": "loading", "device": device, "steps_done": 0, "steps": int(plan["steps"])},
@@ -257,9 +369,18 @@ def train(plan: dict, device_request: str | None = None) -> dict:
 
     samples = collect_samples(Path(plan["data_dir"]))
     resolution = int(plan["resolution"])
-    latents = encode_images(pipe, samples, resolution, device, torch.float32).to(dtype)
+    latents, geometry = encode_images(pipe, samples, resolution, device, torch.float32)
     captions = [caption or "" for _, caption in samples]
     embeddings, pooled = encode_prompts(pipe, captions, device, plan["family"])
+    # 作った埋め込みは CPU に置き、学習の1ステップ分だけ装置へ送る（装置のメモリを画像数で使い切らない）
+    latents = latents.cpu()
+    embeddings = embeddings.cpu()
+    pooled = pooled.cpu() if pooled is not None else None
+    # SDXL の条件（元の大きさ・切り抜き位置・目標の大きさ）を画像ごとに作る
+    time_ids = torch.tensor(
+        [[h, w, top, left, resolution, resolution] for h, w, top, left in geometry],
+        dtype=torch.float32,
+    )
 
     scheduler = DDPMScheduler.from_config(pipe.scheduler.config)
     prediction_type = scheduler.config.prediction_type
@@ -277,7 +398,7 @@ def train(plan: dict, device_request: str | None = None) -> dict:
 
     for step in range(1, total_steps + 1):
         indices = random.sample(range(len(samples)), batch_size)
-        batch_latents = latents[indices]
+        batch_latents = latents[indices].to(device=device, dtype=torch.float32)
         noise = torch.randn_like(batch_latents)
         timesteps = torch.randint(
             0, scheduler.config.num_train_timesteps, (batch_size,), device=device
@@ -285,16 +406,14 @@ def train(plan: dict, device_request: str | None = None) -> dict:
         noisy = scheduler.add_noise(batch_latents, noise, timesteps)
         added = {}
         if pooled is not None:
-            size_ids = torch.tensor(
-                [[resolution, resolution, 0, 0, resolution, resolution]] * batch_size,
-                device=device,
-                dtype=dtype,
-            )
-            added = {"text_embeds": pooled[indices].to(dtype), "time_ids": size_ids}
+            added = {
+                "text_embeds": pooled[indices].to(device=device, dtype=dtype),
+                "time_ids": time_ids[indices].to(device=device, dtype=dtype),
+            }
         prediction = pipe.unet(
             noisy.to(dtype),
             timesteps,
-            encoder_hidden_states=embeddings[indices].to(dtype),
+            encoder_hidden_states=embeddings[indices].to(device=device, dtype=dtype),
             added_cond_kwargs=added or None,
         ).sample
         if prediction_type == "v_prediction":
@@ -321,14 +440,15 @@ def train(plan: dict, device_request: str | None = None) -> dict:
     pipeline_class = (
         StableDiffusionXLPipeline if plan["family"] == "sdxl" else StableDiffusionPipeline
     )
-    name = str(plan.get("output_name", "trained_lora.safetensors"))
-    saved = save_lora(pipeline_class, pipe.unet, output_dir, name)
+    saved = save_lora(pipeline_class, pipe.unet, output_dir, str(plan["output_name"]))
+    lora_count = verify_saved_lora(saved)
     result = {
         "state": "done",
         "device": device,
         "steps": total_steps,
         "steps_done": total_steps,
         "output": str(saved),
+        "lora_tensors": lora_count,
         "first_loss": losses[0],
         "last_loss": losses[-1],
         "seconds": round(time.time() - started, 1),
@@ -340,13 +460,13 @@ def train(plan: dict, device_request: str | None = None) -> dict:
 # {
 #   責務: [main: 計画JSONを指定して学習を実行する]
 #   処理: [1: 引数を読む, 2: 計画を検証する, 3: 学習を実行し結果を表示する]
-#   引数: []
+#   引数: [argv: コマンドライン引数（None なら実際の引数）]
 #   戻り値: [int: 成功なら0、失敗なら1]
 # }
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="LoRA学習を計画JSONに従って実行する")
     parser.add_argument("--plan", required=True, type=Path)
-    parser.add_argument("--device", default=None, choices=["auto", "cuda", "mps", "cpu"])
+    parser.add_argument("--device", default=None, choices=list(SUPPORTED_DEVICES))
     args = parser.parse_args(argv)
     try:
         plan = load_plan(args.plan)

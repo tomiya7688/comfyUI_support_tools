@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+import sysconfig
 from importlib.metadata import Distribution, PackageNotFoundError, distribution, distributions
 from pathlib import Path, PurePosixPath
 
@@ -125,7 +126,7 @@ def _external_components() -> list[dict]:
 
 
 def _runtime_dependency_names(root: Path) -> list[str]:
-    site_packages = Path(sys.prefix) / "Lib" / "site-packages"
+    site_packages = Path(sysconfig.get_path("purelib"))
     available = {
         canonicalize_name(item.metadata["Name"]): item
         for item in distributions(path=[str(site_packages)])
@@ -407,7 +408,7 @@ def collect_license_inventory(
     """Copy Python/Tcl and runtime package licenses and emit resolved metadata."""
     root = root.resolve()
     distribution_dir = distribution_dir.resolve()
-    site_packages = Path(sys.prefix) / "Lib" / "site-packages"
+    site_packages = Path(sysconfig.get_path("purelib"))
     components = []
 
     python_license = Path(sys.base_prefix) / "LICENSE.txt"

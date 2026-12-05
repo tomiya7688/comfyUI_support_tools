@@ -73,6 +73,16 @@ def _is_reparse_point(path: Path) -> bool:
     return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
 
 
+# {
+#   責務: [_is_directory_link: 対象がシンボリックリンクかWindowsの再解析点（ジャンクション）かを判定する]
+#   処理: [1: シンボリックリンクか確認する, 2: 再解析点かを確認する]
+#   引数: [path: 調べるパス]
+#   戻り値: [bool: リンクならTrue]
+# }
+def _is_directory_link(path: Path) -> bool:
+    return path.is_symlink() or _is_reparse_point(path)
+
+
 def _relative_to_legacy_root(target: Path, legacy_root: Path) -> Path | None:
     try:
         relative = os.path.relpath(str(target), str(legacy_root))
@@ -113,7 +123,7 @@ def build_plan(paths: dict[str, str]) -> RepairPlan:
     repairs: list[LinkRepair] = []
     skipped: list[str] = []
     for link in sorted(comfy_models.iterdir(), key=lambda item: item.name.casefold()):
-        if not _is_reparse_point(link):
+        if not _is_directory_link(link):
             continue
         old_target = _read_link_target(link)
         if old_target.exists():
@@ -164,7 +174,7 @@ def _remove_directory_link(link: Path) -> None:
 
 def _validate_plan(plan: RepairPlan) -> None:
     for repair in plan.repairs:
-        if not _is_reparse_point(repair.link):
+        if not _is_directory_link(repair.link):
             raise ModelLinkError(f"Link changed after planning; refusing to replace: {repair.link}")
         current_target = _read_link_target(repair.link)
         if current_target != repair.old_target or current_target.exists():

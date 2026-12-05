@@ -1,7 +1,9 @@
 """Runtime dependency license inventory checks."""
 
 import json
+import os
 import pyexpat
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -246,6 +248,7 @@ class LicenseInventoryTests(unittest.TestCase):
     #   引数: []
     #   戻り値: []
     # }
+    @unittest.skipUnless(os.name == "nt", "Windows版PyInstaller成果物（.exe / .pyd）を前提とする試験のため、Windows CIで実行する")
     def test_copies_runtime_license_files_and_records_resolved_versions(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             target = Path(temporary_directory)
@@ -257,7 +260,11 @@ class LicenseInventoryTests(unittest.TestCase):
             extension.write_bytes(b"test native extension")
             (target / "_decimal.pyd").write_bytes(b"test decimal extension")
             (target / "pyexpat.pyd").write_bytes(b"test expat extension")
-            manifest = collect_license_inventory(ROOT, target)
+            base_prefix = target / "base-prefix"
+            base_prefix.mkdir()
+            (base_prefix / "LICENSE.txt").write_text("Python test license", encoding="utf-8")
+            with patch.object(sys, "base_prefix", str(base_prefix)):
+                manifest = collect_license_inventory(ROOT, target)
 
             names = {item["name"].lower().replace("_", "-") for item in manifest["components"]}
             self.assertTrue(

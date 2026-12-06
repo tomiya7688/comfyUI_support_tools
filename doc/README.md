@@ -24,6 +24,14 @@
 | [1回分の開発ワークフロー](ワークフロー/ワークフロー.md) | [One-cycle development workflow](ワークフロー/workflow.md) |
 | [Character Registry タグ取り込み](character_registry/tag_intake.md) | [Character Registry Tag Intake](character_registry/tag-intake.en.md) |
 | [Character Registry Profile schema](character_registry/profile_schema.md) | [Character Registry Profile Schema](character_registry/profile-schema.en.md) |
+| [処理設定契約（GUI状態との分離）](gui/settings_contract.md) | [Processing Settings Contract](en/settings_contract.md) |
+| [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |
+| [学習データのタグ選別](学習データのタグ選別.md) | [Training data tag selection](en/training_tag_selection.md) |
+| [データセットのロゴ・文字除去](データセットのロゴ・文字除去.md) | [Dataset text and logo removal](en/dataset_text_logo_removal.md) |
+| [データセットのロゴ・文字除去 詳細設計](データセットのロゴ・文字除去_詳細設計.md) | [Dataset text and logo removal (detailed design)](en/dataset_text_logo_removal_detailed.md) |
+| [プロンプト指定のレタッチ](プロンプト指定のレタッチ.md) | [Prompt-based retouch](en/prompt_retouch.md) |
+| [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
+| [モデル学習（LoRA）](モデル学習.md) | [Model training (LoRA)](en/model_training.md) |
 
 ### 既存文書の移行
 
@@ -53,6 +61,11 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [1回分の開発ワークフロー](ワークフロー/ワークフロー.md) | [One-cycle development workflow](ワークフロー/workflow.md) |
 | [Character Registry タグ取り込み](character_registry/tag_intake.md) | [Character Registry Tag Intake](character_registry/tag-intake.en.md) |
 | [Character Registry Profile schema](character_registry/profile_schema.md) | [Character Registry Profile Schema](character_registry/profile-schema.en.md) |
+| [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |
+| [学習データのタグ選別](学習データのタグ選別.md) | [Training data tag selection](en/training_tag_selection.md) |
+| [データセットのロゴ・文字除去](データセットのロゴ・文字除去.md) | [Dataset text and logo removal](en/dataset_text_logo_removal.md) |
+| [データセットのロゴ・文字除去 詳細設計](データセットのロゴ・文字除去_詳細設計.md) | [Dataset text and logo removal (detailed design)](en/dataset_text_logo_removal_detailed.md) |
+| [プロンプト指定のレタッチ](プロンプト指定のレタッチ.md) | [Prompt-based retouch](en/prompt_retouch.md) |
 
 ### Legacy migration
 

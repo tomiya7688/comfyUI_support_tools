@@ -4,9 +4,11 @@ import base64
 from pathlib import Path
 
 from ..context import *
+from ..widgets.tk_tolerant_read import read_or_default
 from ..context import _safe_thread
 from ..services import *
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.movie_to_text_settings import MovieToTextSettings
 
 
 class MovieToTextTab(ttk.Frame):
@@ -60,20 +62,43 @@ class MovieToTextTab(ttk.Frame):
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
-    def _preset_values(self):
-        return {"input_file": self.input_file.get(), "output_file": self.output_file.get(), "api_url": self.api_url.get(), "model": self.model.get(), "frame_count": self.frame_count.get(), "threshold": self.threshold.get(), "minimum_coverage": self.minimum_coverage.get(), "output_mode": self.output_mode.get()}
+    # {
+    #   責務: [settings: 画面のTk変数をMovieToTextSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [MovieToTextSettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return MovieToTextSettings(input_file=self.input_file.get(), output_file=self.output_file.get(), api_url=self.api_url.get(), model=self.model.get(), frame_count=self.frame_count.get(), threshold=self.threshold.get(), minimum_coverage=self.minimum_coverage.get(), output_mode=self.output_mode.get())
+
+    # {
+    #   責務: [_tolerant_settings: 数値欄が不正でも読める範囲で現在の設定を作る]
+    #   処理: [各Tk変数を読み、読めない数値欄は設定契約の既定値で埋める]
+    #   引数: [self: タブ]
+    #   戻り値: [MovieToTextSettings: 読めた項目は現在値、読めない項目は既定値]
+    #   補足: [プリセット読込専用。実行時はsettings()を使い、不正入力を検出する]
+    # }
+    def _tolerant_settings(self):
+        defaults = MovieToTextSettings()
+        return MovieToTextSettings(
+            input_file=self.input_file.get(), output_file=self.output_file.get(),
+            api_url=self.api_url.get(), model=self.model.get(),
+            frame_count=read_or_default(self.frame_count, defaults.frame_count),
+            threshold=read_or_default(self.threshold, defaults.threshold),
+            minimum_coverage=read_or_default(self.minimum_coverage, defaults.minimum_coverage),
+            output_mode=self.output_mode.get(),
+        )
 
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), self._preset_values()); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset()); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get())
-            for key, variable in (("input_file", self.input_file), ("output_file", self.output_file), ("api_url", self.api_url), ("model", self.model), ("frame_count", self.frame_count), ("threshold", self.threshold), ("minimum_coverage", self.minimum_coverage)):
-                if key in values: variable.set(values[key])
-            self.output_mode.set(values.get("output_mode", "common"))
+            s = MovieToTextSettings.from_preset(self.preset_store.load(self.preset_name.get()), self._tolerant_settings())
+            self.input_file.set(s.input_file); self.output_file.set(s.output_file); self.api_url.set(s.api_url); self.model.set(s.model); self.frame_count.set(s.frame_count); self.threshold.set(s.threshold); self.minimum_coverage.set(s.minimum_coverage)
+            self.output_mode.set(s.output_mode)
             self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
 
@@ -112,12 +137,13 @@ class MovieToTextTab(ttk.Frame):
             raise RuntimeError("cv2 が見つかりません。Tabbed GUIをrun.batから起動してください") from error
         if requests is None:
             raise RuntimeError("requests がインストールされていません")
-        source = Path(self.input_file.get().strip())
+        s = self.settings()
+        source = Path(s.input_file.strip())
         if not source.is_file():
             raise ValueError(f"入力動画がありません: {source}")
-        count = max(1, int(self.frame_count.get()))
-        coverage = min(1.0, max(0.0, float(self.minimum_coverage.get())))
-        threshold = float(self.threshold.get())
+        count = max(1, int(s.frame_count))
+        coverage = min(1.0, max(0.0, float(s.minimum_coverage)))
+        threshold = float(s.threshold)
         capture = cv2.VideoCapture(str(source))
         try:
             total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
@@ -132,16 +158,16 @@ class MovieToTextTab(ttk.Frame):
                 if not ok: continue
                 ok, encoded = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
                 if not ok: continue
-                payload = {"image": base64.b64encode(encoded.tobytes()).decode("ascii"), "model": self.model.get().strip(), "threshold": threshold, "character_threshold": threshold}
-                response = requests.post(self.api_url.get().strip(), json=payload, timeout=300)
+                payload = {"image": base64.b64encode(encoded.tobytes()).decode("ascii"), "model": s.model.strip(), "threshold": threshold, "character_threshold": threshold}
+                response = requests.post(s.api_url.strip(), json=payload, timeout=300)
                 response.raise_for_status()
                 scores.append(self._scores(response.json()))
                 self.logbox.log(f"タグ取得: {order}/{len(indices)} frame={index}")
         finally:
             capture.release()
-        output = Path(self.output_file.get().strip())
+        output = Path(s.output_file.strip())
         output.parent.mkdir(parents=True, exist_ok=True)
-        if self.output_mode.get() == "wildcard_frames":
+        if s.output_mode == "wildcard_frames":
             lines = [", ".join(self.frame_tags(frame_score, threshold)) for frame_score in scores]
             output.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
             self.logbox.log(f"完了: {len(scores)}フレーム / Wildcard {len(lines)}行 / {output}")

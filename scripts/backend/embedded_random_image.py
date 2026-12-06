@@ -5,8 +5,9 @@ from PIL import Image
 
 from ..context import *
 from comfyui_support_tools.shared.contracts.feature_settings import FeatureSettings
+from scripts.backend.random_image_options import OPTIONAL_FEATURE_KEYS, resolve_random_image_options
 from .text_to_image_request import TextToImageRequest
-from .image_failure_inspector import ImageFailureInspector
+from .image_failure_inspector import ImageFailureInspector, failure_output_dir
 from .ollama_prompt_corrector import OllamaPromptCorrector
 from .generation_parameter_resolver import GenerationParameterResolver
 from .prompt_lora_compatibility import validate_prompt_loras
@@ -106,6 +107,13 @@ class EmbeddedRandomImage:
             return False
         for key, value in settings.values.items():
             setattr(self, key, value)
+        resolved = resolve_random_image_options(
+            settings.values,
+            settings.values.get("feature_overrides"),
+            settings.values.get("application_overrides"),
+        )
+        for feature_id, key in OPTIONAL_FEATURE_KEYS.items():
+            setattr(self, key, resolved[feature_id])
         self._log("🔄 次の生成へ設定更新を適用しました")
         return True
 
@@ -423,9 +431,7 @@ class EmbeddedRandomImage:
             failure = None
             if self.enable_failure_isolation:
                 failure = ImageFailureInspector(self.image_failure_min_variance).inspect(image_bytes)
-            output_dir = Path(self.output_dir)
-            if failure:
-                output_dir = output_dir / "_image_failure"
+            output_dir = failure_output_dir(self.output_dir, failure)
             output = output_dir / f"image_{datetime.now().strftime('%Y%m%d%H%M%S%f')}.{output_extension}"
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(image_bytes)

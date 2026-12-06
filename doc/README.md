@@ -20,6 +20,9 @@
 | 日本語 | English |
 | --- | --- |
 | [コーディング規約](コーディング規約.md) | [Coding Standards](coding-standards.md) |
+| [UPD + パーツ組み換え標準設計](architecture/upd_standard.md) | [UPD + Part Swap Standard Architecture](architecture/upd_standard.en.md) |
+| [成果物出力ポリシー](architecture/artifact_output.md) | [Artifact Output Policy](architecture/artifact_output.en.md) |
+| [Run Manifest（再現可能な実行記録）](architecture/run_manifest.md) | [Run Manifest (Reproducible Execution Record)](architecture/run_manifest.en.md) |
 | [1回分の開発ワークフロー](ワークフロー/ワークフロー.md) | [One-cycle development workflow](ワークフロー/workflow.md) |
 | [Character Registry タグ取り込み](character_registry/tag_intake.md) | [Character Registry Tag Intake](character_registry/tag-intake.en.md) |
 | [Character Registry Profile schema](character_registry/profile_schema.md) | [Character Registry Profile Schema](character_registry/profile-schema.en.md) |
@@ -29,6 +32,7 @@
 | [データセットのロゴ・文字除去](データセットのロゴ・文字除去.md) | [Dataset text and logo removal](en/dataset_text_logo_removal.md) |
 | [データセットのロゴ・文字除去 詳細設計](データセットのロゴ・文字除去_詳細設計.md) | [Dataset text and logo removal (detailed design)](en/dataset_text_logo_removal_detailed.md) |
 | [プロンプト指定のレタッチ](プロンプト指定のレタッチ.md) | [Prompt-based retouch](en/prompt_retouch.md) |
+| [NovelAI 参考機能の設計](NovelAI参考機能の設計.md) | [NovelAI reference features design](en/novelai_reference_features.md) |
 | [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
 | [モデル学習（LoRA）](モデル学習.md) | [Model training (LoRA)](en/model_training.md) |
 
@@ -65,6 +69,7 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [データセットのロゴ・文字除去](データセットのロゴ・文字除去.md) | [Dataset text and logo removal](en/dataset_text_logo_removal.md) |
 | [データセットのロゴ・文字除去 詳細設計](データセットのロゴ・文字除去_詳細設計.md) | [Dataset text and logo removal (detailed design)](en/dataset_text_logo_removal_detailed.md) |
 | [プロンプト指定のレタッチ](プロンプト指定のレタッチ.md) | [Prompt-based retouch](en/prompt_retouch.md) |
+| [NovelAI 参考機能の設計](NovelAI参考機能の設計.md) | [NovelAI reference features design](en/novelai_reference_features.md) |
 
 ### Legacy migration
 

@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 from pathlib import Path
 from typing import Any
 
+from comfyui_support_tools.shared.artifact_io import atomic_write_bytes
+from comfyui_support_tools.shared.contracts.artifact_contracts import ConflictPolicy
 from comfyui_support_tools.shared.contracts.sequence_contracts import (
     FailurePolicy,
     SequenceDefinition,
@@ -22,25 +22,20 @@ class SequenceStore:
     def __init__(self, directory: str | Path) -> None:
         self._directory = Path(directory)
 
+    # {
+    # 責務: [ save: 系列定義を同名のJSONファイルへ原子的に保存する ]
+    # 処理: [ 1: 出力先のファイル名を決める, 2: JSONの本文をUTF-8にする, 3: 共通の原子的な書込みで置き換える ]
+    # 引数: [ definition: 保存する系列定義 ]
+    # 戻り値: [ target: 保存先のパス ]
+    # 副作用: [ 保存先のファイルを作成または置き換える ]
+    # エラー: [ ValueError: 名前からファイル名が作れない時 / OSError: 書込みに失敗した時 ]
+    # 補足: [ 系列の編集保存は意図的に上書きする（OVERWRITE）。途中で失敗しても完成名に不完全なJSONは残さない ]
+    # }
     def save(self, definition: SequenceDefinition) -> Path:
-        self._directory.mkdir(parents=True, exist_ok=True)
         target = self._path_for(definition.name)
-        payload = json.dumps(self._to_data(definition), ensure_ascii=False, indent=2)
-        handle, temporary_name = tempfile.mkstemp(
-            prefix=f".{target.stem}.", suffix=".tmp", dir=self._directory
-        )
-        try:
-            with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
-                stream.write(payload)
-                stream.write("\n")
-            os.replace(temporary_name, target)
-        except Exception:
-            try:
-                os.unlink(temporary_name)
-            except OSError:
-                pass
-            raise
-        return target
+        payload = json.dumps(self._to_data(definition), ensure_ascii=False, indent=2) + "\n"
+        ref = atomic_write_bytes(target, payload.encode("utf-8"), policy=ConflictPolicy.OVERWRITE)
+        return ref.path
 
     def load(self, name: str) -> SequenceDefinition:
         with self._path_for(name).open("r", encoding="utf-8") as stream:

@@ -912,6 +912,14 @@ classDiagram
     }
     class ApplicationStatus {
     }
+    class ArtifactState {
+    }
+    Enum <|-- ArtifactState
+    class ConflictPolicy {
+    }
+    Enum <|-- ConflictPolicy
+    class ArtifactRef {
+    }
     class BodyPromptSettings {
         +from_preset()
         +to_preset()
@@ -1023,6 +1031,18 @@ classDiagram
         +to_dict()
     }
     class ResolvedPrompt {
+    }
+    class Reproducibility {
+    }
+    Enum <|-- Reproducibility
+    class PrivacyLevel {
+    }
+    Enum <|-- PrivacyLevel
+    class InputRef {
+    }
+    class OutputRef {
+    }
+    class RunManifest {
     }
     class ScreenshotFromMovieSettings {
         +from_preset()

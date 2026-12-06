@@ -48,16 +48,16 @@ def _truncate_utf8(text: str, max_bytes: int) -> str:
 
 # {
 # 責務: [ safe_stem: 任意の文字列を、Windowsでも安全に使えるファイル名の語幹にする ]
-# 処理: [ 1: 使えない文字を_へ置換する, 2: 末尾の点と空白を除く, 3: 予約名なら接頭辞を付ける, 4: UTF-8のバイト数で長さを制限する, 5: 空なら既定名にする ]
+# 処理: [ 1: 使えない文字を_へ置換し末尾の点と空白を除く, 2: UTF-8のバイト数で長さを制限する, 3: 切り詰めた後の語幹が予約名なら接頭辞を付けて再度制限する, 4: 空なら既定名にする ]
 # 引数: [ name: 元の文字列, max_bytes: 語幹のUTF-8での最大バイト数（拡張子と衝突時の番号の分を残す） ]
 # 戻り値: [ stem: 安全な語幹 ]
-# 補足: [ 日本語など非ASCIIはそのまま残す。文字数ではなくバイト数で制限する ]
+# 補足: [ 予約名の判定は切り詰めた後に行う。日本語など非ASCIIはそのまま残す。文字数ではなくバイト数で制限する ]
 # }
 def safe_stem(name: str, max_bytes: int = STEM_MAX_BYTES) -> str:
     stem = _INVALID_CHARS.sub("_", name).rstrip(" .")
-    if stem.split(".")[0].upper() in _RESERVED_NAMES:
-        stem = "_" + stem
     stem = _truncate_utf8(stem, max_bytes).rstrip(" .")
+    if stem.split(".")[0].upper() in _RESERVED_NAMES:
+        stem = _truncate_utf8("_" + stem, max_bytes).rstrip(" .")
     return stem or _DEFAULT_STEM
 
 

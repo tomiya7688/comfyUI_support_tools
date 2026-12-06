@@ -177,6 +177,19 @@ class ArtifactIoTests(unittest.TestCase):
         self.assertEqual(safe_stem(" . "), "artifact")
 
     # {
+    # 責務: [ test_safe_stem_never_returns_reserved_name_after_truncation: 切り詰めで予約名になる語幹を避けることを確認する ]
+    # 処理: [ 1: 切り詰めるとCONやCOM1になる入力を渡す, 2: 返り値が予約名にならず、上限バイト数以内であることを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_safe_stem_never_returns_reserved_name_after_truncation(self):
+        for name, limit in (("CONcept", 3), ("COM10", 4)):
+            stem = safe_stem(name, max_bytes=limit)
+            self.assertNotIn(stem.split(".")[0].upper(), {"CON", "COM1"})
+            self.assertLessEqual(len(stem.encode("utf-8")), limit)
+        self.assertEqual(safe_stem("CONcept", max_bytes=3), "_CO")
+
+    # {
     # 責務: [ test_long_japanese_name_fits_filesystem_limit: 日本語の長い名前をバイト数で切り、書き込めることを確認する ]
     # 処理: [ 1: 画を120文字並べた名前を作る, 2: safe_stemで語幹を作る, 3: 拡張子を付けて書き込み、語幹のバイト数を確認する ]
     # 引数: []

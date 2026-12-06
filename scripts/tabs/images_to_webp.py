@@ -1,7 +1,9 @@
 from ..context import *
-from ..context import _safe_thread
+from ..context import _load_pillow_image, _safe_thread
 from ..services import *
 from ..widgets.preset_store import PresetStore
+from ..backend.webp_conversion_options import parse_webp_quality, webp_save_kwargs
+from comfyui_support_tools.shared.contracts.images_to_webp_settings import ImagesToWebpSettings
 
 class ImagesToWebpTab(ttk.Frame):
     DEFAULT_INPUT_DIR = USER_PATHS["images_to_webp_input_dir"]
@@ -35,10 +37,18 @@ class ImagesToWebpTab(ttk.Frame):
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面のTk変数をImagesToWebpSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [ImagesToWebpSettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return ImagesToWebpSettings(input_dir=self.input_dir.get(), quality=self.quality.get(), lossless=self.lossless.get())
+
     def save_preset(self):
         try:
-            values = {"input_dir": self.input_dir.get(), "quality": self.quality.get(), "lossless": self.lossless.get()}
-            path = self.preset_store.save(self.preset_name.get(), values)
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem)
             self._refresh_preset_choices()
             self.logbox.log(f"プリセットを保存しました: {path}")
@@ -47,10 +57,10 @@ class ImagesToWebpTab(ttk.Frame):
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get())
-            self.input_dir.set(values.get("input_dir", self.input_dir.get()))
-            self.quality.set(str(values.get("quality", self.quality.get())))
-            self.lossless.set(bool(values.get("lossless", self.lossless.get())))
+            s = ImagesToWebpSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            self.input_dir.set(s.input_dir)
+            self.quality.set(s.quality)
+            self.lossless.set(s.lossless)
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
@@ -74,14 +84,11 @@ class ImagesToWebpTab(ttk.Frame):
             self.logbox.log("❌ 画像変換エラー:")
             self.logbox.log("".join(traceback.format_exception_only(type(e), e)).strip())
 
-    def _save_webp(self, path: Path) -> Path:
+    def _save_webp(self, path: Path, s: ImagesToWebpSettings) -> Path:
         pillow_image = _load_pillow_image()
         with pillow_image.open(path) as im:
             out_path = path.with_suffix(".webp")
-            if self.lossless.get():
-                save_kwargs = {"lossless": True, "method": 6}
-            else:
-                save_kwargs = {"quality": int(self.quality.get()), "method": 6}
+            save_kwargs = webp_save_kwargs(s.lossless, s.quality)
             im.save(out_path, format="WEBP", **save_kwargs)
         path.unlink()
         return out_path
@@ -92,17 +99,16 @@ class ImagesToWebpTab(ttk.Frame):
         except RuntimeError:
             self.logbox.log("Pillow が見つかりません。pip install pillow を実行してください。")
             return
-        root = Path(self.input_dir.get().strip())
+        s = self.settings()
+        root = Path(s.input_dir.strip())
         if not root.is_dir():
             self.logbox.log(f"ディレクトリがありません: {root}")
             return
-        if not self.lossless.get():
+        if not s.lossless:
             try:
-                quality = int(self.quality.get().strip())
-                if quality < 1 or quality > 100:
-                    raise ValueError
+                parse_webp_quality(s.quality)
             except ValueError:
-                self.logbox.log(f"QUALITY は 1-100 の整数にしてください: {self.quality.get()}")
+                self.logbox.log(f"QUALITY は 1-100 の整数にしてください: {s.quality}")
                 return
         self.logbox.log("ファイル探索中...")
         images = (p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in [".jpg", ".jpeg", ".png"])
@@ -111,7 +117,7 @@ class ImagesToWebpTab(ttk.Frame):
             count += 1
             try:
                 self.logbox.log(f"[{count}] 変換中: {img}")
-                out_path = self._save_webp(img)
+                out_path = self._save_webp(img, s)
                 self.logbox.log(f"✅ 変換済み: {out_path}")
             except Exception as e:
                 self.logbox.log(f"❌ {img}: {e}")

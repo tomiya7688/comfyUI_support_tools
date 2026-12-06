@@ -3,6 +3,8 @@ from ..context import _safe_thread
 from ..services import *
 from ..widgets.preset_store import PresetStore
 from ..subapp_runtime import launch_packaged_executable, packaged_executable
+from ..backend.start_webui_launch import parse_launch_args
+from comfyui_support_tools.shared.contracts.start_webui_settings import StartWebUISettings
 
 
 class StartWebUITab(ttk.Frame):
@@ -133,17 +135,42 @@ class StartWebUITab(ttk.Frame):
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面の入力値から起動設定を作る]
+    #   処理: [Tk変数と複数行の起動フラグを読み、StartWebUISettingsへ詰める]
+    #   引数: [self: タブ]
+    #   戻り値: [StartWebUISettings: 起動設定]
+    # }
+    def settings(self) -> StartWebUISettings:
+        return StartWebUISettings(
+            cpu=self.cpu.get(),
+            ram=self.ram.get(),
+            low_priority=bool(self.low_priority.get()),
+            soft_stop=self.soft_stop.get(),
+            hard_kill=self.hard_kill.get(),
+            flags=self.flags_text.get("1.0", "end").strip() if self.flags_text else "",
+        )
+
+    # {
+    #   責務: [_apply_settings: 起動設定を画面の入力欄へ反映する]
+    #   処理: [各Tk変数をsetし、起動フラグ欄を書き換える]
+    #   引数: [self: タブ, settings: 反映する起動設定]
+    #   戻り値: []
+    #   副作用: [入力欄の表示値を書き換える]
+    # }
+    def _apply_settings(self, settings: StartWebUISettings):
+        self.cpu.set(settings.cpu)
+        self.ram.set(settings.ram)
+        self.low_priority.set(settings.low_priority)
+        self.soft_stop.set(settings.soft_stop)
+        self.hard_kill.set(settings.hard_kill)
+        if self.flags_text is not None:
+            self.flags_text.delete("1.0", "end")
+            self.flags_text.insert("end", settings.flags)
+
     def save_preset(self):
         try:
-            values = {
-                "cpu": self.cpu.get(),
-                "ram": self.ram.get(),
-                "low_priority": self.low_priority.get(),
-                "soft_stop": self.soft_stop.get(),
-                "hard_kill": self.hard_kill.get(),
-                "flags": self.flags_text.get("1.0", "end").strip() if self.flags_text else "",
-            }
-            path = self.preset_store.save(self.preset_name.get(), values)
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem)
             self._refresh_preset_choices()
             self.logbox.log(f"プリセットを保存しました: {path}")
@@ -153,32 +180,13 @@ class StartWebUITab(ttk.Frame):
     def load_preset(self):
         try:
             values = self.preset_store.load(self.preset_name.get())
-            for key, variable in (
-                ("cpu", self.cpu),
-                ("ram", self.ram),
-                ("low_priority", self.low_priority),
-                ("soft_stop", self.soft_stop),
-                ("hard_kill", self.hard_kill),
-            ):
-                if key in values:
-                    variable.set(values[key])
-            if self.flags_text is not None and "flags" in values:
-                self.flags_text.delete("1.0", "end")
-                self.flags_text.insert("end", values["flags"])
+            self._apply_settings(StartWebUISettings.from_preset(values, self.settings()))
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
 
     def _values(self):
-        flags = self.flags_text.get("1.0", "end").strip().split() if self.flags_text else []
-        return (
-            flags,
-            int(self.cpu.get()),
-            float(self.ram.get()) if self.ram.get().strip() else None,
-            bool(self.low_priority.get()),
-            float(self.soft_stop.get()),
-            float(self.hard_kill.get()),
-        )
+        return parse_launch_args(self.settings())
 
     # {
     #   責務: [start: 検証済みの起動設定でbackend開始要求を予約してworkerを起動する]

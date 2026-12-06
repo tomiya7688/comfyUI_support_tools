@@ -3,6 +3,8 @@ from ..context import _safe_thread
 from ..services import *
 from ..backend.process_cpu_limiter import ProcessCpuLimiter
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.ffmpeg_repair_settings import FfmpegRepairSettings
+from ..backend.ffmpeg_repair_commands import build_remux_command, build_genpts_command, build_reencode_command
 
 class FfmpegRepairTab(ttk.Frame):
     def __init__(self, master):
@@ -20,13 +22,20 @@ class FfmpegRepairTab(ttk.Frame):
         ttk.Button(buttons, text="読込", command=self.load_preset).pack(side="left", padx=4)
         self.logbox=LogBox(self); self.logbox.pack(fill="both",expand=True); self._refresh_preset_choices()
     def _refresh_preset_choices(self): self.preset_combo.configure(values=self.preset_store.names())
+    # {
+    #   責務: [settings: 画面のTk変数をFfmpegRepairSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [FfmpegRepairSettings: 処理へ渡す設定値]
+    # }
+    def settings(self): return FfmpegRepairSettings(input_file=self.input_file.get(),output_file=self.output_file.get(),mode=self.mode.get(),cpu_cores=self.cpu_cores.get())
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), {"input_file": self.input_file.get(), "output_file": self.output_file.get(), "mode": self.mode.get(), "cpu_cores": self.cpu_cores.get()}); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset()); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get()); self.input_file.set(values.get("input_file", self.input_file.get())); self.output_file.set(values.get("output_file", self.output_file.get())); self.mode.set(values.get("mode", self.mode.get())); self.cpu_cores.set(values.get("cpu_cores", self.cpu_cores.get())); self.logbox.log("プリセットを読み込みました")
+            s = FfmpegRepairSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings()); self.input_file.set(s.input_file); self.output_file.set(s.output_file); self.mode.set(s.mode); self.cpu_cores.set(s.cpu_cores); self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
     def _cmd(self,cmd,cpu_cores):
         self.logbox.log("実行: "+" ".join(cmd))
@@ -38,16 +47,16 @@ class FfmpegRepairTab(ttk.Frame):
         return process.wait()==0
     def run(self):
         if shutil.which("ffmpeg") is None: self.logbox.log("ffmpeg が PATH にありません"); return
-        inp=self.input_file.get().strip(); out=self.output_file.get().strip(); mode=self.mode.get()
-        cpu_cores=self.cpu_cores.get().strip()
+        s=self.settings(); inp=s.input_file.strip(); out=s.output_file.strip(); mode=s.mode
+        cpu_cores=s.cpu_cores.strip()
         try: cpu_count=ProcessCpuLimiter.core_count(cpu_cores)
         except ValueError: self.logbox.log(f"使用CPU論理数には数値を指定してください: {cpu_cores}"); return
         if not os.path.isfile(inp): self.logbox.log(f"入力ファイルが存在しません: {inp}"); return
         if os.path.dirname(out): os.makedirs(os.path.dirname(out),exist_ok=True)
         self.logbox.log("CPU制限: なし" if cpu_count is None else f"CPU制限: 論理CPU 0-{cpu_count - 1}")
-        remux=lambda o:self._cmd(["ffmpeg","-y","-err_detect","ignore_err","-i",inp,"-map","0","-c","copy","-fflags","+genpts",o],cpu_cores)
-        genpts=lambda o:self._cmd(["ffmpeg","-y","-err_detect","ignore_err","-i",inp,"-map","0","-c","copy","-fflags","+genpts+discardcorrupt",o],cpu_cores)
-        reenc=lambda o:self._cmd(["ffmpeg","-y","-err_detect","ignore_err","-i",inp,"-c:v","libx264","-preset","fast","-crf","23","-c:a","aac","-b:a","128k",o],cpu_cores)
+        remux=lambda o:self._cmd(build_remux_command(inp,o),cpu_cores)
+        genpts=lambda o:self._cmd(build_genpts_command(inp,o),cpu_cores)
+        reenc=lambda o:self._cmd(build_reencode_command(inp,o),cpu_cores)
         ok=False
         if mode=="remux": ok=remux(out)
         elif mode=="genpts": ok=genpts(out)

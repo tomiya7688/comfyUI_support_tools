@@ -111,6 +111,13 @@ def build(root: Path, output: Path) -> Path:
         if not source.is_file():
             raise FileNotFoundError(f"Required license notice was not found: {source}")
         shutil.copy2(source, distribution_dir / filename)
+    # モデル学習の学習本体は別の Python（専用環境）で実行するため、実行ファイルとは別にファイルとして配る
+    trainer_source = root / "tools" / "model_training" / "lora_trainer.py"
+    if not trainer_source.is_file():
+        raise FileNotFoundError(f"Model training trainer was not found: {trainer_source}")
+    trainer_target = distribution_dir / "tools" / "model_training" / "lora_trainer.py"
+    trainer_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(trainer_source, trainer_target)
     collect_license_inventory(root, distribution_dir, work_dir / APP_NAME / "COLLECT-00.toc")
     return executable
 

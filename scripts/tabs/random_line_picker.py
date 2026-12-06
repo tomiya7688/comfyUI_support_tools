@@ -2,6 +2,8 @@ from ..context import *
 from ..context import _safe_thread
 from ..services import *
 from ..widgets.preset_store import PresetStore
+from ..backend.random_line_picker_text import expand_choices, parse_loops, resolve_root_dir
+from comfyui_support_tools.shared.contracts.random_line_picker_settings import RandomLinePickerSettings
 
 class RandomLinePickerTab(ttk.Frame):
     """random_line_picker.py を統合版に内包したタブ。
@@ -90,17 +92,25 @@ class RandomLinePickerTab(ttk.Frame):
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面のTk変数をRandomLinePickerSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [RandomLinePickerSettings: 処理へ渡す設定値]
+    # }
+    def settings(self) -> RandomLinePickerSettings:
+        return RandomLinePickerSettings(
+            input_file=self.input_file.get(),
+            output_file=self.output_file.get(),
+            loops=self.loops.get(),
+            root_dir=self.root_dir.get(),
+            auto_root_dir=self.auto_root_dir.get(),
+            show_each_line=self.show_each_line.get(),
+        )
+
     def save_preset(self):
         try:
-            values = {
-                "input_file": self.input_file.get(),
-                "output_file": self.output_file.get(),
-                "loops": self.loops.get(),
-                "root_dir": self.root_dir.get(),
-                "auto_root_dir": self.auto_root_dir.get(),
-                "show_each_line": self.show_each_line.get(),
-            }
-            path = self.preset_store.save(self.preset_name.get(), values)
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem)
             self._refresh_preset_choices()
             self.logbox.log(f"プリセットを保存しました: {path}")
@@ -109,13 +119,13 @@ class RandomLinePickerTab(ttk.Frame):
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get())
-            self.input_file.set(values.get("input_file", self.input_file.get()))
-            self.output_file.set(values.get("output_file", self.output_file.get()))
-            self.loops.set(str(values.get("loops", self.loops.get())))
-            self.root_dir.set(values.get("root_dir", self.root_dir.get()))
-            self.auto_root_dir.set(bool(values.get("auto_root_dir", self.auto_root_dir.get())))
-            self.show_each_line.set(bool(values.get("show_each_line", self.show_each_line.get())))
+            s = RandomLinePickerSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            self.input_file.set(s.input_file)
+            self.output_file.set(s.output_file)
+            self.loops.set(s.loops)
+            self.root_dir.set(s.root_dir)
+            self.auto_root_dir.set(s.auto_root_dir)
+            self.show_each_line.set(s.show_each_line)
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
@@ -164,18 +174,6 @@ class RandomLinePickerTab(ttk.Frame):
             os.makedirs(out_dir, exist_ok=True)
         return output_path
 
-    @staticmethod
-    def _expand_choices(text: str) -> str:
-        pattern = re.compile(r"\{([^{}]+)\}")
-        while True:
-            match = pattern.search(text)
-            if not match:
-                break
-            options = [part.strip() for part in match.group(1).split("|")]
-            choice = secrets.choice(options) if options else ""
-            text = text[:match.start()] + choice + text[match.end():]
-        return text
-
     def process_file(self, rel_path: str, root_dir: str, parent: str | None = None, depth: int = 0) -> str:
         if self.stop_event.is_set():
             return ""
@@ -188,13 +186,13 @@ class RandomLinePickerTab(ttk.Frame):
                 lines = [line.strip() for line in f if line.strip()]
         except FileNotFoundError:
             ref_from = parent if parent else "(top-level)"
-            raise FileNotFoundError(f"No such file or directory: '{filepath}' (referenced in '{ref_from}')")
+            raise FileNotFoundError(f"No such file or directory: '{filepath}' (referenced in '{ref_from}')") from None
 
         if not lines:
             return ""
 
         chosen_line = secrets.choice(lines)
-        chosen_line = self._expand_choices(chosen_line)
+        chosen_line = expand_choices(chosen_line)
 
         def repl(match):
             key = match.group(1)
@@ -202,11 +200,12 @@ class RandomLinePickerTab(ttk.Frame):
             return self.process_file(nested_rel, root_dir, parent=rel_path, depth=depth + 1)
 
         result = re.sub(r"__(.*?)__", repl, chosen_line)
-        return self._expand_choices(result)
+        return expand_choices(result)
 
     def run(self):
-        input_file = self.input_file.get().strip()
-        output_file = self.output_file.get().strip()
+        s = self.settings()
+        input_file = s.input_file.strip()
+        output_file = s.output_file.strip()
 
         if not input_file:
             self.logbox.log("エラー: input_file が空です")
@@ -216,18 +215,14 @@ class RandomLinePickerTab(ttk.Frame):
             return
 
         try:
-            loops = int(self.loops.get().strip())
-            if loops <= 0:
-                raise ValueError
+            loops = parse_loops(s.loops)
         except ValueError:
             self.logbox.log("エラー: loops は正の整数で指定してください")
             return
 
-        if self.auto_root_dir.get():
-            root_dir = os.path.dirname(input_file)
+        root_dir = resolve_root_dir(input_file, s.auto_root_dir, s.root_dir)
+        if s.auto_root_dir:
             self.root_dir.set(root_dir)
-        else:
-            root_dir = self.root_dir.get().strip() or os.path.dirname(input_file)
 
         output_path = self._resolve_output_path(output_file)
         base_name = os.path.basename(input_file)
@@ -259,7 +254,7 @@ class RandomLinePickerTab(ttk.Frame):
 
                 f_out.write(result + "\n")
                 generated += 1
-                if self.show_each_line.get():
+                if s.show_each_line:
                     self.logbox.log(f"Iteration {i+1}/{loops}: {result}")
                 elif generated == 1 or generated % 100 == 0:
                     self.logbox.log(f"進捗: {generated}/{loops}")

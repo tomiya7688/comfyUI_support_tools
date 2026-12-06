@@ -3,6 +3,7 @@ from ..context import _safe_thread
 from ..services import *
 from ..backend.tag_text_merger import TagTextMerger
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.text_merger_settings import TextMergerSettings
 
 class TextMergerTab(ttk.Frame):
     DEFAULT_FOLDER = USER_PATHS["text_merger_folder"]
@@ -36,9 +37,18 @@ class TextMergerTab(ttk.Frame):
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面のTk変数をTextMergerSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [TextMergerSettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return TextMergerSettings(folder=self.folder.get(), output=self.output.get(), deduplicate=self.deduplicate.get())
+
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), {"folder": self.folder.get(), "output": self.output.get(), "deduplicate": self.deduplicate.get()})
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem)
             self._refresh_preset_choices()
             self.logbox.log(f"プリセットを保存しました: {path}")
@@ -47,10 +57,10 @@ class TextMergerTab(ttk.Frame):
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get())
-            self.folder.set(values.get("folder", self.folder.get()))
-            self.output.set(values.get("output", self.output.get()))
-            self.deduplicate.set(values.get("deduplicate", True))
+            s = TextMergerSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            self.folder.set(s.folder)
+            self.output.set(s.output)
+            self.deduplicate.set(s.deduplicate)
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
@@ -59,8 +69,9 @@ class TextMergerTab(ttk.Frame):
         threading.Thread(target=self.merge, daemon=True).start()
 
     def merge(self):
-        folder_path = self.folder.get().strip()
-        output_file = self.output.get().strip()
+        s = self.settings()
+        folder_path = s.folder.strip()
+        output_file = s.output.strip()
         if not folder_path or not output_file:
             self.logbox.log("エラー: フォルダと出力ファイルを指定してください")
             return
@@ -76,7 +87,7 @@ class TextMergerTab(ttk.Frame):
             return
 
         try:
-            result = TagTextMerger().merge(folder_path, output_file, self.deduplicate.get())
+            result = TagTextMerger().merge(folder_path, output_file, s.deduplicate)
             self.logbox.log(f"結合完了: {output_file} / ファイル {result['files']} / 追加タグ {result['added']} / 重複スキップ {result['skipped']}")
         except Exception as e:
             self.logbox.log(f"エラー: {output_file} に書き込めませんでした。{e}")

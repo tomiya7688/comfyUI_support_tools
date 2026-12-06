@@ -95,6 +95,53 @@ class CharacterRegistryPanelStateTests(unittest.TestCase):
         self.assertEqual(outfit.innerwear_traits, ("undershirt",))
 
     # {
+    #   責務: [test_show_preview_resets_outfit_assignments: previewの再作成で消えた衣装への参照を残さない]
+    #   処理: [衣装割り当て済み画像を持つpanelへpreviewを表示し, 画像がunknownへ戻ることを検証する]
+    #   引数: [self: unittest.TestCase]
+    #   戻り値: []
+    # }
+    def test_show_preview_resets_outfit_assignments(self) -> None:
+        image = CharacterReferenceImage(
+            image_id=f"sha256-{'a' * 64}",
+            source_path=str(Path.cwd() / "reference" / "image.png"),
+            content_sha256="a" * 64,
+            outfit_assignment="outfit",
+            outfit_id="school",
+        )
+        panel = object.__new__(CharacterRegistryPanel)
+        panel.identity_tags = []
+        panel.outfit_tags = []
+        panel.innerwear_tags = []
+        panel.confirmed_outfits = [
+            CharacterOutfitProfile(
+                outfit_id="school", name="School", garment_traits=("school_uniform",)
+            ),
+        ]
+        panel.reference_images = [image]
+        panel.outfit_id = SimpleNamespace(set=lambda _value: None)
+        panel.outfit_name = SimpleNamespace(set=lambda _value: None)
+        panel.status = _StatusVariable()
+        panel.suggestion_list = SimpleNamespace(
+            delete=lambda *_args: None, insert=lambda *_args: None
+        )
+        panel._render_saved_outfits = lambda: None
+        panel._render_reference_images = lambda: None
+        panel._render_confirmed_tags = lambda: None
+        preview = SimpleNamespace(
+            identity_candidates=(),
+            outfit_groups=(),
+            context_candidates=(),
+            unclassified_candidates=(),
+            warnings=(),
+        )
+
+        CharacterRegistryPanel._show_preview(panel, preview)
+
+        self.assertEqual(panel.confirmed_outfits, [])
+        self.assertEqual(panel.reference_images[0].outfit_assignment, "unknown")
+        self.assertIsNone(panel.reference_images[0].outfit_id)
+
+    # {
     #   責務: [test_confirmation_contains_multiple_outfits: confirmationに複数の衣装profileを保持する]
     #   処理: [保存済み衣装と入力中衣装を渡し, 両方と既定衣装参照を検証する]
     #   引数: [self: unittest.TestCase]

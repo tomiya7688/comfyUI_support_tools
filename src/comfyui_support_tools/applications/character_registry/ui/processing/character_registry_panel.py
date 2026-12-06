@@ -443,7 +443,16 @@ class CharacterRegistryPanel(ttk.Frame):
         self.outfit_tags.clear()
         self.innerwear_tags.clear()
         self.confirmed_outfits.clear()
+        # 衣装候補を消すので、参照画像の衣装割り当ても未設定へ戻す（残すと登録時に存在しない衣装を参照する）。
+        for index, image in enumerate(self.reference_images):
+            if image.outfit_id is not None:
+                self.reference_images[index] = replace(
+                    image,
+                    outfit_assignment="unknown",
+                    outfit_id=None,
+                )
         self._render_saved_outfits()
+        self._render_reference_images()
         self.outfit_id.set("default")
         self.outfit_name.set("Default Outfit")
         self._render_confirmed_tags()

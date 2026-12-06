@@ -261,12 +261,12 @@ class ArtifactIoTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b"other writer")
 
     # {
-    # 責務: [ test_publication_works_without_hard_links: ハードリンク非対応のファイルシステムでも、新規書込みと既存の保護が保たれることを確認する ]
-    # 処理: [ 1: os.linkをEOPNOTSUPPで失敗させる, 2: 新規書込みが成功することを確認する, 3: 既存ファイルがあればFAILで例外になり内容が保持されることを確認する ]
+    # 責務: [ test_publication_fails_explicitly_without_hard_links: ハードリンク非対応では、完成名を作らずに明示的に失敗することを確認する ]
+    # 処理: [ 1: os.linkをEOPNOTSUPPで失敗させる, 2: FAILの書込みがOSErrorになることを確認する, 3: 完成名も一時ファイルも残らないことを確認する, 4: OVERWRITEは従来どおり成功することを確認する ]
     # 引数: []
     # 戻り値: []
     # }
-    def test_publication_works_without_hard_links(self):
+    def test_publication_fails_explicitly_without_hard_links(self):
         import errno
         from unittest import mock
 
@@ -283,12 +283,12 @@ class ArtifactIoTests(unittest.TestCase):
             raise OSError(errno.EOPNOTSUPP, "hard links not supported")
 
         with mock.patch.object(artifact_io.os, "link", side_effect=unsupported):
-            ref = atomic_write_bytes(self.dir / "exfat.txt", b"data", ConflictPolicy.FAIL)
+            with self.assertRaises(OSError):
+                atomic_write_bytes(self.dir / "exfat.txt", b"data", ConflictPolicy.FAIL)
+            self.assertFalse((self.dir / "exfat.txt").exists())
+            self.assertEqual(find_stale_temp_files(self.dir), [])
+            ref = atomic_write_bytes(self.dir / "exfat.txt", b"data", ConflictPolicy.OVERWRITE)
             self.assertEqual(ref.path.read_bytes(), b"data")
-            with self.assertRaises(FileExistsError):
-                atomic_write_bytes(self.dir / "exfat.txt", b"again", ConflictPolicy.FAIL)
-            self.assertEqual(ref.path.read_bytes(), b"data")
-        self.assertEqual(find_stale_temp_files(self.dir), [])
 
 
 if __name__ == "__main__":

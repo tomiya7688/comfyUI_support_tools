@@ -102,41 +102,16 @@ def resolve_target(target: Path, policy: ConflictPolicy, max_versions: int = 999
 
 
 # {
-# 責務: [ _claim_and_replace: 同名ファイルを排他的に確保してから、検証済みの一時ファイルへ置き換える ]
-# 処理: [ 1: 排他作成で候補名を確保する, 2: 一時ファイルで置き換える, 3: 失敗したら確保した空ファイルを消す ]
-# 引数: [ temp: 検証済みの一時ファイル, candidate: 公開先の候補 ]
-# 戻り値: []
-# 副作用: [ 候補名に空ファイルを作り、成功時は一時ファイルで置き換える ]
-# エラー: [ FileExistsError: 候補名が既に存在する時 ]
-# 補足: [ 同じ方式を使う書込み同士では、排他作成で既存ファイルを置き換えない ]
-# }
-def _claim_and_replace(temp: Path, candidate: Path) -> None:
-    with open(candidate, "xb"):
-        pass
-    try:
-        os.replace(temp, candidate)
-    except BaseException:
-        candidate.unlink(missing_ok=True)
-        raise
-
-
-# {
 # 責務: [ _exclusive_publish: 既存を上書きせずに、一時ファイルを候補名として公開する ]
-# 処理: [ 1: ハードリンクを試す, 2: ハードリンク非対応のファイルシステムでは排他作成＋置換へ切り替える, 3: 公開後に一時ファイルを消す ]
+# 処理: [ 1: ハードリンクで候補名を作る（既存があれば失敗する）, 2: 成功したら一時ファイルを消す, 3: ハードリンク非対応などの他のOSErrorはそのまま送出する ]
 # 引数: [ temp: 検証済みの一時ファイル, candidate: 公開先の候補 ]
 # 戻り値: []
 # 副作用: [ 候補名を作成し、一時ファイルを削除する ]
-# エラー: [ FileExistsError: 候補名が既に存在する時 ]
-# 補足: [ ハードリンクが使えない場合でも、既存の上書きを防ぐ保証は同じに保つ ]
+# エラー: [ FileExistsError: 候補名が既に存在する時 / OSError: ハードリンク非対応などで原子的に公開できない時 ]
+# 補足: [ 空の予約ファイルを完成名に作らない。ハードリンク非対応の環境では、非OVERWRITEの公開を明示的に失敗させる ]
 # }
 def _exclusive_publish(temp: Path, candidate: Path) -> None:
-    try:
-        os.link(temp, candidate)
-    except FileExistsError:
-        raise
-    except OSError:
-        _claim_and_replace(temp, candidate)
-        return
+    os.link(temp, candidate)
     temp.unlink(missing_ok=True)
 
 

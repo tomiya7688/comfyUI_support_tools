@@ -207,8 +207,13 @@ def enable_backbone_checkpointing(model) -> bool:
 
     original = backbone.forward
 
+    # {
+    #   責務: [wrapped: backboneの順伝播を、学習中だけ勾配チェックポイント経由にする]
+    #   処理: [1: 学習中かつbackboneが学習モードならcheckpointで包む, 2: それ以外は元の順伝播を返す]
+    #   引数: [x: backboneの入力テンソル]
+    #   戻り値: [backboneの出力]
+    # }
     def wrapped(x):
-        # 学習中だけチェックポイントを使い、評価時は通常の順伝播にする
         if torch.is_grad_enabled() and backbone.training:
             return checkpoint(original, x, use_reentrant=False)
         return original(x)

@@ -5,14 +5,15 @@ This document describes the design of full-weight fine-tuning, planned after LoR
 - Train all UNet weights of the base model and save the result as a new `.safetensors` file.
 - Share the dedicated environment, plan validation, and the training entry point (`lora_trainer.py`) with LoRA; only the training core grows.
 - Keep the same safety rules as LoRA (base model must be `.safetensors`, outputs are never overwritten, failures set `failed`).
-- To limit memory use, the default is 8-bit optimizer and gradient checkpointing. Without a GPU, only the CPU proof model is covered.
+- To limit memory use, the default is 8-bit AdamW and gradient checkpointing. Before training, the required memory is estimated and training does not start if free memory is not enough.
+- Implemented (a plan with `method` set to `full`). The training core is `tools/model_training/lora_trainer.py`; the estimate is `scripts/backend/model_training_memory.py`.
 
 ## Goal and scope
 
 | Item | Content |
 | --- | --- |
 | Target | The UNet of SD1.5 and SDXL (text encoders and VAE are frozen) |
-| Output | UNet weights in diffusers format (`.safetensors`), checked by reading back shape and finiteness |
+| Output | UNet weights in diffusers format (`.safetensors`), written under a temporary name (`.partial`); the count and finiteness are checked before the final rename |
 | Out of scope | Training text encoders or the VAE, installing external tools (kohya), multiple GPUs |
 
 ## Training method
@@ -20,8 +21,9 @@ This document describes the design of full-weight fine-tuning, planned after LoR
 1. Load the base model with diffusers; freeze the VAE and text encoders.
 2. Make all UNet parameters trainable. Use the plan's `learning_rate`, with a smaller default than LoRA.
 3. Use the same MSE loss (noise prediction error) as LoRA.
-4. Use the 8-bit AdamW from `bitsandbytes` by default. Measurements (below) showed that fp32 standard AdamW did not run in 15GB. If 8-bit cannot be imported, do not silently fall back to standard AdamW; record the reason and do not start training.
-5. Save the trained UNet as safetensors. File names change on every run, as with LoRA.
+4. Use the 8-bit AdamW from `bitsandbytes` 0.50.2 by default. Measurements (below) showed that fp32 standard AdamW did not run in 15GB. If 8-bit cannot be imported, do not silently fall back to standard AdamW; record the reason and do not start training (standard AdamW is used only when `use_8bit_optimizer` is `false`).
+5. Train the weights in fp32 (fp16 can drop small updates), so CUDA also uses fp32 for full training, unlike LoRA.
+6. Save the trained UNet as safetensors. File names change on every run, as with LoRA.
 
 ## Plan additions
 
@@ -33,26 +35,43 @@ These fields are added to the plan JSON. Existing LoRA plans are unchanged.
 | `full_learning_rate` | number | `1e-6` | Learning rate when `method` is `full` |
 | `use_8bit_optimizer` | boolean | `true` | Whether to use the 8-bit AdamW |
 
-When `method` is `full`, the total tensor size of the base model (read from the header) is checked. If it exceeds the limit, training does not start and the reason is returned. The limit is fixed before training and written into the plan.
+When When `method` is `full`, the plan records `required_bytes` (the memory estimate). Before training, the trainer reads free memory and does not start if the estimate exceeds 90% of it. If free memory cannot be read (outside Linux), full training does not start either.
+
+## Memory estimate
+
+The estimate is (`scripts/backend/model_training_memory.py`):
+
+- Required memory = fp32 size × (weights 1 + gradients 1 + optimizer state) + activations
+- Optimizer state: 0.5 for 8-bit AdamW, 2 for standard AdamW
+- Activations: fp32 size × 0.2 × (resolution ÷ 256)² × batch size
+
+For the SD1.5 UNet (about 3.44GB in fp32) this gives about 9.3GB with 8-bit and about 13.8GB with standard AdamW, matching the measured 9.4GB and 13.7–13.9GB. How memory grows with resolution and batch (square and linear) is an assumption that has not been measured.
 
 ## Memory and time
 
 - Gradient checkpointing is enabled by default.
-- The output is saved once, after training. No intermediate saves (to avoid leftovers after failures).
-- The dedicated environment's pinned versions (`PINNED_PACKAGES`) do not change. If `bitsandbytes` is needed, its version is pinned and included in the `ready.json` fingerprint.
+- The optimizer state is released before the output is saved to a temporary name. No intermediate saves during training.
+- The pinned set of the dedicated environment now includes `bitsandbytes==0.50.2`. Because the pins changed, existing environments are rebuilt automatically on the next run.
 
 ## Failure and rerun
 
 - On failure, set `state` to `failed` in `training_status.json` and record the reason.
-- Write to a temporary name first and rename to the final name only after the read-back check passes.
+- The output is written to a temporary name (`<name>.safetensors.partial`) and renamed only after the count and finiteness checks pass. If a check fails, the temporary file is kept and no final name is created.
+- An existing result with the same name is never overwritten; the run stops.
 - Do not run two jobs on the same output path at once (same rule as LoRA).
 
-## Test plan
+## Tests
 
-- Plan: validation of `method` (lora vs full), learning-rate range, defaults.
-- Limit: training does not start when the total tensor size exceeds the limit.
-- Training core: on a small public test model, full-weight training → save to a temporary name → read back → rename, on CPU with few steps.
-- Quality on real models is outside this design (as with LoRA, it is checked after training a real model).
+`FullFineTuneTests` in `tests/test_model_training.py` checks:
+
+- the estimate is close to the measurements (8-bit and standard AdamW);
+- the three explanations (free memory unknown, not enough, enough);
+- method validation, the memory problem in validation, and plan fields (`method`, `required_bytes`, the temporary-name prefix);
+- the pinned set includes `bitsandbytes==0.50.2`;
+- saving goes through the temporary name and is renamed, a same-name result is refused, and a count mismatch keeps the temporary file.
+
+A real run (2 steps on SD1.5) is a manual check, not a test; its result is recorded in "Run check" below.
+Quality on real models is outside this design (as with LoRA, it is checked after training a real model).
 
 ## Measurements (this environment, CPU, 4 threads, 15GB, 256px, batch 1)
 
@@ -67,5 +86,14 @@ When `method` is `full`, the total tensor size of the base model (read from the 
 
 ## Open items
 
-- Limit value (provisional decision): required memory ≈ fp32 size of the base model × 2.7 + activation memory. For the SD1.5 UNet (3.44GB) this matches the measured 9.4GB. If the estimate exceeds 90% of available memory, training does not start and the reason is returned. The activation term depends on resolution and batch, so the formula is provisional and based on the 256px, batch 1 measurement.
-- 8-bit AdamW measurement on a GPU environment (not done). The CPU result is adopted first; the formula is revised with GPU results.
+- 8-bit AdamW measurement on a GPU environment (not done). The CPU result is adopted first; the coefficients and the activation estimate are revised with GPU results.
+- A GUI option for "full" (not in this change: the plan fields and the training core come first; the screen follows).
+
+## Run check (manual, 6 December 2026)
+
+Ran the training core with a plan of `method: full`, SD1.5 (`stable-diffusion-v1-5/stable-diffusion-v1-5`), resolution 256, batch 1, 2 steps, CPU, 8-bit AdamW.
+
+- Result: `state: done`, 686 saved tensors (matches the UNet count), saved file 3.44GB.
+- Loss: 0.0119 (step 1) → 0.0637 (step 2). Two steps cannot judge quality.
+- Time: 50.4 seconds in total (including load and save).
+- No temporary (`.partial`) file remains; only the renamed final file exists.

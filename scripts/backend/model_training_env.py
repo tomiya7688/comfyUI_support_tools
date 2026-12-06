@@ -33,6 +33,8 @@ PINNED_PACKAGES = (
     "safetensors==0.4.5",
     "pillow==11.0.0",
     "numpy==1.26.4",
+    # 全重みの学習で使う 8bit AdamW。0.44.1 は CPU で動かず、0.50.2 で CPU でも動くことを実測した
+    "bitsandbytes==0.50.2",
 )
 # 環境フォルダごとの用意処理を直列にする（同じ環境を同時に書き換えない）
 _SETUP_LOCKS: dict[str, threading.Lock] = {}

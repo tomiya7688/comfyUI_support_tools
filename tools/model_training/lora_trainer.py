@@ -7,6 +7,7 @@ GUIの側とはJSONの計画ファイルだけで受け渡す。GUI側のモジ�
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import math
 import os
@@ -19,6 +20,9 @@ PLAN_VERSION = 1
 SUPPORTED_FAMILIES = ("sd15", "sdxl")
 SUPPORTED_ENGINES = ("in_app",)
 SUPPORTED_DEVICES = ("auto", "cuda", "mps", "cpu")
+SUPPORTED_METHODS = ("lora", "full")
+# 全重みの学習で使ってよい空きメモリの割合（scripts/backend/model_training_memory.py と同じ値）
+USABLE_MEMORY_FRACTION = 0.9
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 LORA_TARGET_MODULES = ["to_q", "to_k", "to_v", "to_out.0"]
 STATUS_NAME = "training_status.json"
@@ -84,6 +88,15 @@ def load_plan(path: Path) -> dict:
     resolution = int(plan["resolution"])
     if resolution <= 0 or resolution % 8 != 0:
         raise ValueError("解像度は8の倍数の正の数にしてください")
+    method = plan.get("method", "lora")
+    if method not in SUPPORTED_METHODS:
+        raise ValueError(f"対応していない学習の方法です: {method}")
+    if method == "full":
+        if not isinstance(plan.get("required_bytes"), int) or plan["required_bytes"] <= 0:
+            raise ValueError("全重みの学習には required_bytes（必要メモリの見積もり）が要ります")
+        full_rate = float(plan.get("full_learning_rate", 0))
+        if not math.isfinite(full_rate) or full_rate <= 0:
+            raise ValueError("全重みの学習率は0より大きい有限の数にしてください")
     validate_output_name(plan["output_name"])
     return plan
 
@@ -364,6 +377,114 @@ def train(plan: dict, device_request: str | None = None) -> dict:
 
 
 # {
+#   責務: [check_full_memory: 全重みの学習を始める前に、空きメモリが見積もりに足りるかを確かめる]
+#   処理: [1: /proc/meminfo の空きを読む, 2: 使ってよい割合を掛ける, 3: 見積もりより少なければ学習を止める]
+#   引数: [plan: 全重みの計画（required_bytes を持つ）]
+#   戻り値: []
+#   エラー: [空きが不明、または見積もりに足りない時は MemoryError を出す]
+#   補足: [GUI 側の検査と同じ式を使う。計画の作成後に空きが減った時の最後の確認]
+# }
+def check_full_memory(plan: dict) -> None:
+    required = int(plan["required_bytes"])
+    free = read_available_memory_bytes()
+    if free is None:
+        raise MemoryError("空きメモリを確かめられないため、全重みの学習は始めません")
+    if required > free * USABLE_MEMORY_FRACTION:
+        raise MemoryError(
+            f"空きメモリが足りません（必要 約{required / 1024**3:.1f}GB、空き 約{free / 1024**3:.1f}GB）"
+        )
+
+
+# {
+#   責務: [read_available_memory_bytes: 今の空きメモリ量（バイト）を /proc/meminfo から読む]
+#   処理: [1: MemAvailable の行を探す, 2: キロバイトをバイトに直す]
+#   引数: []
+#   戻り値: [int | None: 空きのバイト数。読めない環境では None]
+#   補足: [scripts/backend/model_training_memory.py と同じ読み方。学習本体は scripts を読み込まないため重複させている]
+# }
+def read_available_memory_bytes() -> int | None:
+    try:
+        text = Path("/proc/meminfo").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        parts = line.split()
+        if line.startswith("MemAvailable:") and len(parts) >= 2 and parts[1].isdigit():
+            return int(parts[1]) * 1024
+    return None
+
+
+# {
+#   責務: [make_full_optimizer: 全重みの学習に使う最適化を作る（既定は 8bit AdamW）]
+#   処理: [1: 8bit を使う計画なら bitsandbytes を読む, 2: 読めなければ理由付きで止める, 3: 8bit か標準の AdamW を返す]
+#   引数: [params: 学習する重みの一覧, plan: 計画]
+#   戻り値: [object: 最適化]
+#   エラー: [8bit が使えない時は RuntimeError を出す（標準の AdamW に黙って戻さない）]
+# }
+def make_full_optimizer(params: list, plan: dict):
+    import torch
+
+    rate = float(plan["full_learning_rate"])
+    if not plan.get("use_8bit_optimizer", True):
+        return torch.optim.AdamW(params, lr=rate)
+    try:
+        import bitsandbytes as bnb
+    except Exception as error:  # 導入の不備・CUDA の不在など、読めない理由は問わない
+        raise RuntimeError(
+            f"8bit AdamW が使えないため学習を始めません（bitsandbytes: {error}）"
+        ) from error
+    return bnb.optim.AdamW8bit(params, lr=rate)
+
+
+# {
+#   責務: [save_full_unet: 学習した UNet の全重みを safetensors として保存する。一時名で書き、確かめてから本来の名前にする]
+#   処理: [1: 出力フォルダを作る, 2: 同名ファイルが無いか確かめる, 3: 一時名（.partial）へ書く, 4: 後で verify_saved_unet を通してから改名する]
+#   引数: [unet: 学習した UNet, output_dir: 保存先, name: 最終のファイル名]
+#   戻り値: [Path: 保存した最終ファイル]
+#   エラー: [同名のファイルが既にあれば FileExistsError を出す]
+# }
+def save_full_unet(unet, output_dir: Path, name: str) -> Path:
+    from safetensors.torch import save_file
+
+    validate_output_name(name)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    target = output_dir / name
+    if target.exists():
+        raise FileExistsError(f"同じ名前の学習結果が既にあります。別の出力名にしてください: {target}")
+    partial = output_dir / (name + ".partial")
+    state = {key: value.detach().cpu().contiguous() for key, value in unet.state_dict().items()}
+    save_file(state, str(partial), metadata={"format": "pt"})
+    del state
+    gc.collect()
+    return partial
+
+
+# {
+#   責務: [verify_saved_unet: 保存した UNet が完全かを確かめ、問題が無ければ本来の名前にする]
+#   処理: [1: 一時ファイルを読む, 2: 件数が学習した UNet と一致するかを見る, 3: 全ての値が有限かを見る, 4: 問題が無ければ改名する]
+#   引数: [partial: 一時ファイル, expected_count: UNet の重みの件数]
+#   戻り値: [int: 確かめた重みの件数]
+#   エラー: [件数の不一致・有限でない値があれば ValueError を出し、一時ファイルは残す]
+#   補足: [改名後のパスは一時名から末尾の .partial を除いたもの]
+# }
+def verify_saved_unet(partial: Path, expected_count: int) -> int:
+    import torch
+    from safetensors.torch import load_file
+
+    tensors = load_file(str(partial))
+    if len(tensors) != expected_count:
+        raise ValueError(f"保存した重みの件数が一致しません（保存 {len(tensors)}、学習 {expected_count}）")
+    for key, value in tensors.items():
+        if not torch.isfinite(value).all():
+            raise ValueError(f"保存した重みに有限でない値があります: {key}")
+    del tensors
+    gc.collect()
+    final = partial.with_name(partial.name[: -len(".partial")])
+    os.replace(partial, final)
+    return expected_count
+
+
+# {
 #   責務: [_train_locked: ロックを取った後の学習本体。モデルとデータを読み、学習して保存する]
 #   処理: [1: 装置と乱数を決める, 2: モデルを読み VAE・text encoder を準備する, 3: 画像とキャプションを埋め込みにする, 4: 指定ステップだけ学習する, 5: LoRA を保存して中身を確かめる]
 #   引数: [plan: 検証済みの計画, device_request: 利用者が指定した装置, output_dir: 出力先, status_path: 状態ファイル]
@@ -375,7 +496,11 @@ def _train_locked(plan: dict, device_request, output_dir: Path, status_path: Pat
     from diffusers import DDPMScheduler, StableDiffusionPipeline, StableDiffusionXLPipeline
 
     device = choose_device(device_request or plan.get("device", "auto"))
-    dtype = torch.float16 if device == "cuda" else torch.float32
+    method = plan.get("method", "lora")
+    if method == "full":
+        # 全重みを学習するので、重みは fp32 のまま持つ（fp16 で学習すると更新が消えやすい）
+        check_full_memory(plan)
+    dtype = torch.float16 if device == "cuda" and method == "lora" else torch.float32
     seed = int(plan.get("seed", 42))
     torch.manual_seed(seed)
     random.seed(seed)
@@ -390,7 +515,7 @@ def _train_locked(plan: dict, device_request, output_dir: Path, status_path: Pat
     pipe.text_encoder.to(device=device).requires_grad_(False)
     if getattr(pipe, "text_encoder_2", None) is not None:
         pipe.text_encoder_2.to(device=device).requires_grad_(False)
-    pipe.unet.to(device=device).requires_grad_(False)
+    pipe.unet.to(device=device).requires_grad_(method == "full")
     pipe.unet.train()
 
     samples = collect_samples(Path(plan["data_dir"]))
@@ -412,8 +537,13 @@ def _train_locked(plan: dict, device_request, output_dir: Path, status_path: Pat
     prediction_type = scheduler.config.prediction_type
     if prediction_type not in ("epsilon", "v_prediction"):
         raise ValueError(f"対応していない予測の種類です: {prediction_type}")
-    trainable = add_lora(pipe.unet, int(plan["rank"]))
-    optimizer = torch.optim.AdamW(trainable, lr=float(plan["learning_rate"]))
+    if method == "full":
+        pipe.unet.enable_gradient_checkpointing()
+        trainable = list(pipe.unet.parameters())
+        optimizer = make_full_optimizer(trainable, plan)
+    else:
+        trainable = add_lora(pipe.unet, int(plan["rank"]))
+        optimizer = torch.optim.AdamW(trainable, lr=float(plan["learning_rate"]))
     batch_size = min(int(plan.get("batch_size", 1)), len(samples))
     total_steps = int(plan["steps"])
     losses: list[float] = []
@@ -463,18 +593,28 @@ def _train_locked(plan: dict, device_request, output_dir: Path, status_path: Pat
         )
         print(f"step {step}/{total_steps} loss={losses[-1]:.4f} device={device}", flush=True)
 
-    pipeline_class = (
-        StableDiffusionXLPipeline if plan["family"] == "sdxl" else StableDiffusionPipeline
-    )
-    saved = save_lora(pipeline_class, pipe.unet, output_dir, str(plan["output_name"]))
-    lora_count = verify_saved_lora(saved)
+    if method == "full":
+        # 保存前に最適化の状態を解放し、読み戻しの分のメモリを空ける
+        del optimizer, trainable
+        gc.collect()
+        partial = save_full_unet(pipe.unet, output_dir, str(plan["output_name"]))
+        # 確かめた後に改名されるため、結果には改名後のパスを書く
+        trained_count = verify_saved_unet(partial, len(pipe.unet.state_dict()))
+        saved = partial.with_name(partial.name[: -len(".partial")])
+    else:
+        pipeline_class = (
+            StableDiffusionXLPipeline if plan["family"] == "sdxl" else StableDiffusionPipeline
+        )
+        saved = save_lora(pipeline_class, pipe.unet, output_dir, str(plan["output_name"]))
+        trained_count = verify_saved_lora(saved)
     result = {
         "state": "done",
+        "method": method,
         "device": device,
         "steps": total_steps,
         "steps_done": total_steps,
         "output": str(saved),
-        "lora_tensors": lora_count,
+        "trained_tensors": trained_count,
         "first_loss": losses[0],
         "last_loss": losses[-1],
         "seconds": round(time.time() - started, 1),

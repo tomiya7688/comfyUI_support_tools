@@ -344,6 +344,121 @@ class TrainerDeviceTests(unittest.TestCase):
             torch.cuda.is_available = original
 
 
+# {
+#   責務: [FullFineTuneTests: 全重みの学習の計画・メモリ見積もり・保存の検証を確かめる]
+# }
+class FullFineTuneTests(unittest.TestCase):
+    # {
+    #   責務: [test_estimate_matches_measured_unet: 実測（SD1.5 UNet、fp32 3.44GB）に見積もりが近いことを確かめる]
+    #   処理: [1: 8bit と標準 AdamW の見積もりを求める, 2: 実測の 9.4GB と 13.9GB に近いかを見る]
+    # }
+    def test_estimate_matches_measured_unet(self):
+        from scripts.backend.model_training_memory import fp32_model_bytes, required_training_bytes
+
+        fp32 = 860_000_000 * 4
+        eight_bit = required_training_bytes(fp32, 256, 1, True) / 1024**3
+        standard = required_training_bytes(fp32, 256, 1, False) / 1024**3
+        self.assertLess(abs(eight_bit - 9.4) / 9.4, 0.1)
+        self.assertLess(abs(standard - 13.9) / 13.9, 0.1)
+        self.assertEqual(fp32_model_bytes({"a": (2, 3), "b": (4,)}), (6 + 4) * 4)
+
+    # {
+    #   責務: [test_memory_problem_explains_each_case: 空きが不明・足りない・足りる の3通りを確かめる]
+    # }
+    def test_memory_problem_explains_each_case(self):
+        from scripts.backend.model_training_memory import memory_problem
+
+        gib = 1024**3
+        self.assertIn("確かめられない", memory_problem(gib, None))
+        self.assertIn("要ります", memory_problem(11 * gib, 12 * gib))
+        self.assertEqual(memory_problem(5 * gib, 12 * gib), "")
+
+    # {
+    #   責務: [test_full_validation_uses_memory_budget: 全重みの計画は空きメモリで止められることを確かめる]
+    #   処理: [1: 試験用の元モデルと画像を作る, 2: 空きが小さい時は止まる, 3: 十分な空きなら通る]
+    # }
+    def test_full_validation_uses_memory_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = write_safetensors_header(root / "base.safetensors", 768)
+            data = make_dataset(root)
+            inputs = TrainingInputs(str(base), str(data), str(root / "out"), method="full")
+            small = validate_inputs(inputs, available=1024)
+            self.assertTrue(any("メモリ" in message for message in small))
+            big = validate_inputs(inputs, available=1024**4)
+            self.assertFalse(any("メモリ" in message for message in big))
+
+    # {
+    #   責務: [test_unknown_method_is_refused: 対応していない方法は不備として返すことを確かめる]
+    # }
+    def test_unknown_method_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = write_safetensors_header(root / "base.safetensors", 768)
+            data = make_dataset(root)
+            inputs = TrainingInputs(str(base), str(data), str(root / "out"), method="qlora")
+            self.assertTrue(any("学習の方法" in message for message in validate_inputs(inputs)))
+
+    # {
+    #   責務: [test_full_plan_records_method_and_memory: 全重みの計画に方式・学習率・必要メモリが入ることを確かめる]
+    # }
+    def test_full_plan_records_method_and_memory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = write_safetensors_header(root / "base.safetensors", 768)
+            data = make_dataset(root)
+            inputs = TrainingInputs(
+                str(base), str(data), str(root / "out"), method="full", full_learning_rate=2e-6
+            )
+            plan = build_plan(inputs)
+            self.assertEqual(plan["method"], "full")
+            self.assertEqual(plan["full_learning_rate"], 2e-6)
+            self.assertTrue(plan["use_8bit_optimizer"])
+            self.assertGreater(plan["required_bytes"], 0)
+            self.assertTrue(plan["output_name"].startswith("trained_unet_"))
+            lora = build_plan(TrainingInputs(str(base), str(data), str(root / "out")))
+            self.assertNotIn("required_bytes", lora)
+            self.assertTrue(lora["output_name"].startswith("trained_lora_"))
+
+    # {
+    #   責務: [test_bitsandbytes_is_pinned: 8bit AdamW の固定版が学習環境の固定リストに入っていることを確かめる]
+    # }
+    def test_bitsandbytes_is_pinned(self):
+        self.assertIn("bitsandbytes==0.50.2", env.PINNED_PACKAGES)
+
+    # {
+    #   責務: [test_trainer_saves_unet_through_partial_name: 学習本体の保存が一時名を経て改名され、件数と有限性を確かめることを確かめる]
+    #   処理: [1: 本体の関数を読み込む, 2: 小さな UNet 相当を保存して検証する, 3: 件数の不一致は止めて一時ファイルを残す]
+    # }
+    def test_trainer_saves_unet_through_partial_name(self):
+        if importlib.util.find_spec("torch") is None or importlib.util.find_spec("safetensors") is None:
+            self.skipTest("torch と safetensors が必要です")
+        import torch
+
+        spec = importlib.util.spec_from_file_location("lora_trainer", TRAINER_PATH)
+        trainer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(trainer)
+
+        class TinyUnet:
+            def state_dict(self):
+                return {"layer.weight": torch.ones(2, 2), "layer.bias": torch.zeros(2)}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "out"
+            partial = trainer.save_full_unet(TinyUnet(), output, "trained_unet_test.safetensors")
+            self.assertTrue(partial.name.endswith(".partial"))
+            count = trainer.verify_saved_unet(partial, 2)
+            self.assertEqual(count, 2)
+            self.assertFalse(partial.exists())
+            self.assertTrue((output / "trained_unet_test.safetensors").is_file())
+            with self.assertRaises(FileExistsError):
+                trainer.save_full_unet(TinyUnet(), output, "trained_unet_test.safetensors")
+            partial2 = trainer.save_full_unet(TinyUnet(), output, "trained_unet_second.safetensors")
+            with self.assertRaises(ValueError):
+                trainer.verify_saved_unet(partial2, 5)
+            self.assertTrue(partial2.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
 

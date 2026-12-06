@@ -25,6 +25,12 @@ For repository development, use `/development-workflow`. The shared skill lives 
 - **除外（クラウドでは適用しない）**: Eドライブのworktree規則、共通キュー、学習キュー、Codex経由のWeb調査、複数AIレビューの起動手順（これらはローカルの `E:/projects` 環境の仕組み）。
 <!-- /tomiya-common-rules -->
 
+## Repository-specific rules — English
+
+- **Comments**: Put a declaration comment directly above each new or changed class, function, or method, with Japanese keys (responsibility, processing, arguments, return value, fields). The repository's Python uses the `# {` / `責務: [ … ]` format that CI (QUA200) checks; see the end of `.claude/cloud-rules/COMMENT_RULES.md`. Ordinary comments inside the implementation are also in Japanese. Do not bulk-rewrite existing code.
+- **Design docs**: The entry point is `doc/README.md` (table of contents). Design docs live under `doc/`, and the English versions under `doc/en/` are updated in the same PR. Each feature has a parent page. Japanese (polite form) is canonical, and each page starts with a summary. Update docs in the same work as the design change.
+- **Training and heavy inference (GPU first)**: Training, fine-tuning, and heavy inference default to using the GPU at maximum. Use the CPU only as a fallback when you have confirmed that the GPU cannot be used (for example, a library without GPU support), and record the reason in the completion report. Do not switch to the CPU when memory runs short; first try offloading in this order: gradient checkpointing, gradient accumulation to keep the effective batch size, an 8-bit optimizer, then CPU offload. Use fp16 for precision (bf16 is not available on GTX 1080). Do not lower quality or the required tests. The shared local queue is not available from the cloud environment, so do not run actual training or heavy inference in the cloud; run it locally through the reserved queue. Record the device used, the memory, and the offload methods adopted in the completion report, and write "not confirmed" when something was not verified.
+
 ## PRの作成・承認・マージ（ユーザーが事前に許可済み・確認不要）
 
 このリポジトリ（`tomiya7688/comfyUI_support_tools`）では、ユーザーが次を事前に許可しています。許可を求めず実行します。

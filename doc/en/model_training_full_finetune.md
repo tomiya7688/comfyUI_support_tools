@@ -89,7 +89,7 @@ Quality on real models is outside this design (as with LoRA, it is checked after
 ## Open items
 
 - 8-bit AdamW measurement on a GPU environment (not done). The CPU result is adopted first; the coefficients and the activation estimate are revised with GPU results.
-- A GUI option for "full" (not in this change: the plan fields and the training core come first; the screen follows).
+- GUI: the "学習の方法" switch selects "全重み（full）". The full learning rate and the 8-bit AdamW toggle are also on the screen. The form was checked under a virtual display to pass values into the plan correctly (a real training start is not yet checked).
 
 ## Run check (manual, 6 December 2026)
 

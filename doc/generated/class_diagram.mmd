@@ -1032,6 +1032,18 @@ classDiagram
     }
     class ResolvedPrompt {
     }
+    class Reproducibility {
+    }
+    Enum <|-- Reproducibility
+    class PrivacyLevel {
+    }
+    Enum <|-- PrivacyLevel
+    class InputRef {
+    }
+    class OutputRef {
+    }
+    class RunManifest {
+    }
     class ScreenshotFromMovieSettings {
         +from_preset()
         +to_preset()

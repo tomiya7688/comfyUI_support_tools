@@ -207,6 +207,16 @@ Each module should complete its own responsibility and return a result; the uppe
 - Avoid one giant common module depended on by nearly everything.
 - Separate shared contracts from shared implementations when helpful.
 
+### Settings type placement
+
+This principle also applies to per-tab scripts such as `scripts/tabs/*.py`.
+
+- Keep a settings type (such as a dataclass) inside the only module that uses it, or in a private module adjacent to that module.
+- Put a setting in a public contract at `shared/contracts/<concept>.py` only when several independent modules or Applications read it.
+- Do not create one shared settings module that collects the settings types of all tabs.
+- Do not use `shared/contracts/` as a storage area for types whose location is unclear.
+- Pass settings to their readers as an immutable snapshot (such as a dataclass), so other modules do not depend on the keys of an internal dict.
+
 ### Prefer independence over inheritance
 
 - Do not use inheritance when it increases module coupling.

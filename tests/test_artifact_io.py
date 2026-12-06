@@ -176,6 +176,90 @@ class ArtifactIoTests(unittest.TestCase):
         self.assertEqual(safe_stem("name. "), "name")
         self.assertEqual(safe_stem(" . "), "artifact")
 
+    # {
+    # 責務: [ test_long_japanese_name_fits_filesystem_limit: 日本語の長い名前をバイト数で切り、書き込めることを確認する ]
+    # 処理: [ 1: 画を120文字並べた名前を作る, 2: safe_stemで語幹を作る, 3: 拡張子を付けて書き込み、語幹のバイト数を確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_long_japanese_name_fits_filesystem_limit(self):
+        stem = safe_stem("画" * 120)
+        self.assertLessEqual(len(stem.encode("utf-8")), 120)
+        ref = atomic_write_bytes(self.dir / f"{stem}.png", b"img", ConflictPolicy.FAIL)
+        self.assertEqual(ref.path.read_bytes(), b"img")
+
+    # {
+    # 責務: [ test_fail_publication_does_not_replace_writer_created_after_check: 存在確認後に別書込みが入ってもFAILで置き換えないことを確認する ]
+    # 処理: [ 検証中に別の書込みが同名ファイルを作る状況を再現し、FAILで例外になり内容が保持されることを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_fail_publication_does_not_replace_writer_created_after_check(self):
+        target = self.dir / "race.txt"
+
+        # {
+        # 責務: [ other_writer_wins: 検証中に別の書込みが同名ファイルを作る状況を再現する ]
+        # 処理: [ 同名のtargetへ別内容を書く ]
+        # 引数: [ temp: 検証中の一時ファイル（未使用） ]
+        # 戻り値: []
+        # 副作用: [ targetを作成する ]
+        # }
+        def other_writer_wins(temp: Path) -> None:
+            target.write_bytes(b"other writer")
+
+        with self.assertRaises(FileExistsError):
+            atomic_write_bytes(target, b"mine", ConflictPolicy.FAIL, validate=other_writer_wins)
+        self.assertEqual(target.read_bytes(), b"other writer")
+        self.assertEqual(find_stale_temp_files(self.dir), [])
+
+    # {
+    # 責務: [ test_skip_publication_keeps_writer_created_after_check: SKIPで先に作られた同名ファイルを保持することを確認する ]
+    # 処理: [ 検証中に別の書込みが同名ファイルを作る状況を再現し、SKIPでNoneになり内容が保持されることを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_skip_publication_keeps_writer_created_after_check(self):
+        target = self.dir / "race.txt"
+
+        # {
+        # 責務: [ other_writer_wins: 検証中に別の書込みが同名ファイルを作る状況を再現する ]
+        # 処理: [ 同名のtargetへ別内容を書く ]
+        # 引数: [ temp: 検証中の一時ファイル（未使用） ]
+        # 戻り値: []
+        # 副作用: [ targetを作成する ]
+        # }
+        def other_writer_wins(temp: Path) -> None:
+            target.write_bytes(b"other writer")
+
+        self.assertIsNone(
+            atomic_write_bytes(target, b"mine", ConflictPolicy.SKIP, validate=other_writer_wins)
+        )
+        self.assertEqual(target.read_bytes(), b"other writer")
+
+    # {
+    # 責務: [ test_rename_publication_moves_to_next_free_name_after_race: RENAMEで競合時に次の空き名へ公開することを確認する ]
+    # 処理: [ 検証中に同名ファイルが作られる状況を再現し、a (2).txtへ公開されることを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_rename_publication_moves_to_next_free_name_after_race(self):
+        target = self.dir / "race.txt"
+
+        # {
+        # 責務: [ other_writer_wins: 検証中に別の書込みが同名ファイルを作る状況を再現する ]
+        # 処理: [ 同名のtargetへ別内容を書く ]
+        # 引数: [ temp: 検証中の一時ファイル（未使用） ]
+        # 戻り値: []
+        # 副作用: [ targetを作成する ]
+        # }
+        def other_writer_wins(temp: Path) -> None:
+            target.write_bytes(b"other writer")
+
+        ref = atomic_write_bytes(target, b"mine", ConflictPolicy.RENAME, validate=other_writer_wins)
+        self.assertEqual(ref.path, self.dir / "race (2).txt")
+        self.assertEqual(ref.path.read_bytes(), b"mine")
+        self.assertEqual(target.read_bytes(), b"other writer")
+
 
 if __name__ == "__main__":
     unittest.main()

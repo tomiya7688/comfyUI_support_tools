@@ -7,7 +7,7 @@ import json
 import os
 import re
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from comfyui_support_tools.shared.contracts.artifact_contracts import (
@@ -18,6 +18,7 @@ from comfyui_support_tools.shared.contracts.artifact_contracts import (
 
 TEMP_PREFIX = ".tmp-artifact-"
 TEMP_SUFFIX = ".part"
+STEM_MAX_BYTES = 120
 _INVALID_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVED_NAMES = frozenset(
     {"CON", "PRN", "AUX", "NUL"}
@@ -28,18 +29,53 @@ _DEFAULT_STEM = "artifact"
 
 
 # {
-# 責務: [ safe_stem: 任意の文字列を、Windowsでも安全に使えるファイル名の語幹にする ]
-# 処理: [ 1: 使えない文字を_へ置換する, 2: 末尾の点と空白を除く, 3: 予約名なら接頭辞を付ける, 4: 長さを制限する, 5: 空なら既定名にする ]
-# 引数: [ name: 元の文字列, max_length: 語幹の最大文字数 ]
-# 戻り値: [ stem: 安全な語幹 ]
-# 補足: [ 日本語など非ASCIIはそのまま残す ]
+# 責務: [ _truncate_utf8: 文字を途中で割らずに、UTF-8の最大バイト数以内へ切り詰める ]
+# 処理: [ 1: 先頭から文字を足していく, 2: 次の文字で上限を超えたら止める ]
+# 引数: [ text: 切り詰める文字列, max_bytes: UTF-8での最大バイト数 ]
+# 戻り値: [ truncated: 上限以内の文字列 ]
 # }
-def safe_stem(name: str, max_length: int = 120) -> str:
+def _truncate_utf8(text: str, max_bytes: int) -> str:
+    result = ""
+    used = 0
+    for char in text:
+        size = len(char.encode("utf-8"))
+        if used + size > max_bytes:
+            break
+        result += char
+        used += size
+    return result
+
+
+# {
+# 責務: [ safe_stem: 任意の文字列を、Windowsでも安全に使えるファイル名の語幹にする ]
+# 処理: [ 1: 使えない文字を_へ置換する, 2: 末尾の点と空白を除く, 3: 予約名なら接頭辞を付ける, 4: UTF-8のバイト数で長さを制限する, 5: 空なら既定名にする ]
+# 引数: [ name: 元の文字列, max_bytes: 語幹のUTF-8での最大バイト数（拡張子と衝突時の番号の分を残す） ]
+# 戻り値: [ stem: 安全な語幹 ]
+# 補足: [ 日本語など非ASCIIはそのまま残す。文字数ではなくバイト数で制限する ]
+# }
+def safe_stem(name: str, max_bytes: int = STEM_MAX_BYTES) -> str:
     stem = _INVALID_CHARS.sub("_", name).rstrip(" .")
     if stem.split(".")[0].upper() in _RESERVED_NAMES:
         stem = "_" + stem
-    stem = stem[:max_length].rstrip(" .")
+    stem = _truncate_utf8(stem, max_bytes).rstrip(" .")
     return stem or _DEFAULT_STEM
+
+
+# {
+# 責務: [ _candidate_paths: 衝突方針に従って、試す出力先を順に返す ]
+# 処理: [ 1: 希望する出力先を最初に返す, 2: RENAME/VERSIONなら番号付きの名前を順に返す, 3: 番号が尽きたら終了する ]
+# 引数: [ target: 希望する出力先, policy: 衝突時の方針, max_versions: 探す最大番号 ]
+# 戻り値: [ candidates: 試す出力先の列 ]
+# }
+def _candidate_paths(target: Path, policy: ConflictPolicy, max_versions: int) -> Iterator[Path]:
+    yield target
+    if policy not in (ConflictPolicy.RENAME, ConflictPolicy.VERSION):
+        return
+    for number in range(2, max_versions + 1):
+        if policy is ConflictPolicy.RENAME:
+            yield target.with_name(f"{target.stem} ({number}){target.suffix}")
+        else:
+            yield target.with_name(f"{target.stem}_v{number:03d}{target.suffix}")
 
 
 # {
@@ -48,6 +84,7 @@ def safe_stem(name: str, max_length: int = 120) -> str:
 # 引数: [ target: 希望する出力先, policy: 衝突時の方針, max_versions: 探す最大番号 ]
 # 戻り値: [ final: 書き込み先、またはSKIP時はNone ]
 # エラー: [ FileExistsError: FAILの時、または空き番号が尽きた時 ]
+# 補足: [ 事前の確認であり、同時書込みの競合はatomic_write_bytesのリンク確定で防ぐ ]
 # }
 def resolve_target(target: Path, policy: ConflictPolicy, max_versions: int = 999) -> Path | None:
     if not target.exists():
@@ -58,23 +95,49 @@ def resolve_target(target: Path, policy: ConflictPolicy, max_versions: int = 999
         return None
     if policy is ConflictPolicy.OVERWRITE:
         return target
-    for number in range(2, max_versions + 1):
-        if policy is ConflictPolicy.RENAME:
-            candidate = target.with_name(f"{target.stem} ({number}){target.suffix}")
-        else:
-            candidate = target.with_name(f"{target.stem}_v{number:03d}{target.suffix}")
+    for candidate in _candidate_paths(target, policy, max_versions):
         if not candidate.exists():
             return candidate
     raise FileExistsError(f"空いている名前が見つかりません: {target}")
 
 
 # {
-# 責務: [ atomic_write_bytes: 一時ファイルへ書いて検証してから、完成名へ原子的に置き換える ]
-# 処理: [ 1: 入力と出力先が同じならエラーにする, 2: 衝突方針で最終出力先を決める, 3: 同じフォルダに一時ファイルを作って書く, 4: fsyncしてから検証関数を呼ぶ, 5: os.replaceで完成名へ置き換える ]
+# 責務: [ _publish_temp: 検証済みの一時ファイルを、衝突方針に従って完成名として公開する ]
+# 処理: [ 1: OVERWRITEなら置換する, 2: それ以外は既存を上書きしないリンクで公開する, 3: 同名が先に作られていたら方針に従って次の候補へ進むか、例外・スキップにする ]
+# 引数: [ temp: 検証済みの一時ファイル, target: 希望する出力先, policy: 衝突時の方針, max_versions: 探す最大番号 ]
+# 戻り値: [ final: 公開した出力先、SKIP時はNone ]
+# エラー: [ FileExistsError: FAILで同名が存在する時、または空き番号が尽きた時 ]
+# 副作用: [ 公開に成功したら一時ファイルを削除する ]
+# 補足: [ 存在確認とリンクの間に別の書込みが入っても、既存ファイルを置き換えない ]
+# }
+def _publish_temp(
+    temp: Path, target: Path, policy: ConflictPolicy, max_versions: int = 999
+) -> Path | None:
+    for candidate in _candidate_paths(target, policy, max_versions):
+        if policy is ConflictPolicy.OVERWRITE:
+            os.replace(temp, candidate)
+            return candidate
+        try:
+            os.link(temp, candidate)
+        except FileExistsError:
+            if policy is ConflictPolicy.FAIL:
+                raise
+            if policy is ConflictPolicy.SKIP:
+                return None
+            continue
+        temp.unlink(missing_ok=True)
+        return candidate
+    raise FileExistsError(f"空いている名前が見つかりません: {target}")
+
+
+# {
+# 責務: [ atomic_write_bytes: 一時ファイルへ書いて検証してから、衝突方針に従って完成名として公開する ]
+# 処理: [ 1: 入力と出力先が同じならエラーにする, 2: 同じフォルダに一時ファイルを作って書く, 3: fsyncしてから検証関数を呼ぶ, 4: _publish_tempで既存を上書きせず公開する ]
 # 引数: [ target: 希望する出力先, data: 書き込む内容, policy: 衝突時の方針, validate: 一時ファイルを検証する関数（省略可）, source: 入力ファイル（省略可、出力先と同一ならエラー） ]
 # 戻り値: [ ref: 完成した成果物（COMPLETE）、SKIP時はNone ]
 # 副作用: [ 出力先フォルダを作成する。失敗時は一時ファイルを削除し、完成名のファイルを残さない ]
-# エラー: [ ValueError: 入力と出力先が同じ, FileExistsError: FAILの衝突, 検証関数の例外: 検証失敗時（一時ファイルは削除）, OSError: 書き込み失敗 ]
+# エラー: [ ValueError: 入力と出力先が同じ, FileExistsError: 衝突（FAILまたは空き番号切れ）, 検証関数の例外: 検証失敗時（一時ファイルは削除）, OSError: 書き込み失敗 ]
+# 補足: [ 非OVERWRITEの公開はリンクで行い、先に作られた同名ファイルを置き換えない ]
 # }
 def atomic_write_bytes(
     target: Path,
@@ -83,13 +146,13 @@ def atomic_write_bytes(
     validate: Callable[[Path], None] | None = None,
     source: Path | None = None,
 ) -> ArtifactRef | None:
-    if source is not None and Path(source).resolve() == Path(target).resolve():
+    target = Path(target)
+    if source is not None and Path(source).resolve() == target.resolve():
         raise ValueError(f"入力と同じ出力先への書き込みは禁止です: {target}")
-    final = resolve_target(Path(target), policy)
-    if final is None:
-        return None
-    final.parent.mkdir(parents=True, exist_ok=True)
-    handle, temp_name = tempfile.mkstemp(dir=final.parent, prefix=TEMP_PREFIX, suffix=TEMP_SUFFIX)
+    if policy in (ConflictPolicy.FAIL, ConflictPolicy.SKIP) and target.exists():
+        return None if policy is ConflictPolicy.SKIP else _raise_exists(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle, temp_name = tempfile.mkstemp(dir=target.parent, prefix=TEMP_PREFIX, suffix=TEMP_SUFFIX)
     temp = Path(temp_name)
     try:
         with os.fdopen(handle, "wb") as stream:
@@ -98,11 +161,25 @@ def atomic_write_bytes(
             os.fsync(stream.fileno())
         if validate is not None:
             validate(temp)
-        os.replace(temp, final)
+        final = _publish_temp(temp, target, policy)
     except BaseException:
         temp.unlink(missing_ok=True)
         raise
+    if final is None:
+        temp.unlink(missing_ok=True)
+        return None
     return ArtifactRef(path=final, state=ArtifactState.COMPLETE)
+
+
+# {
+# 責務: [ _raise_exists: 既存ファイルがあることを、FileExistsErrorとして報告する ]
+# 処理: [ 1: 出力先の存在を示す例外を作る ]
+# 引数: [ target: 既存の出力先 ]
+# 戻り値: []
+# エラー: [ FileExistsError: 常に送出する ]
+# }
+def _raise_exists(target: Path) -> None:
+    raise FileExistsError(f"出力先が既に存在します: {target}")
 
 
 # {

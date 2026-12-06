@@ -8,8 +8,9 @@ This page defines the shared policy for writing generated artifacts such as imag
 
 - The default conflict policy is FAIL. Overwriting happens only when OVERWRITE is chosen explicitly.
 - Batch and CLI runs never depend on the GUI's "ask the user" option.
-- Writes go to a temporary file in the same folder, followed by fsync, validation, and replacement with the final name. When validation fails, neither the final name nor the temporary file remains.
+- Writes go to a temporary file in the same folder, followed by fsync and validation. The file is then published under its final name with a link that never replaces an existing file (only OVERWRITE replaces). If another writer creates the name after the check, FAIL reports an error, SKIP skips, and RENAME/VERSION move on to the next free name. When validation fails, neither the final name nor the temporary file remains.
 - Writing is refused when the input and output paths are the same.
+- Names are limited by UTF-8 byte count, so long non-ASCII names still fit filesystem limits.
 - `find_stale_temp_files` detects leftover temporary files so that startup can report them. Deleting them is the caller's decision.
 - Artifact states (planned, writing, complete, failed, quarantined, superseded) are defined as `ArtifactState`, matching the Run Manifest in #435.
 

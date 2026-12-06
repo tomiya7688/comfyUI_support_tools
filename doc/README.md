@@ -33,6 +33,7 @@
 | [データセットのロゴ・文字除去 詳細設計](データセットのロゴ・文字除去_詳細設計.md) | [Dataset text and logo removal (detailed design)](en/dataset_text_logo_removal_detailed.md) |
 | [プロンプト指定のレタッチ](プロンプト指定のレタッチ.md) | [Prompt-based retouch](en/prompt_retouch.md) |
 | [NovelAI 参考機能の設計](NovelAI参考機能の設計.md) | [NovelAI reference features design](en/novelai_reference_features.md) |
+| [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
 | [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
 | [モデル学習（LoRA）](モデル学習.md) | [Model training (LoRA)](en/model_training.md) |
 
@@ -70,6 +71,7 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [データセットのロゴ・文字除去 詳細設計](データセットのロゴ・文字除去_詳細設計.md) | [Dataset text and logo removal (detailed design)](en/dataset_text_logo_removal_detailed.md) |
 | [プロンプト指定のレタッチ](プロンプト指定のレタッチ.md) | [Prompt-based retouch](en/prompt_retouch.md) |
 | [NovelAI 参考機能の設計](NovelAI参考機能の設計.md) | [NovelAI reference features design](en/novelai_reference_features.md) |
+| [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
 
 ### Legacy migration
 

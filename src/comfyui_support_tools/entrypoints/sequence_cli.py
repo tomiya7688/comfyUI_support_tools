@@ -114,6 +114,15 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+# {
+# 責務: [ main: sequence CLIの入口として、一覧・保存・実行を振り分け、必要なら実行記録を書く ]
+# 処理: [ 1: 引数を読む, 2: 一覧・保存・実行のいずれかを行う, 3: runの--manifest指定があれば実行記録を終えてJSONで書く, 4: 失敗は終了コード2で表示する ]
+# 引数: [ argv: コマンドライン引数（省略時は実行環境の引数）, stdout: 結果の出力先（省略可）, stderr: 失敗の出力先（省略可）, runner: 実行器（省略可、テスト用の差し替え） ]
+# 戻り値: [ code: 終了コード（0成功、1系列の失敗、2CLIのエラー） ]
+# 副作用: [ 系列定義の保存、--manifest指定時の記録ファイル作成を行う ]
+# エラー: [ OSError/ValueError/JSONDecodeError: 読み書きや解析の失敗は標準エラーへ出して2を返す ]
+# 補足: [ 既存の記録ファイルは置き換えない（ConflictPolicy.FAIL） ]
+# }
 def main(
     argv: list[str] | None = None,
     *,

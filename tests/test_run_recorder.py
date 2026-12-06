@@ -94,6 +94,24 @@ class RunRecorderTest(unittest.TestCase):
         self.assertEqual(manifest.settings, {"steps": 20})
 
     # {
+    # 責務: [ test_nested_values_are_snapshotted_before_and_after_finish: 入れ子の値を変えても記録が変わらないことを確認する ]
+    # 処理: [ 1: 入れ子の設定と上書きを渡す, 2: 終了前に元の入れ子を変える, 3: 終了後の記録が元の値のままで、終了後の変更も記録に混ざらないことを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_nested_values_are_snapshotted_before_and_after_finish(self):
+        settings = {"sampler": {"steps": 20}}
+        recorder = RunRecorder("image_gen", "1.2.3", settings=settings, clock=fixed_clock())
+        overrides_value = {"steps": 25}
+        recorder.record_override("sampler", overrides_value)
+        settings["sampler"]["steps"] = 99
+        overrides_value["steps"] = 99
+        manifest = recorder.finish("complete")
+        settings["sampler"]["steps"] = 1
+        self.assertEqual(manifest.settings, {"sampler": {"steps": 20}})
+        self.assertEqual(manifest.overrides, {"sampler": {"steps": 25}})
+
+    # {
     # 責務: [ test_recording_after_finish_is_rejected: 終了後の追記と二重終了が拒否されることを確認する ]
     # 処理: [ 1: 終了させる, 2: 追記と再度の終了がRuntimeErrorになることを確認する ]
     # 引数: []

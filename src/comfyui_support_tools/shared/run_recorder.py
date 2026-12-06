@@ -3,6 +3,7 @@
 Application固有の項目を知らず、開始・成果物・警告・失敗・終了の順に事実を積むだけを行う。
 """
 
+import copy
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -45,7 +46,7 @@ def new_run_id() -> str:
 # フィールド: [ _application_id/_application_version: Application名と版, _reproducibility: 再現性区分, _clock: 時刻を返す関数, _started_at: 開始時刻, _run_id: 実行ID, _seeds/_inputs/_outputs/_warnings/_errors/_decisions: 追記された事実, _settings/_backend_versions/_environment/_overrides: 辞書, _parent_run_id: 親の実行ID, _finished: 終了済みかどうか ]
 # 副作用: [ なし（時刻とIDは引数で差し替えられる） ]
 # エラー: [ RuntimeError: 終了後に追記しようとした時 ]
-# 補足: [ 辞書は受け取った後にコピーし、呼び出し側の後からの変更が記録へ混ざらないようにする ]
+# 補足: [ 辞書は入れ子も含めて深くコピーし、呼び出し側の後からの変更が記録へ混ざらないようにする ]
 # }
 class RunRecorder:
     # {
@@ -74,9 +75,9 @@ class RunRecorder:
         self._clock = clock
         self._run_id = run_id or new_run_id()
         self._started_at = clock()
-        self._settings = dict(settings or {})
-        self._backend_versions = dict(backend_versions or {})
-        self._environment = dict(environment or {})
+        self._settings = copy.deepcopy(dict(settings or {}))
+        self._backend_versions = copy.deepcopy(dict(backend_versions or {}))
+        self._environment = copy.deepcopy(dict(environment or {}))
         self._parent_run_id = parent_run_id
         self._seeds = list(seeds)
         self._inputs: list[InputRef] = []
@@ -180,7 +181,7 @@ class RunRecorder:
     # }
     def record_override(self, key: str, value: object) -> None:
         self._ensure_open()
-        self._overrides[key] = value
+        self._overrides[key] = copy.deepcopy(value)
 
     # {
     # 責務: [ finish: 実行を終え、不変のRunManifestを返す ]
@@ -205,13 +206,13 @@ class RunRecorder:
             reproducibility=self._reproducibility,
             seeds=tuple(self._seeds),
             inputs=tuple(self._inputs),
-            settings=dict(self._settings),
-            backend_versions=dict(self._backend_versions),
-            environment=dict(self._environment),
+            settings=copy.deepcopy(self._settings),
+            backend_versions=copy.deepcopy(self._backend_versions),
+            environment=copy.deepcopy(self._environment),
             outputs=tuple(self._outputs),
             warnings=tuple(self._warnings),
             errors=tuple(self._errors),
             decisions=tuple(self._decisions),
             parent_run_id=self._parent_run_id,
-            overrides=dict(self._overrides),
+            overrides=copy.deepcopy(self._overrides),
         )

@@ -7,7 +7,7 @@ sys.path.insert(0, str(ROOT / "nuno" / "_touka"))
 
 from touka_training_runtime import (  # noqa: E402
     MAX_AUTO_WORKERS,
-    group_size,
+    group_weight,
     loader_kwargs,
     resolve_runtime,
     should_step,
@@ -54,7 +54,9 @@ class ResolveRuntimeTests(unittest.TestCase):
     # 戻り値: []
     # }
     def test_amp_off_on_cuda(self):
-        self.assertFalse(resolve_runtime(True, "off").use_amp)
+        config = resolve_runtime(True, "off")
+        self.assertEqual(config.device_type, "cuda")
+        self.assertFalse(config.use_amp)
 
     # {
     # 責務: [ test_explicit_workers_and_single_cpu: 該当ケースの期待動作を検証する ]
@@ -109,14 +111,29 @@ class LoaderAndAccumulationTests(unittest.TestCase):
         self.assertEqual([i for i in range(3) if should_step(i, 3, 1)], [0, 1, 2])
 
     # {
-    # 責務: [ test_group_size_handles_tail_group: 該当ケースの期待動作を検証する ]
-    # 処理: [ 1: 入力を用意する, 2: 関数を呼ぶ, 3: 結果を検証する ]
+    # 責務: [ test_group_weight_is_per_sample: 端数バッチを含むグループでも画像1枚の重みが一定になることを検証する ]
+    # 処理: [ 1: 画像3枚・batch2・累積2のケースを用意する, 2: 各バッチの重みを求める, 3: 画像1枚あたりの重みを比べる ]
     # 引数: [ self: テストケース ]
     # 戻り値: []
     # }
-    def test_group_size_handles_tail_group(self):
-        self.assertEqual([group_size(i, 7, 3) for i in range(7)], [3, 3, 3, 3, 3, 3, 1])
-        self.assertEqual(group_size(4, 5, 4), 1)
+    def test_group_weight_is_per_sample(self):
+        weights = [group_weight(i, 2, 2, 3, 2) for i in range(2)]
+        self.assertAlmostEqual(weights[0], 2 / 3)
+        self.assertAlmostEqual(weights[1], 1 / 3)
+        # 1枚あたりの重み: 先頭グループの各画像は1/3ずつになる
+        self.assertAlmostEqual(weights[0] / 2, weights[1] / 1)
+
+    # {
+    # 責務: [ test_group_weight_sums_to_one_per_group: グループ内の重みの合計が1になることを検証する ]
+    # 処理: [ 1: 画像7枚・batch3・累積2のケースを用意する, 2: グループごとに重みを合計する, 3: 合計が1になるか確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: []
+    # }
+    def test_group_weight_sums_to_one_per_group(self):
+        batch_count = 3  # 7枚を3枚・3枚・1枚に分ける
+        weights = [group_weight(i, batch_count, 3, 7, 2) for i in range(batch_count)]
+        self.assertAlmostEqual(weights[0] + weights[1], 1.0)
+        self.assertAlmostEqual(weights[2], 1.0)
 
 
 if __name__ == "__main__":

@@ -71,11 +71,17 @@ def should_step(batch_index: int, batch_count: int, accum_steps: int) -> bool:
 
 
 # {
-# 責務: [ group_size: 勾配累積で、このバッチが属するグループの実バッチ数を返す(端数グループの勾配スケール補正用) ]
-# 処理: [ 1: グループ開始位置を求める, 2: 総バッチ数を超えない長さを返す ]
-# 引数: [ batch_index: 0始まりのバッチ番号, batch_count: 総バッチ数, accum_steps: 累積回数(1以上) ]
-# 戻り値: [ size: このグループの実バッチ数 ]
+# 責務: [ group_weight: 勾配累積で、このバッチが勾配グループ内で占めるサンプル数の比率を返す(端数バッチを含むグループの重み補正用) ]
+# 処理: [ 1: グループの開始と終了のバッチ位置を求める, 2: グループ全体のサンプル数を求める, 3: このバッチのサンプル数をグループ全体で割る ]
+# 引数: [ batch_index: 0始まりのバッチ番号, batch_count: 総バッチ数, batch_size: 通常バッチの画像数, total_samples: 全画像数, accum_steps: 累積回数(1以上) ]
+# 戻り値: [ weight: このバッチの重み(グループ内の重みの合計は1) ]
+# 補足: [ 1: 最終バッチが小さい場合でも、画像1枚あたりの重みが一定になる ]
 # }
-def group_size(batch_index: int, batch_count: int, accum_steps: int) -> int:
+def group_weight(
+    batch_index: int, batch_count: int, batch_size: int, total_samples: int, accum_steps: int
+) -> float:
     start = (batch_index // accum_steps) * accum_steps
-    return min(accum_steps, batch_count - start)
+    end = min(start + accum_steps, batch_count)
+    group_samples = min(end * batch_size, total_samples) - start * batch_size
+    own_samples = min(batch_size, total_samples - batch_index * batch_size)
+    return own_samples / group_samples

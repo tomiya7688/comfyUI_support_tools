@@ -18,7 +18,7 @@ from fashionpedia_segmentation_model import MODEL_NAME, default_model_dir, save_
 from fashionpedia_training_dataset import FashionpediaTrainingDataset
 from touka_training_runtime import (
     RuntimeConfig,
-    group_size,
+    group_weight,
     loader_kwargs,
     resolve_runtime,
     should_step,
@@ -130,6 +130,13 @@ def list_material_files(folder: str) -> list[Path]:
     )
 
 
+# {
+# 責務: [ validate_args: 学習引数の範囲を検査し、不正なら止める ]
+# 処理: [ 1: エポック数・バッチ数・画像サイズを検査, 2: 累積回数を検査, 3: 検証割合を検査 ]
+# 引数: [ args: parse_argsの結果 ]
+# 戻り値: []
+# エラー: [ 範囲外の値はValueErrorを投げる ]
+# }
 def validate_args(args: argparse.Namespace) -> None:
     if args.epochs <= 0 or args.batch_size <= 0 or args.image_size < 128:
         raise ValueError("epochs、batch-sizeは1以上、image-sizeは128以上で指定してください")
@@ -139,6 +146,12 @@ def validate_args(args: argparse.Namespace) -> None:
         raise ValueError("validation-ratioは0より大きく0.5未満で指定してください")
 
 
+# {
+# 責務: [ split_indices: 全件のインデックスを学習用と検証用に分ける ]
+# 処理: [ 1: 検証件数を割合から決める, 2: 先頭を学習・末尾を検証に割り当てる ]
+# 引数: [ count: 全件数, ratio: 検証に使う割合 ]
+# 戻り値: [ train, validation: 学習用と検証用のインデックス一覧 ]
+# }
 def split_indices(count: int, ratio: float) -> tuple[list[int], list[int]]:
     if count < 2:
         raise ValueError("学習には有効な画像が2枚以上必要です")
@@ -195,6 +208,7 @@ def enable_backbone_checkpointing(model) -> bool:
     original = backbone.forward
 
     def wrapped(x):
+        # 学習中だけチェックポイントを使い、評価時は通常の順伝播にする
         if torch.is_grad_enabled() and backbone.training:
             return checkpoint(original, x, use_reentrant=False)
         return original(x)
@@ -203,6 +217,13 @@ def enable_backbone_checkpointing(model) -> bool:
     return True
 
 
+# {
+# 責務: [ freeze_batch_norm: BatchNormの統計を固定し、学習中も移動平均を更新させない ]
+# 処理: [ 1: モデル内のBatchNormを探す, 2: 見つけたモジュールをevalにする ]
+# 引数: [ model: 対象モデル ]
+# 戻り値: []
+# 副作用: [ model: BatchNormのモードを変更する ]
+# }
 def freeze_batch_norm(model) -> None:
     for module in model.modules():
         if isinstance(module, nn.modules.batchnorm._BatchNorm):
@@ -211,7 +232,7 @@ def freeze_batch_norm(model) -> None:
 
 # {
 # 責務: [ train_epoch: 1エポック学習する。fp16 AMPと勾配累積に対応 ]
-# 処理: [ 1: BN固定でtrainモードにする, 2: 損失を累積回数で割りscaler経由でbackward, 3: 累積回数または最終バッチでstep/update, 4: 平均損失を返す ]
+# 処理: [ 1: BN固定でtrainモードにする, 2: バッチ損失に画像数の比率(グループ内で合計1)を掛けscaler経由でbackward, 3: 累積回数または最終バッチでstep/update, 4: 平均損失を返す ]
 # 引数: [ model: モデル, batches: DataLoader, optimizer: 最適化器, criterion: 損失関数, device: torch.device, runtime: RuntimeConfig, scaler: GradScaler(AMP無効時は素通し), accum_steps: 勾配累積回数 ]
 # 戻り値: [ mean_loss: 累積で割る前の平均損失 ]
 # 副作用: [ model: 重みを更新, optimizer: 状態を更新 ]
@@ -233,7 +254,8 @@ def train_epoch(
     optimizer.zero_grad(set_to_none=True)
     for index, batch in enumerate(batches):
         loss = batch_loss(model, batch, criterion, device, runtime)
-        scaler.scale(loss / group_size(index, count, accum_steps)).backward()
+        weight = group_weight(index, count, batches.batch_size, len(batches.dataset), accum_steps)
+        scaler.scale(loss * weight).backward()
         if should_step(index, count, accum_steps):
             scaler.step(optimizer)
             scaler.update()

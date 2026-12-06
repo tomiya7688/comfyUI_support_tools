@@ -16,6 +16,11 @@
 ## 保存
 - `write_manifest` は JSON（UTF-8、整形済み）を `atomic_write_bytes` で書きます。衝突時の扱いは成果物出力ポリシーと同じ `ConflictPolicy` に従い、完成名に不完全なJSONを残しません。
 
+## 初回の組込み（sequence）
+- `sequence run` に `--manifest PATH` を追加しました。指定すると、系列の各ステップの結果（done/error/skipped）と失敗内容を記録し、終了後に記録JSONを書きます。既存のファイルは置き換えず、結果の出力に `manifest_path` を含めます。
+- 記録の終了は呼び出し側（CLI）の責務です。`SequenceRunner.run` は記録へ追記するだけで、終えません。
+- 系列の保存（`SequenceStore.save`）と Tagger 結果の書込みは、共通の原子的な書込みを使うように変えました。どちらも従来どおり既存を上書きします（利用者が明示的に保存した先のため）。
+
 ## 範囲外（後続の作業）
 - 各Applicationからの記録呼び出し（生成・動画・Dataset・LoRA等への組み込み）。
 - 読み戻し時の意味検証（`validate_manifest_dict` は必須項目・版・再現性区分の整合だけを確かめる）。

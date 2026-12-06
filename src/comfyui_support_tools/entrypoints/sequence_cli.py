@@ -21,11 +21,18 @@ from comfyui_support_tools.applications.sequence.data.processing.ollama_prompt_c
 )
 from comfyui_support_tools.applications.sequence.data.processing.sequence_store import SequenceStore
 from comfyui_support_tools.applications.sequence.data.processing.tagger_command import TaggerCommand
-from comfyui_support_tools.applications.sequence.process.processing.sequence_runner import SequenceRunner
+from comfyui_support_tools.applications.sequence.process.processing.sequence_runner import (
+    SequenceRunner,
+)
+from comfyui_support_tools.shared.contracts.artifact_contracts import ConflictPolicy
 from comfyui_support_tools.shared.contracts.sequence_contracts import SequenceRunResult
+from comfyui_support_tools.shared.run_manifest_io import write_manifest
+from comfyui_support_tools.shared.run_recorder import RunRecorder
 
 
 DEFAULT_SEQUENCE_DIRECTORY = Path("user_data/input/config/sequences")
+SEQUENCE_APPLICATION_ID = "sequence"
+SEQUENCE_APPLICATION_VERSION = "1"
 
 
 def _build_runner() -> SequenceRunner:
@@ -100,6 +107,10 @@ def _parser() -> argparse.ArgumentParser:
     subparsers.add_parser("list", help="list saved sequence names")
     run_parser = subparsers.add_parser("run", help="run one saved sequence")
     run_parser.add_argument("name", help="sequence name (without .json)")
+    run_parser.add_argument(
+        "--manifest",
+        help="also write a Run Manifest JSON to this path; an existing file is never replaced",
+    )
     return parser
 
 
@@ -138,8 +149,25 @@ def main(
             )
             return 0
         definition = SequenceStore(directory).load(args.name)
-        result = (runner or _build_runner()).run(definition)
-        _write_json(output, _result_payload(result))
+        recorder = (
+            RunRecorder(
+                SEQUENCE_APPLICATION_ID,
+                SEQUENCE_APPLICATION_VERSION,
+                settings={"sequence_name": definition.name},
+            )
+            if args.manifest
+            else None
+        )
+        result = (runner or _build_runner()).run(definition, recorder=recorder)
+        payload = _result_payload(result)
+        if recorder is not None:
+            manifest_ref = write_manifest(
+                Path(args.manifest).expanduser(),
+                recorder.finish(result.state),
+                ConflictPolicy.FAIL,
+            )
+            payload["manifest_path"] = str(manifest_ref.path)
+        _write_json(output, payload)
         return 0 if result.state == "done" else 1
     except (OSError, ValueError, json.JSONDecodeError) as error:
         _write_json(errors, {"state": "error", "error": f"{type(error).__name__}: {error}"})

@@ -16,6 +16,11 @@ For each execution of every Application, a shared format records inputs, resolve
 ## Storage
 - `write_manifest` writes UTF-8, indented JSON through `atomic_write_bytes`. Conflicts follow the same `ConflictPolicy` as the artifact output policy, and an incomplete JSON file is never left under the final name.
 
+## First integration (sequence)
+- `sequence run` accepts `--manifest PATH`. When given, the run records each step's result (done/error/skipped) and any failure, then writes the record as JSON after the run. An existing file is never replaced, and the command output includes `manifest_path`.
+- The CLI owns the recorder's lifecycle: `SequenceRunner.run` only appends to the record and does not finish it.
+- Saving sequences (`SequenceStore.save`) and writing Tagger results now use the shared atomic writer. Both still overwrite the existing file, because the user explicitly chose that destination.
+
 ## Out of scope (follow-up work)
 - Calls from each Application (image generation, video, dataset, LoRA, and others).
 - Semantic validation on read: `validate_manifest_dict` only checks required keys, the format version, and the reproducibility value.

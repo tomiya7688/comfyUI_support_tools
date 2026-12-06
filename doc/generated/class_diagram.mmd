@@ -912,6 +912,14 @@ classDiagram
     }
     class ApplicationStatus {
     }
+    class ArtifactState {
+    }
+    Enum <|-- ArtifactState
+    class ConflictPolicy {
+    }
+    Enum <|-- ConflictPolicy
+    class ArtifactRef {
+    }
     class BodyPromptSettings {
         +from_preset()
         +to_preset()

@@ -26,7 +26,6 @@ SETUP_TIMEOUT_SECONDS = 1800
 # 学習の再現性のため版を固定する。上げる時はこの表と試験を一緒に更新する。
 PINNED_PACKAGES = (
     "torch==2.5.1",
-    "torchvision==0.20.1",
     "diffusers==0.31.0",
     "transformers==4.46.3",
     "accelerate==1.1.1",
@@ -34,6 +33,8 @@ PINNED_PACKAGES = (
     "safetensors==0.4.5",
     "pillow==11.0.0",
     "numpy==1.26.4",
+    # 全重みの学習で使う 8bit AdamW。0.44.1 は CPU で動かず、0.50.2 で CPU でも動くことを実測した
+    "bitsandbytes==0.50.2",
 )
 # 環境フォルダごとの用意処理を直列にする（同じ環境を同時に書き換えない）
 _SETUP_LOCKS: dict[str, threading.Lock] = {}
@@ -134,7 +135,7 @@ def build_setup_commands(base_python: str, env_dir: Path, torch_index: str) -> l
     python = str(venv_python(env_dir))
     venv_dir = str(env_dir / "venv")
     torch_packages = [
-        pkg for pkg in PINNED_PACKAGES if pkg.startswith(("torch==", "torchvision=="))
+        pkg for pkg in PINNED_PACKAGES if pkg.startswith("torch==")
     ]
     other_packages = [pkg for pkg in PINNED_PACKAGES if pkg not in torch_packages]
     return [

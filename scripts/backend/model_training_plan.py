@@ -13,6 +13,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from src.comfyui_support_tools.shared.model_identity import ModelFamily, ModelKind, classify_model
+from scripts.backend.model_training_memory import (
+    available_memory_bytes,
+    fp32_model_bytes,
+    memory_problem,
+    required_training_bytes,
+    unet_fp32_bytes,
+)
 from src.comfyui_support_tools.shared.safetensors_metadata import (
     SafetensorsMetadataError,
     read_safetensors_evidence,
@@ -29,11 +36,17 @@ FAMILY_CODES = {ModelFamily.SD_1_5: "sd15", ModelFamily.SDXL: "sdxl"}
 COMPLETE_KINDS = (ModelKind.CHECKPOINT, ModelKind.UNKNOWN)
 # 安全に読めるのは safetensors だけ。.ckpt は pickle として任意コードを実行しうる
 SAFE_SUFFIXES = (".safetensors",)
+# 学習の方法。LoRA は重みの一部だけ、full は UNet の全重みを学習する
+METHODS = ("lora", "full")
+# 全重みの学習で使う最適化の既定の学習率（LoRA より小さい値）
+FULL_LEARNING_RATE_DEFAULT = 1e-6
+# 空きメモリを実際に読むことを表す印（テストでは数値を渡して差し替える）
+READ_MEMORY = object()
 
 
 # {
 #   責務: [TrainingInputs: 画面で入力された学習の条件をまとめる不変のデータ]
-#   フィールド: [base_model: 元モデルのパス, data_dir: 画像とキャプションのフォルダ, output_dir: 保存先, steps: 学習ステップ数, rank: LoRAのrank, learning_rate: 学習率, resolution: 解像度, batch_size: 1回に使う件数, engine: 学習の方式, device: 使う装置の指定]
+#   フィールド: [base_model: 元モデルのパス, data_dir: 画像とキャプションのフォルダ, output_dir: 保存先, steps: 学習ステップ数, rank: LoRAのrank, learning_rate: 学習率, resolution: 解像度, batch_size: 1回に使う件数, engine: 学習の方式, device: 使う装置の指定, method: lora または full, full_learning_rate: full の時の学習率, use_8bit_optimizer: full で8bit AdamW を使うか]
 # }
 @dataclass(frozen=True)
 class TrainingInputs:
@@ -47,6 +60,9 @@ class TrainingInputs:
     batch_size: int = 1
     engine: str = "in_app"
     device: str = "auto"
+    method: str = "lora"
+    full_learning_rate: float = FULL_LEARNING_RATE_DEFAULT
+    use_8bit_optimizer: bool = True
 
 
 # {
@@ -92,6 +108,21 @@ def family_for_model(base_model: str) -> str:
 
 
 # {
+#   責務: [model_shapes: 元モデルのテンソルの形を、ヘッダだけ読んで返す]
+#   処理: [1: 拡張子を確かめる, 2: safetensors のヘッダを読む, 3: テンソルの形を返す]
+#   引数: [base_model: 元モデルのパス]
+#   戻り値: [dict[str, tuple[int, ...]]: テンソル名から形への対応]
+#   エラー: [読めない時は ValueError]
+# }
+def model_shapes(base_model: str) -> dict[str, tuple[int, ...]]:
+    try:
+        _, shapes = read_safetensors_evidence(base_model)
+    except SafetensorsMetadataError as error:
+        raise ValueError(f"元モデルを safetensors として読めませんでした: {error}") from error
+    return shapes
+
+
+# {
 #   責務: [check_data_folder: 学習フォルダに画像とキャプションがあるかを確かめる]
 #   処理: [1: フォルダの存在を確かめる, 2: 画像を数える, 3: 同名の .txt キャプションを数える]
 #   引数: [data_dir: 学習フォルダ]
@@ -114,11 +145,11 @@ def check_data_folder(data_dir: str) -> DataCheck:
 
 # {
 #   責務: [validate_inputs: 学習の条件に不備が無いかを確かめ、不備の理由を一覧で返す]
-#   処理: [1: 元モデルの系統を確かめる, 2: 学習フォルダを確かめる, 3: 数値の範囲と方式を確かめる]
-#   引数: [inputs: 画面の入力]
+#   処理: [1: 元モデルの系統を確かめる, 2: 学習フォルダを確かめる, 3: 数値の範囲と方式を確かめる, 4: 全重みの学習ならメモリが足りるかを確かめる]
+#   引数: [inputs: 画面の入力, available: 空きメモリのバイト数（テスト用。省略時は実際の値を読む）]
 #   戻り値: [list[str]: 不備の理由。空なら開始できる]
 # }
-def validate_inputs(inputs: TrainingInputs) -> list[str]:
+def validate_inputs(inputs: TrainingInputs, available: object = READ_MEMORY) -> list[str]:
     errors: list[str] = []
     if not Path(inputs.base_model).exists() and "/" not in inputs.base_model:
         errors.append("元モデルが見つかりません")
@@ -144,7 +175,59 @@ def validate_inputs(inputs: TrainingInputs) -> list[str]:
         errors.append(f"対応していない学習方式です: {inputs.engine}")
     if inputs.device not in DEVICE_CHOICES:
         errors.append(f"対応していない装置です: {inputs.device}")
+    if inputs.method not in METHODS:
+        errors.append(f"対応していない学習の方法です: {inputs.method}")
+    elif inputs.method == "full":
+        errors.extend(_full_method_problems(inputs, available))
     return errors
+
+
+# {
+#   責務: [_full_method_problems: 全重みの学習に固有の不備（学習率・メモリ）を理由の一覧で返す]
+#   処理: [1: 学習率を確かめる, 2: 元モデルの fp32 サイズを求める, 3: 必要メモリを見積もり空きと比べる]
+#   引数: [inputs: 画面の入力, available: 空きメモリのバイト数（テスト用。省略時は実際の値）]
+#   戻り値: [list[str]: 不備の理由。空なら問題なし]
+#   補足: [元モデルが読めない時は、その理由を返す（family_for_model の検査と重複するが、メモリ計算のために必要）]
+# }
+def _full_method_problems(inputs: TrainingInputs, available: object = READ_MEMORY) -> list[str]:
+    problems: list[str] = []
+    rate = inputs.full_learning_rate
+    if not math.isfinite(rate) or rate <= 0:
+        problems.append("全重みの学習率は0より大きい数にしてください")
+        return problems
+    if not Path(inputs.base_model).is_file():
+        return problems
+    try:
+        required = _full_required_bytes(inputs)
+    except ValueError as error:
+        problems.append(str(error))
+        return problems
+    # CUDA と auto は学習側が解決した装置の空きを確かめる（GPU の空きはここでは読めない）
+    if inputs.device not in ("cpu", "mps"):
+        return problems
+    free = available_memory_bytes() if available is READ_MEMORY else available
+    reason = memory_problem(required, free)
+    if reason:
+        problems.append(reason)
+    return problems
+
+
+# {
+#   責務: [_full_required_bytes: 全重みの学習に必要なメモリ量の見積もりを、学習する部分と凍結する部分に分けて求める]
+#   処理: [1: 元モデルのテンソルの形を読む, 2: 全体と UNet の fp32 サイズを求める, 3: 見積もりを求める]
+#   引数: [inputs: 検証済みの入力（base_model・resolution・batch_size・use_8bit_optimizer を使う）]
+#   戻り値: [int: 必要なバイト数の見積もり]
+#   エラー: [元モデルを読めない時は ValueError]
+#   補足: [VAE と文章モデルは凍結するので重みだけを数える。UNet が無い形式は全体を学習すると見なす]
+# }
+def _full_required_bytes(inputs: TrainingInputs) -> int:
+    shapes = model_shapes(inputs.base_model)
+    total = fp32_model_bytes(shapes)
+    # UNet が見つからない形式は全体を学習するものとして、安全側に見積もる
+    trainable = unet_fp32_bytes(shapes) or total
+    return required_training_bytes(
+        total, trainable, inputs.resolution, inputs.batch_size, inputs.use_8bit_optimizer
+    )
 
 
 # {
@@ -154,15 +237,17 @@ def validate_inputs(inputs: TrainingInputs) -> list[str]:
 #   戻り値: [dict: 計画の内容]
 # }
 def build_plan(inputs: TrainingInputs) -> dict:
-    return {
+    kind = "trained_unet" if inputs.method == "full" else "trained_lora"
+    plan = {
         "version": PLAN_VERSION,
         "engine": inputs.engine,
+        "method": inputs.method,
         "base_model": inputs.base_model,
         "family": family_for_model(inputs.base_model),
         "data_dir": str(Path(inputs.data_dir)),
         "output_dir": str(Path(inputs.output_dir)),
-        # 実行ごとに別の名前にし、以前の LoRA を上書きしない
-        "output_name": f"trained_lora_{uuid.uuid4().hex[:12]}.safetensors",
+        # 実行ごとに別の名前にし、以前の学習結果を上書きしない
+        "output_name": f"{kind}_{uuid.uuid4().hex[:12]}.safetensors",
         "steps": int(inputs.steps),
         "rank": int(inputs.rank),
         "learning_rate": float(inputs.learning_rate),
@@ -171,6 +256,11 @@ def build_plan(inputs: TrainingInputs) -> dict:
         "device": inputs.device,
         "seed": 42,
     }
+    if inputs.method == "full":
+        plan["full_learning_rate"] = float(inputs.full_learning_rate)
+        plan["use_8bit_optimizer"] = bool(inputs.use_8bit_optimizer)
+        plan["required_bytes"] = _full_required_bytes(inputs)
+    return plan
 
 
 # {

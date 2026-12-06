@@ -17,7 +17,7 @@ A feature that trains LoRA on SD1.5 and SDXL models inside the app. Training run
 | External engine (kohya sd-scripts) | Not implemented. The plan accepts only `in_app` as `engine` |
 | GUI tab (Model training) | Implemented (`scripts/tabs/model_training.py`). Input check, start, and log view |
 | Run orchestration | Implemented (`scripts/backend/model_training_runner.py`). Saves the plan and starts the trainer |
-| Full fine-tuning | Not implemented. Comes after LoRA |
+| Full fine-tuning | Implemented (plan `method` set to `full`). Design and run check: [full-weight fine-tuning design](model_training_full_finetune.md). GUI option not implemented yet |
 
 ## Structure
 

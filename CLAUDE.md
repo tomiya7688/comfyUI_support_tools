@@ -41,6 +41,10 @@ For repository development, use `/development-workflow`. The shared skill lives 
 
 **対象外（確認が必要）**: `main`/`master` への直接書込み、強制push、ブランチの削除。
 
+## Response language — English
+
+- **Response language**: When the user writes to you in Japanese, write all reports, questions, and status updates in Japanese. Keep code, commands, logs, and PR titles in English where English is correct. If you must write in English, add a one-line reason in Japanese. Reports after automatic notifications (GitHub notifications and background-task completion notices) are also in Japanese. Before sending, check that the report is in Japanese. If you wrote in English by mistake, open your next reply with a one-line Japanese summary and a correction.
+
 ## Decision ownership (recurrence prevention) — English
 
 - **Decide reversible choices yourself**: for implementation, design, naming, and how to handle an Issue, make the call without asking the user, and state the reason in one line in the final report. Before declaring an Issue or PR complete, check each completion criterion in its body; if any is unmet, say so.

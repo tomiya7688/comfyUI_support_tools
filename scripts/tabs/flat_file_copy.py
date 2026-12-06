@@ -2,6 +2,7 @@ from ..context import *
 from ..context import _safe_thread
 from ..services import *
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.flat_file_copy_settings import FlatFileCopySettings
 
 class FlatFileCopyTab(ttk.Frame):
     DEFAULT_OPERATION = "move"
@@ -35,23 +36,33 @@ class FlatFileCopyTab(ttk.Frame):
 
     def _refresh_preset_choices(self): self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面のTk変数をFlatFileCopySettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [FlatFileCopySettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return FlatFileCopySettings(operation=self.operation.get(), input_dir=self.input_dir.get(), output_dir=self.output_dir.get())
+
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), {"operation": self.operation.get(), "input_dir": self.input_dir.get(), "output_dir": self.output_dir.get()}); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset()); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get()); self.operation.set(values.get("operation", self.operation.get())); self.input_dir.set(values.get("input_dir", self.input_dir.get())); self.output_dir.set(values.get("output_dir", self.output_dir.get())); self.logbox.log("プリセットを読み込みました")
+            s = FlatFileCopySettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings()); self.operation.set(s.operation); self.input_dir.set(s.input_dir); self.output_dir.set(s.output_dir); self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
 
     def run_thread(self):
         threading.Thread(target=self.run, daemon=True).start()
 
     def run(self):
-        operation = self.operation.get().strip()
-        input_dir = self.input_dir.get().strip()
-        output_dir = self.output_dir.get().strip()
+        s = self.settings()
+        operation = s.operation.strip()
+        input_dir = s.input_dir.strip()
+        output_dir = s.output_dir.strip()
         if operation not in ("copy", "move"):
             self.logbox.log("エラー: 操作は copy または move を指定してください")
             return

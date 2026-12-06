@@ -1,3 +1,34 @@
 {
-  "allow": []
+  "allow": [
+    {
+      "path": "scripts/app.py",
+      "rule": "ARCH005",
+      "max_count": 1,
+      "reason": "既存: GUI起動で別Python（runtime）を使ってスクリプトを起動している。解消は #129 と #446 の追跡で行う"
+    },
+    {
+      "path": "scripts/backend/embedded_start_webui.py",
+      "rule": "ARCH005",
+      "max_count": 1,
+      "reason": "#129: venv の Python で launch スクリプトを起動している既存の違反。修正は #129 で行う"
+    },
+    {
+      "path": "scripts/backend/pixai_tagger_server.py",
+      "rule": "ARCH005",
+      "max_count": 1,
+      "reason": "既存: PixAI Tagger の venv の Python で api_server.py を起動している。別アプリのAPI化は別Issueで行う"
+    },
+    {
+      "path": "scripts/backend/taggui_controller.py",
+      "rule": "ARCH005",
+      "max_count": 1,
+      "reason": "既存: TagGUI の venv の Python（pythonw または python）で TagGUI を起動している。別アプリのAPI化は別Issueで行う"
+    },
+    {
+      "path": "scripts/backend/model_training_runner.py",
+      "rule": "ARCH005",
+      "max_count": 1,
+      "reason": "モデル学習: アプリ自身が user_data/training_env に用意した学習専用の venv の Python で tools/model_training/lora_trainer.py を起動する。別アプリではないため、パッケージ済み実行ファイル化は行わない（学習環境の用意と分離の仕組みで管理）"
+    }
+  ]
 }

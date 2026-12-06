@@ -8,6 +8,9 @@ from src.comfyui_support_tools.applications.character_registry.process.commander
 from src.comfyui_support_tools.applications.character_registry.process.processing.character_wildcard_exporter import (
     build_character_wildcard_files as _build_character_wildcard_files,
 )
+from src.comfyui_support_tools.applications.character_registry.process.processing.character_tag_taxonomy import (
+    classify_character_tag as _classify_character_tag,
+)
 from src.comfyui_support_tools.shared.contracts.character_profile import CharacterProfile
 from src.comfyui_support_tools.shared.contracts.character_tag_intake_preview import (
     CharacterTagIntakePreview,
@@ -84,3 +87,15 @@ def build_character_wildcard_files(profile: CharacterProfile) -> dict[str, str]:
     if not isinstance(profile, CharacterProfile):
         raise ValueError("profileはCharacterProfileで指定してください")
     return _build_character_wildcard_files(profile)
+
+
+# {
+#   責務: [classify_caption_tag: タグを人物・服装・文脈などに分類する公開API]
+#   処理: [分類ロジックへ委譲し、結果の区分名を返す]
+#   引数: [tag: caption tag]
+#   戻り値: [str: identity, outfit, context, unclassifiedのいずれか]
+#   補足: [他のApplicationは内部のprocessingを直接importせず、この関数を使う]
+# }
+def classify_caption_tag(tag: str) -> str:
+    """Classify a caption tag for other applications without exposing the taxonomy internals."""
+    return _classify_character_tag(tag)

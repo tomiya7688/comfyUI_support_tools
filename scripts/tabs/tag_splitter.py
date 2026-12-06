@@ -7,6 +7,7 @@ from ..context import *
 from ..backend.tag_category_splitter import TagCategorySplitter
 from ..services import LogBox, LabeledPathRow
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.tag_splitter_settings import TagSplitterSettings
 
 
 class TagSplitterTab(ttk.Frame):
@@ -38,17 +39,26 @@ class TagSplitterTab(ttk.Frame):
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    #   責務: [settings: 画面のTk変数をTagSplitterSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [TagSplitterSettings: 処理へ渡す設定値]
+    # }
+    def settings(self):
+        return TagSplitterSettings(input_dir=self.input_dir.get(), output_dir=self.output_dir.get(), recursive=self.recursive.get())
+
     def save_preset(self):
         try:
-            path = self.preset_store.save(self.preset_name.get(), {"input_dir": self.input_dir.get(), "output_dir": self.output_dir.get(), "recursive": self.recursive.get()})
+            path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
             self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error:
             self.logbox.log(f"プリセット保存エラー: {error}")
 
     def load_preset(self):
         try:
-            values = self.preset_store.load(self.preset_name.get())
-            self.input_dir.set(values.get("input_dir", self.input_dir.get())); self.output_dir.set(values.get("output_dir", self.output_dir.get())); self.recursive.set(values.get("recursive", self.recursive.get()))
+            s = TagSplitterSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
+            self.input_dir.set(s.input_dir); self.output_dir.set(s.output_dir); self.recursive.set(s.recursive)
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
@@ -57,12 +67,13 @@ class TagSplitterTab(ttk.Frame):
         threading.Thread(target=self.run, daemon=True).start()
 
     def run(self):
-        input_root = Path(self.input_dir.get().strip())
-        output_root = Path(self.output_dir.get().strip())
+        s = self.settings()
+        input_root = Path(s.input_dir.strip())
+        output_root = Path(s.output_dir.strip())
         if not input_root.is_dir():
             self.logbox.log(f"入力タグフォルダがありません: {input_root}")
             return
-        files = input_root.rglob("*.txt") if self.recursive.get() else input_root.glob("*.txt")
+        files = input_root.rglob("*.txt") if s.recursive else input_root.glob("*.txt")
         files = sorted((path for path in files if path.is_file()), key=lambda path: path.as_posix().casefold())
         if not files:
             self.logbox.log("処理対象のtxtがありません")

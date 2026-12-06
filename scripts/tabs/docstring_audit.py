@@ -5,6 +5,7 @@ from ..context import *
 from ..backend.docstring_auditor import DocstringAuditor
 from ..services import LogBox, LabeledPathRow
 from ..widgets.preset_store import PresetStore
+from comfyui_support_tools.shared.contracts.docstring_audit_settings import DocstringAuditSettings
 
 class DocstringAuditTab(ttk.Frame):
     def __init__(self,master):
@@ -16,10 +17,17 @@ class DocstringAuditTab(ttk.Frame):
     def _choose(self,folder):
         path=filedialog.askdirectory() if folder else filedialog.askopenfilename(filetypes=[("Python","*.py")])
         if path:self.target.set(path)
+    # {
+    #   責務: [settings: 画面のTk変数をDocstringAuditSettingsへ変換する]
+    #   処理: [現在のTk変数の値を読み、処理用の設定値を作る]
+    #   引数: [self: タブ]
+    #   戻り値: [DocstringAuditSettings: 処理へ渡す設定値]
+    # }
+    def settings(self): return DocstringAuditSettings(target=self.target.get(),output=self.output.get(),recursive=self.recursive.get())
     def start(self): threading.Thread(target=self.run,daemon=True).start()
     def run(self):
         try:
-            target,output=Path(self.target.get().strip()),Path(self.output.get().strip())
+            s=self.settings(); target,output=Path(s.target.strip()),Path(s.output.strip())
             if not(target.is_file() or target.is_dir()): raise ValueError(f"対象がありません: {target}")
-            auditor=DocstringAuditor(); results=auditor.audit(target,self.recursive.get()); count=auditor.write_report(results,output); self.logbox.log(f"検査完了: {len(results)}ファイル / 不足 {count}件 / {output}")
+            auditor=DocstringAuditor(); results=auditor.audit(target,s.recursive); count=auditor.write_report(results,output); self.logbox.log(f"検査完了: {len(results)}ファイル / 不足 {count}件 / {output}")
         except Exception as error:self.logbox.log(f"検査エラー: {error}")

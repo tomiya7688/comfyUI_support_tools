@@ -377,22 +377,42 @@ def train(plan: dict, device_request: str | None = None) -> dict:
 
 
 # {
-#   責務: [check_full_memory: 全重みの学習を始める前に、空きメモリが見積もりに足りるかを確かめる]
-#   処理: [1: /proc/meminfo の空きを読む, 2: 使ってよい割合を掛ける, 3: 見積もりより少なければ学習を止める]
-#   引数: [plan: 全重みの計画（required_bytes を持つ）]
+#   責務: [check_full_memory: 全重みの学習を始める前に、学習する装置の空きメモリが見積もりに足りるかを確かめる]
+#   処理: [1: 装置の空きを読む（cuda は GPU の空き、それ以外は /proc/meminfo）, 2: 使ってよい割合を掛ける, 3: 見積もりより少なければ学習を止める]
+#   引数: [plan: 全重みの計画（required_bytes を持つ）, device: 解決済みの計算装置]
 #   戻り値: []
 #   エラー: [空きが不明、または見積もりに足りない時は MemoryError を出す]
-#   補足: [GUI 側の検査と同じ式を使う。計画の作成後に空きが減った時の最後の確認]
+#   補足: [GUI 側の検査と同じ式を使う。GPU の学習では VRAM を見る（ホストの空きでは判断しない）]
 # }
-def check_full_memory(plan: dict) -> None:
+def check_full_memory(plan: dict, device: str) -> None:
     required = int(plan["required_bytes"])
-    free = read_available_memory_bytes()
+    free = read_device_free_bytes(device)
+    where = "GPU の空きメモリ" if device == "cuda" else "空きメモリ"
     if free is None:
-        raise MemoryError("空きメモリを確かめられないため、全重みの学習は始めません")
+        raise MemoryError(f"{where}を確かめられないため、全重みの学習は始めません")
     if required > free * USABLE_MEMORY_FRACTION:
         raise MemoryError(
-            f"空きメモリが足りません（必要 約{required / 1024**3:.1f}GB、空き 約{free / 1024**3:.1f}GB）"
+            f"{where}が足りません（必要 約{required / 1024**3:.1f}GB、空き 約{free / 1024**3:.1f}GB）"
         )
+
+
+# {
+#   責務: [read_device_free_bytes: 学習する装置の空きメモリ量（バイト）を読む]
+#   処理: [1: cuda なら torch.cuda.mem_get_info で GPU の空きを読む, 2: それ以外はホストの空きを読む]
+#   引数: [device: 解決済みの計算装置]
+#   戻り値: [int | None: 空きのバイト数。読めない時は None]
+#   補足: [mps はホストと同じメモリを使うため、ホストの空きを見る]
+# }
+def read_device_free_bytes(device: str) -> int | None:
+    if device != "cuda":
+        return read_available_memory_bytes()
+    try:
+        import torch
+
+        free, _total = torch.cuda.mem_get_info()
+    except (ImportError, RuntimeError, OSError):
+        return None
+    return int(free)
 
 
 # {
@@ -450,7 +470,9 @@ def save_full_unet(unet, output_dir: Path, name: str) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     target = output_dir / name
     if target.exists():
-        raise FileExistsError(f"同じ名前の学習結果が既にあります。別の出力名にしてください: {target}")
+        raise FileExistsError(
+            f"同じ名前の学習結果が既にあります。別の出力名にしてください: {target}"
+        )
     partial = output_dir / (name + ".partial")
     state = {key: value.detach().cpu().contiguous() for key, value in unet.state_dict().items()}
     save_file(state, str(partial), metadata={"format": "pt"})
@@ -473,7 +495,9 @@ def verify_saved_unet(partial: Path, expected_count: int) -> int:
 
     tensors = load_file(str(partial))
     if len(tensors) != expected_count:
-        raise ValueError(f"保存した重みの件数が一致しません（保存 {len(tensors)}、学習 {expected_count}）")
+        raise ValueError(
+            f"保存した重みの件数が一致しません（保存 {len(tensors)}、学習 {expected_count}）"
+        )
     for key, value in tensors.items():
         if not torch.isfinite(value).all():
             raise ValueError(f"保存した重みに有限でない値があります: {key}")
@@ -499,7 +523,7 @@ def _train_locked(plan: dict, device_request, output_dir: Path, status_path: Pat
     method = plan.get("method", "lora")
     if method == "full":
         # 全重みを学習するので、重みは fp32 のまま持つ（fp16 で学習すると更新が消えやすい）
-        check_full_memory(plan)
+        check_full_memory(plan, device)
     dtype = torch.float16 if device == "cuda" and method == "lora" else torch.float32
     seed = int(plan.get("seed", 42))
     torch.manual_seed(seed)

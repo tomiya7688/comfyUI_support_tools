@@ -18,6 +18,7 @@ from scripts.backend.model_training_memory import (
     fp32_model_bytes,
     memory_problem,
     required_training_bytes,
+    unet_fp32_bytes,
 )
 from src.comfyui_support_tools.shared.safetensors_metadata import (
     SafetensorsMetadataError,
@@ -197,18 +198,36 @@ def _full_method_problems(inputs: TrainingInputs, available: object = READ_MEMOR
     if not Path(inputs.base_model).is_file():
         return problems
     try:
-        fp32 = fp32_model_bytes(model_shapes(inputs.base_model))
+        required = _full_required_bytes(inputs)
     except ValueError as error:
         problems.append(str(error))
         return problems
-    required = required_training_bytes(
-        fp32, inputs.resolution, inputs.batch_size, inputs.use_8bit_optimizer
-    )
+    # CUDA と auto は学習側が解決した装置の空きを確かめる（GPU の空きはここでは読めない）
+    if inputs.device not in ("cpu", "mps"):
+        return problems
     free = available_memory_bytes() if available is READ_MEMORY else available
     reason = memory_problem(required, free)
     if reason:
         problems.append(reason)
     return problems
+
+
+# {
+#   責務: [_full_required_bytes: 全重みの学習に必要なメモリ量の見積もりを、学習する部分と凍結する部分に分けて求める]
+#   処理: [1: 元モデルのテンソルの形を読む, 2: 全体と UNet の fp32 サイズを求める, 3: 見積もりを求める]
+#   引数: [inputs: 検証済みの入力（base_model・resolution・batch_size・use_8bit_optimizer を使う）]
+#   戻り値: [int: 必要なバイト数の見積もり]
+#   エラー: [元モデルを読めない時は ValueError]
+#   補足: [VAE と文章モデルは凍結するので重みだけを数える。UNet が無い形式は全体を学習すると見なす]
+# }
+def _full_required_bytes(inputs: TrainingInputs) -> int:
+    shapes = model_shapes(inputs.base_model)
+    total = fp32_model_bytes(shapes)
+    # UNet が見つからない形式は全体を学習するものとして、安全側に見積もる
+    trainable = unet_fp32_bytes(shapes) or total
+    return required_training_bytes(
+        total, trainable, inputs.resolution, inputs.batch_size, inputs.use_8bit_optimizer
+    )
 
 
 # {
@@ -238,12 +257,9 @@ def build_plan(inputs: TrainingInputs) -> dict:
         "seed": 42,
     }
     if inputs.method == "full":
-        fp32 = fp32_model_bytes(model_shapes(inputs.base_model))
         plan["full_learning_rate"] = float(inputs.full_learning_rate)
         plan["use_8bit_optimizer"] = bool(inputs.use_8bit_optimizer)
-        plan["required_bytes"] = required_training_bytes(
-            fp32, inputs.resolution, inputs.batch_size, inputs.use_8bit_optimizer
-        )
+        plan["required_bytes"] = _full_required_bytes(inputs)
     return plan
 
 

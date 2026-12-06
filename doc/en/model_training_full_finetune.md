@@ -41,11 +41,13 @@ When When `method` is `full`, the plan records `required_bytes` (the memory esti
 
 The estimate is (`scripts/backend/model_training_memory.py`):
 
-- Required memory = fp32 size × (weights 1 + gradients 1 + optimizer state) + activations
+- Required memory = trainable UNet fp32 size × (weights 1 + gradients 1 + optimizer state) + frozen VAE and text-encoder fp32 size × 1 + activations
 - Optimizer state: 0.5 for 8-bit AdamW, 2 for standard AdamW
-- Activations: fp32 size × 0.2 × (resolution ÷ 256)² × batch size
+- Activations: UNet fp32 size × 0.2 × (resolution ÷ 256)² × batch size
+- The UNet is taken from tensors under the `model.diffusion_model.` prefix of a single-file checkpoint; a file without that prefix is estimated as if all of it were trained (the safe side)
+- Device: CUDA and auto check the free memory of the device resolved at training start (VRAM on GPU via `torch.cuda.mem_get_info`); cpu and mps check /proc/meminfo (mps shares host memory)
 
-For the SD1.5 UNet (about 3.44GB in fp32) this gives about 9.3GB with 8-bit and about 13.8GB with standard AdamW, matching the measured 9.4GB and 13.7–13.9GB. How memory grows with resolution and batch (square and linear) is an assumption that has not been measured.
+Checked against the measurement of training only the SD1.5 UNet (about 3.44GB in fp32), this gives about 9.3GB with 8-bit and about 13.8GB with standard AdamW, matching the measured 9.4GB and 13.7–13.9GB. How memory grows with resolution and batch (square and linear) is an assumption that has not been measured.
 
 ## Memory and time
 

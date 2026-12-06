@@ -19,6 +19,8 @@ REFERENCE_RESOLUTION = 256
 # 空きメモリのうち、学習に使ってよい割合（残りは OS と他の処理に残す）
 USABLE_MEMORY_FRACTION = 0.9
 FP32_BYTES = 4
+# 単一ファイルの SD1.5・SDXL で、学習する UNet のテンソル名が始まる接頭辞
+UNET_KEY_PREFIX = "model.diffusion_model."
 
 
 # {
@@ -28,29 +30,57 @@ FP32_BYTES = 4
 #   戻り値: [int: fp32 のバイト数]
 # }
 def fp32_model_bytes(shapes: dict[str, tuple[int, ...]]) -> int:
-    elements = 0
-    for shape in shapes.values():
+    return _elements(shapes.values()) * FP32_BYTES
+
+
+# {
+#   責務: [unet_fp32_bytes: テンソルの形から UNet の部分だけの fp32 バイト数を求める]
+#   処理: [1: UNET_KEY_PREFIX で始まる名前のテンソルを選ぶ, 2: 要素数を数えて fp32 のバイト数にする]
+#   引数: [shapes: テンソル名から形（タプル）への対応]
+#   戻り値: [int: UNet の fp32 バイト数。該当が無ければ 0]
+#   補足: [単一ファイルの SD1.5・SDXL では UNet が model.diffusion_model. の下にある。0 の時は呼び出し側が全体を学習すると扱う]
+# }
+def unet_fp32_bytes(shapes: dict[str, tuple[int, ...]]) -> int:
+    selected = [shape for name, shape in shapes.items() if name.startswith(UNET_KEY_PREFIX)]
+    return _elements(selected) * FP32_BYTES
+
+
+# {
+#   責務: [_elements: 形の一覧から要素数の合計を求める]
+#   処理: [1: 各形の要素数を掛けて足す]
+#   引数: [shapes: 形（タプル）の一覧]
+#   戻り値: [int: 要素数の合計]
+# }
+def _elements(shapes) -> int:
+    total = 0
+    for shape in shapes:
         count = 1
         for dim in shape:
             count *= int(dim)
-        elements += count
-    return elements * FP32_BYTES
+        total += count
+    return total
 
 
 # {
 #   責務: [required_training_bytes: 全重みの学習に必要なメモリ量（バイト）を見積もる]
-#   処理: [1: 重みと勾配を数える, 2: 最適化の状態を方式に応じて足す, 3: 解像度とバッチに比例する活性化分を足す]
-#   引数: [fp32_bytes: 元モデルの fp32 サイズ, resolution: 解像度, batch_size: バッチサイズ, use_8bit: 8bit AdamW を使うか]
+#   処理: [1: 学習する部分（UNet）の重みと勾配とオプティマイザ状態を数える, 2: 凍結する部分（VAE・文章モデル）は重みだけ数える, 3: 解像度とバッチに比例する活性化分を学習部分から足す]
+#   引数: [total_fp32_bytes: 元モデル全体の fp32 サイズ, trainable_fp32_bytes: 学習する部分（UNet）の fp32 サイズ, resolution: 解像度, batch_size: バッチサイズ, use_8bit: 8bit AdamW を使うか]
 #   戻り値: [int: 必要なバイト数の見積もり]
-#   補足: [見積もりは256px・バッチ1の実測に基づく。解像度とバッチによる増え方は2乗・線形の仮定]
+#   補足: [見積もりは256px・バッチ1の実測（UNet のみ学習）に基づく。解像度とバッチによる増え方は2乗・線形の仮定]
 # }
 def required_training_bytes(
-    fp32_bytes: int, resolution: int, batch_size: int, use_8bit: bool
+    total_fp32_bytes: int,
+    trainable_fp32_bytes: int,
+    resolution: int,
+    batch_size: int,
+    use_8bit: bool,
 ) -> int:
     state_ratio = OPTIMIZER_STATE_RATIO_8BIT if use_8bit else OPTIMIZER_STATE_RATIO_FP32
-    base = fp32_bytes * (1.0 + 1.0 + state_ratio)
+    frozen_bytes = max(total_fp32_bytes - trainable_fp32_bytes, 0)
+    # 学習する部分は重み・勾配・最適化の状態を持つ。凍結する部分は重みだけ持つ
+    base = trainable_fp32_bytes * (1.0 + 1.0 + state_ratio) + frozen_bytes
     scale = (resolution / REFERENCE_RESOLUTION) ** 2 * batch_size
-    activation = fp32_bytes * ACTIVATION_RATIO_AT_256 * scale
+    activation = trainable_fp32_bytes * ACTIVATION_RATIO_AT_256 * scale
     return int(math.ceil(base + activation))
 
 

@@ -46,6 +46,7 @@ def make_dataset(root: Path) -> Path:
 #   フィールド: [なし。各試験が一時フォルダを個別に作る]
 # }
 
+
 # {
 #   責務: [write_safetensors_header: テンソル本体を含まないsafetensorsのヘッダだけを書く（テスト用）]
 #   処理: [1: UNetのcross-attentionとconv_inの形を並べる, 2: ヘッダ長とJSONを書く]
@@ -55,7 +56,11 @@ def make_dataset(root: Path) -> Path:
 # }
 def write_safetensors_header(path: Path, cross_attention: int) -> Path:
     header = {
-        "model.diffusion_model.input_blocks.0.0.weight": {"dtype": "F16", "shape": [320, 4, 3, 3], "data_offsets": [0, 0]},
+        "model.diffusion_model.input_blocks.0.0.weight": {
+            "dtype": "F16",
+            "shape": [320, 4, 3, 3],
+            "data_offsets": [0, 0],
+        },
         "model.diffusion_model.input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight": {
             "dtype": "F16",
             "shape": [320, cross_attention],
@@ -95,7 +100,9 @@ class ModelTrainingPlanTests(unittest.TestCase):
     #   戻り値: [TrainingInputs: 学習の入力]
     # }
     def inputs(self, **overrides) -> TrainingInputs:
-        model = write_safetensors_header(self.root / "stable-diffusion-v1-5.safetensors", cross_attention=768)
+        model = write_safetensors_header(
+            self.root / "stable-diffusion-v1-5.safetensors", cross_attention=768
+        )
         values = {
             "base_model": str(model),
             "data_dir": str(self.data),
@@ -113,8 +120,12 @@ class ModelTrainingPlanTests(unittest.TestCase):
     def test_family_detection(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            sd15 = write_safetensors_header(root / "stable-diffusion-v1-5.safetensors", cross_attention=768)
-            sdxl = write_safetensors_header(root / "sd_xl_base_1.0.safetensors", cross_attention=2048)
+            sd15 = write_safetensors_header(
+                root / "stable-diffusion-v1-5.safetensors", cross_attention=768
+            )
+            sdxl = write_safetensors_header(
+                root / "sd_xl_base_1.0.safetensors", cross_attention=2048
+            )
             self.assertEqual(family_for_model(str(sd15)), "sd15")
             self.assertEqual(family_for_model(str(sdxl)), "sdxl")
 
@@ -355,12 +366,50 @@ class FullFineTuneTests(unittest.TestCase):
     def test_estimate_matches_measured_unet(self):
         from scripts.backend.model_training_memory import fp32_model_bytes, required_training_bytes
 
+        # 実測は UNet だけを学習した時の値なので、全体も学習する部分も UNet の大きさにする
         fp32 = 860_000_000 * 4
-        eight_bit = required_training_bytes(fp32, 256, 1, True) / 1024**3
-        standard = required_training_bytes(fp32, 256, 1, False) / 1024**3
+        eight_bit = required_training_bytes(fp32, fp32, 256, 1, True) / 1024**3
+        standard = required_training_bytes(fp32, fp32, 256, 1, False) / 1024**3
         self.assertLess(abs(eight_bit - 9.4) / 9.4, 0.1)
         self.assertLess(abs(standard - 13.9) / 13.9, 0.1)
         self.assertEqual(fp32_model_bytes({"a": (2, 3), "b": (4,)}), (6 + 4) * 4)
+
+    # {
+    #   責務: [test_frozen_parts_cost_only_their_weights: 凍結する VAE・文章モデルは重みだけ数えることを確かめる]
+    #   処理: [1: 同じ全体サイズで学習部分を減らし、差が凍結分の重みだけになるかを見る]
+    # }
+    def test_frozen_parts_cost_only_their_weights(self):
+        import math
+
+        from scripts.backend.model_training_memory import (
+            ACTIVATION_RATIO_AT_256,
+            OPTIMIZER_STATE_RATIO_8BIT,
+            required_training_bytes,
+        )
+
+        total = 4_000_000_000
+        unet = 3_000_000_000
+        frozen = total - unet
+        actual = required_training_bytes(total, unet, 256, 1, True)
+        # 学習する部分は重み・勾配・状態、凍結分は重みだけ、活性化は学習部分から
+        expected = math.ceil(
+            unet * (2.0 + OPTIMIZER_STATE_RATIO_8BIT) + frozen + unet * ACTIVATION_RATIO_AT_256
+        )
+        self.assertEqual(actual, expected)
+
+    # {
+    #   責務: [test_unet_bytes_are_selected_by_prefix: UNet の重みだけを接頭辞で選ぶことを確かめる]
+    # }
+    def test_unet_bytes_are_selected_by_prefix(self):
+        from scripts.backend.model_training_memory import unet_fp32_bytes
+
+        shapes = {
+            "model.diffusion_model.a.weight": (2, 3),
+            "first_stage_model.b.weight": (4, 4),
+            "cond_stage_model.c.weight": (8,),
+        }
+        self.assertEqual(unet_fp32_bytes(shapes), 6 * 4)
+        self.assertEqual(unet_fp32_bytes({"x": (1,)}), 0)
 
     # {
     #   責務: [test_memory_problem_explains_each_case: 空きが不明・足りない・足りる の3通りを確かめる]
@@ -382,11 +431,20 @@ class FullFineTuneTests(unittest.TestCase):
             root = Path(tmp)
             base = write_safetensors_header(root / "base.safetensors", 768)
             data = make_dataset(root)
-            inputs = TrainingInputs(str(base), str(data), str(root / "out"), method="full")
+            inputs = TrainingInputs(
+                str(base), str(data), str(root / "out"), method="full", device="cpu"
+            )
             small = validate_inputs(inputs, available=1024)
             self.assertTrue(any("メモリ" in message for message in small))
             big = validate_inputs(inputs, available=1024**4)
             self.assertFalse(any("メモリ" in message for message in big))
+            # CUDA は GPU の空きを学習側で確かめるので、ホストの空きでは止めない
+            gpu = TrainingInputs(
+                str(base), str(data), str(root / "out"), method="full", device="cuda"
+            )
+            self.assertFalse(
+                any("メモリ" in message for message in validate_inputs(gpu, available=1024))
+            )
 
     # {
     #   責務: [test_unknown_method_is_refused: 対応していない方法は不備として返すことを確かめる]
@@ -431,7 +489,10 @@ class FullFineTuneTests(unittest.TestCase):
     #   処理: [1: 本体の関数を読み込む, 2: 小さな UNet 相当を保存して検証する, 3: 件数の不一致は止めて一時ファイルを残す]
     # }
     def test_trainer_saves_unet_through_partial_name(self):
-        if importlib.util.find_spec("torch") is None or importlib.util.find_spec("safetensors") is None:
+        if (
+            importlib.util.find_spec("torch") is None
+            or importlib.util.find_spec("safetensors") is None
+        ):
             self.skipTest("torch と safetensors が必要です")
         import torch
 

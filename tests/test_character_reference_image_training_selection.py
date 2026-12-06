@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from src.comfyui_support_tools.applications.character_registry.ui.processing.character_reference_image_training_selection import (
     toggle_reference_image_training_selection,
@@ -81,7 +82,7 @@ class CharacterReferenceImageTrainingSelectionTests(unittest.TestCase):
         digest = suffix * 64
         return CharacterReferenceImage(
             image_id=f"sha256-{digest}",
-            source_path=f"C:/images/{suffix}.png",
+            source_path=str(Path.cwd() / "images" / f"{suffix}.png"),
             content_sha256=digest,
             selected_for_training=selected,
         )

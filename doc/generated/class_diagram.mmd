@@ -174,6 +174,10 @@ classDiagram
     }
     class ImageToImageRequest {
     }
+    class TrainingInputs {
+    }
+    class DataCheck {
+    }
     class OllamaPromptCorrector {
         +models()
         +payload()
@@ -251,6 +255,10 @@ classDiagram
         +write_history()
     }
     class ReferenceSuggestion {
+    }
+    class FolderCheck {
+    }
+    class TrainingRequest {
     }
     class VideoReencoder {
         +duration_seconds()
@@ -388,6 +396,16 @@ classDiagram
         +run()
     }
     ttk.Frame <|-- ImagesToWebpTab
+    class ModelTrainingTab {
+        +__init__()
+        +_build()
+        +_inputs()
+        +check()
+        +_check_in_background()
+        +start()
+        +_run()
+    }
+    ttk.Frame <|-- ModelTrainingTab
     class MovieToTextTab {
         +__init__()
         +_build()
@@ -689,6 +707,17 @@ classDiagram
         +run()
     }
     ttk.Frame <|-- ToukaEvaluationReportTab
+    class ToukaTrainingTab {
+        +__init__()
+        +_build()
+        +_update_summary()
+        +_request()
+        +inspect()
+        +_run_inspect()
+        +start()
+        +_run_start()
+    }
+    ttk.Frame <|-- ToukaTrainingTab
     class VideoReencoderTab {
         +__init__()
         +_build()
@@ -790,6 +819,7 @@ classDiagram
     ttk.Frame <|-- ScrollableTabContainer
     class TabNavigation {
         +__init__()
+        +reveal()
         +_update_scroll_region()
         +_scroll_horizontal()
     }
@@ -809,6 +839,7 @@ classDiagram
         +_mask()
         +_tensor_image()
         +_tensor_mask()
+        +_maybe_translucent()
         +__len__()
         +__getitem__()
     }
@@ -845,6 +876,30 @@ classDiagram
         +save_image()
     }
     tk.Tk <|-- App
+    class DatasetFixtureCase {
+        +setUp()
+        +tearDown()
+    }
+    unittest.TestCase <|-- DatasetFixtureCase
+    class FashionpediaPipelineTests {
+        +test_dataset_maps_category_to_one_based_label_and_background_zero()
+        +test_split_keeps_every_sample_in_exactly_one_side()
+        +test_split_rejects_too_few_samples()
+        +test_saved_model_loads_and_predicts_clothing_label_map()
+        +test_load_rejects_mismatched_class_count()
+    }
+    DatasetFixtureCase <|-- FashionpediaPipelineTests
+    class TranslucentSurfaceTests {
+        +test_material_changes_surface_and_keeps_size()
+    }
+    unittest.TestCase <|-- TranslucentSurfaceTests
+    class PlanRulesTests {
+        +test_translucent_ratio_follows_selected_kinds()
+        +test_load_plan_rejects_unknown_version()
+        +test_load_plan_rejects_missing_material_folder()
+        +test_dataset_applies_material_only_when_ratio_allows()
+    }
+    DatasetFixtureCase <|-- PlanRulesTests
     class ProcessingTests {
         +setUp()
         +test_identity_normal_blend_preserves_image()
@@ -853,9 +908,19 @@ classDiagram
         +test_curve_lut_endpoints()
     }
     unittest.TestCase <|-- ProcessingTests
+    class RuntimeConfig {
+    }
     class ApplicationConfig {
     }
     class ApplicationStatus {
+    }
+    class ArtifactState {
+    }
+    Enum <|-- ArtifactState
+    class ConflictPolicy {
+    }
+    Enum <|-- ConflictPolicy
+    class ArtifactRef {
     }
     class BodyPromptSettings {
         +from_preset()
@@ -968,6 +1033,18 @@ classDiagram
         +to_dict()
     }
     class ResolvedPrompt {
+    }
+    class Reproducibility {
+    }
+    Enum <|-- Reproducibility
+    class PrivacyLevel {
+    }
+    Enum <|-- PrivacyLevel
+    class InputRef {
+    }
+    class OutputRef {
+    }
+    class RunManifest {
     }
     class ScreenshotFromMovieSettings {
         +from_preset()

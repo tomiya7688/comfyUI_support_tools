@@ -40,13 +40,27 @@ def create_model(pretrained: bool = True):
     return model
 
 
+# {
+# 責務: [ save_model: 学習済みモデルをmetadata付きで1ファイルに原子的に保存し、metadata.jsonを参照用に書き出す ]
+# 処理: [ 1: 保存先を作る, 2: 重みとmetadataをmodel.pt.tmpへ書いてmodel.ptへ置き換える, 3: metadata.jsonを参照用に書く ]
+# 引数: [ model: 保存するモデル, directory: 保存先フォルダ, metadata: 学習条件などの辞書 ]
+# 戻り値: [ path: 保存したmodel.ptのパス ]
+# 副作用: [ directory: model.pt と metadata.json を書き換える ]
+# 補足: [ 1: metadataはmodel.ptの中にも入れ、重みと同じ1ファイルで原子的に置き換える。metadata.jsonは参照用の写しで、中断時は古いことがあるため正は model.pt 内の metadata とする ]
+# }
 def save_model(model, directory: Path, metadata: dict) -> Path:
     import torch
 
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "model.pt"
-    torch.save({"model_state": model.state_dict(), "class_count": CLASS_COUNT}, path)
-    (directory / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    meta_path = directory / "metadata.json"
+    tmp_model = directory / "model.pt.tmp"
+    tmp_meta = directory / "metadata.json.tmp"
+    checkpoint = {"model_state": model.state_dict(), "class_count": CLASS_COUNT, "metadata": metadata}
+    torch.save(checkpoint, tmp_model)
+    tmp_model.replace(path)
+    tmp_meta.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp_meta.replace(meta_path)
     return path
 
 

@@ -51,6 +51,9 @@ class ModelTrainingTab(ttk.Frame):
         self.learning_rate = tk.StringVar(value="0.0001")
         self.resolution = tk.StringVar(value="512")
         self.device = tk.StringVar(value="auto")
+        self.method = tk.StringVar(value="lora")
+        self.full_learning_rate = tk.StringVar(value="0.000001")
+        self.use_8bit = tk.BooleanVar(value=True)
         self._running = False
         self._build()
 
@@ -109,6 +112,24 @@ class ModelTrainingTab(ttk.Frame):
             state="readonly",
             width=10,
         ).pack(anchor="w")
+        ttk.Label(numbers, text="学習の方法（全重みは LoRA より多くのメモリを使います）").pack(
+            anchor="w", pady=(8, 0)
+        )
+        methods = ttk.Frame(numbers)
+        methods.pack(anchor="w")
+        ttk.Radiobutton(methods, text="LoRA", value="lora", variable=self.method).pack(side="left")
+        ttk.Radiobutton(methods, text="全重み（full）", value="full", variable=self.method).pack(
+            side="left", padx=(12, 0)
+        )
+        full_row = ttk.Frame(numbers)
+        full_row.pack(anchor="w", pady=(4, 0))
+        ttk.Label(full_row, text="全重みの学習率").pack(side="left")
+        ttk.Entry(full_row, textvariable=self.full_learning_rate, width=12).pack(
+            side="left", padx=(4, 12)
+        )
+        ttk.Checkbutton(
+            full_row, text="8bit AdamW を使う（省メモリ・既定）", variable=self.use_8bit
+        ).pack(side="left")
 
         actions = ttk.LabelFrame(self, text="3. 確認と開始", padding=8)
         actions.pack(fill="x", pady=3)
@@ -143,9 +164,14 @@ class ModelTrainingTab(ttk.Frame):
                 learning_rate=float(self.learning_rate.get()),
                 resolution=int(self.resolution.get()),
                 device=self.device.get(),
+                method=self.method.get(),
+                full_learning_rate=float(self.full_learning_rate.get()),
+                use_8bit_optimizer=bool(self.use_8bit.get()),
             )
         except ValueError:
-            self.logbox.log("・ステップ数・rank・解像度は整数、学習率は数で入力してください")
+            self.logbox.log(
+                "・ステップ数・rank・解像度は整数、学習率と全重みの学習率は数で入力してください"
+            )
             return None
 
     # {

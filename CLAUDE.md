@@ -6,7 +6,7 @@ For repository development, use `/development-workflow`. The shared skill lives 
 ## 共通ルール（クラウド環境用の抜粋。ローカル専用の項目は除く）
 
 - **署名**: アプリ完成までの作者表記は「Tomiya」。既存表記の一括置換はしない。
-- **応答言語**: ユーザーが日本語で話しかけたら、報告・質問・状況説明はすべて日本語で書く。コード・コマンド・ログ・PRタイトルなど英語のままが正しいものは除く。英語で書く必要がある場合は、その理由を日本語で一言添える。
+- **応答言語**: ユーザーが日本語で話しかけたら、報告・質問・状況説明はすべて日本語で書く。コード・コマンド・ログ・PRタイトルなど英語のままが正しいものは除く。英語で書く必要がある場合は、その理由を日本語で一言添える。自動通知（GitHub通知・バックグラウンド完了通知）の処理後の報告も同じく日本語。送信前に、報告文が日本語になっているかを必ず確認する。英語で書いてしまったら、次の返答の冒頭で日本語の要点を1行添えて訂正する。
 - **無限応答の禁止**: 直前と実質同じ返答、判断待ちだけの返答、同じ通知への3回目以降の個別応答をしない。迷う時は既存の指示・設計書・安全側の既定値で進める。破壊的操作・課金・秘密/権限の変更・必須CIやレビューの迂回だけは確認する。
 - **「次」**: 単独の「次」は、現在の目標に沿う設計または実装を、キリのいい所（関連テスト通過・設計書更新済み・コミット可能な単位）まで確認なしで進める指示として扱う。
 - **まとめて進める**: 1回の指示は、キリのいい所まで止まらず進める。往復が増えるほどキャッシュ読み取りの使用量が増える。
@@ -40,6 +40,10 @@ For repository development, use `/development-workflow`. The shared skill lives 
 次の場合は承認・マージせず、理由をユーザーへ報告します。ゲート失敗、CI失敗、pr_safety の stop、競合、想定外の差分。テストの無効化やチェックの迂回はしません。
 
 **対象外（確認が必要）**: `main`/`master` への直接書込み、強制push、ブランチの削除。
+
+## Response language — English
+
+- **Response language**: When the user writes to you in Japanese, write all reports, questions, and status updates in Japanese. Keep code, commands, logs, and PR titles in English where English is correct. If you must write in English, add a one-line reason in Japanese. Reports after automatic notifications (GitHub notifications and background-task completion notices) are also in Japanese. Before sending, check that the report is in Japanese. If you wrote in English by mistake, open your next reply with a one-line Japanese summary and a correction.
 
 ## Decision ownership (recurrence prevention) — English
 

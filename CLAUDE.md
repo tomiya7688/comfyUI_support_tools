@@ -16,13 +16,20 @@ For repository development, use `/development-workflow`. The shared skill lives 
 - **JSON comment**: 宣言コメントは `doc/コーディング規約.md` の「JSON-like Comment Outs」に従う。正本は `tomiya7688/Json-like-comment-outs`（テンプレート: `docs/jp/TEMPLATE.md`、日本語版が正本）。必要になった時点で `add_repo` で読み取り用に追加して参照する。
 - **待機で使用量を使わない**: 5秒超の前景sleepと確認だけの繰り返しをしない。長い処理は `run_in_background` で実行し、終了通知を待つ。ログは行数を絞って読む。
 - **他ブランチ・他セッションを理由に止まらない**: 衝突しうる変更は確認なしで読み、自分のブランチで統合する。他者の未コミット変更を捨てる操作・強制push・ブランチ削除は確認する。
-- **コメント**: 新規・変更したクラス・関数・メソッドの宣言直前に、日本語キー（責務・処理・引数・戻り値・フィールド・副作用・エラー・補足）の有効なJSONコメントを書く。内部の通常コメントも日本語。既存コードの一括書換えはしない。
-- **設計書**: 入口は `docs/README.md`（目次）。機能ごとに親ページを持ち、日本語（です・ます調）を正本とし、冒頭に要約を書く。設計変更と同じ作業で更新する。
+- **コメント**: 新規・変更したクラス・関数・メソッドの宣言直前に、日本語キー（責務・処理・引数・戻り値・フィールド）の宣言コメントを書く。このリポジトリのPythonはCI（QUA200）が判定する `# {` / `責務: [ … ]` 形式（`.claude/cloud-rules/COMMENT_RULES.md` 末尾参照）。内部の通常コメントも日本語。既存コードの一括書換えはしない。
+- **設計書**: 入口は `doc/README.md`（目次。本リポジトリの設計書は `doc/`、英語版は `doc/en/` も同じPRで更新）。機能ごとに親ページを持ち、日本語（です・ます調）を正本とし、冒頭に要約を書く。設計変更と同じ作業で更新する。
 - **自動化・テンプレ化**: 繰り返す作業はスクリプト/CIにし、AGENTS.md は必要資料へのリンクだけにする。
 - **個人情報**: メールアドレス・氏名・認証情報を、URL・コミット・PR・Issue・外部サービスへ含めない。
 - **使用量**: 検索対象と出力を絞り、同じファイルの再読込・巨大出力の貼り込みをしない。文脈が約150kを超えたら、目的・現状・証拠・未完了を短くまとめて新セッションへ引き継ぐ。
+- **学習・重い推論（GPU優先）**: 学習・ファインチューニング・重い推論は、GPUを最大限使う設定を既定にする。CPUは、GPU非対応のライブラリ等で使えないと確認できた場合だけのフォールバックにし、理由を完了報告に書く。メモリ不足はCPUへ切り替えず、まずオフロードで解く（勾配チェックポイント、勾配累積で実効バッチ維持、8bitオプティマイザ、CPUオフロードの順）。精度は fp16 を使う（GTX 1080 は bf16 不可）。品質・必須テストは下げない。クラウド環境からはローカルPC専用の共有キューは使えないため、実際の学習・重い推論はクラウドで実行せずローカルで予約キュー経由に行う。完了報告に使用デバイス・メモリ・採用したオフロード手法を残す（未確認なら未確認と書く）。
 - **除外（クラウドでは適用しない）**: Eドライブのworktree規則、共通キュー、学習キュー、Codex経由のWeb調査、複数AIレビューの起動手順（これらはローカルの `E:/projects` 環境の仕組み）。
 <!-- /tomiya-common-rules -->
+
+## Repository-specific rules — English
+
+- **Comments**: Put a declaration comment directly above each new or changed class, function, or method, with Japanese keys (responsibility, processing, arguments, return value, fields). The repository's Python uses the `# {` / `責務: [ … ]` format that CI (QUA200) checks; see the end of `.claude/cloud-rules/COMMENT_RULES.md`. Ordinary comments inside the implementation are also in Japanese. Do not bulk-rewrite existing code.
+- **Design docs**: The entry point is `doc/README.md` (table of contents). Design docs live under `doc/`, and the English versions under `doc/en/` are updated in the same PR. Each feature has a parent page. Japanese (polite form) is canonical, and each page starts with a summary. Update docs in the same work as the design change.
+- **Training and heavy inference (GPU first)**: Training, fine-tuning, and heavy inference default to using the GPU at maximum. Use the CPU only as a fallback when you have confirmed that the GPU cannot be used (for example, a library without GPU support), and record the reason in the completion report. Do not switch to the CPU when memory runs short; first try offloading in this order: gradient checkpointing, gradient accumulation to keep the effective batch size, an 8-bit optimizer, then CPU offload. Use fp16 for precision (bf16 is not available on GTX 1080). Do not lower quality or the required tests. The shared local queue is not available from the cloud environment, so do not run actual training or heavy inference in the cloud; run it locally through the reserved queue. Record the device used, the memory, and the offload methods adopted in the completion report, and write "not confirmed" when something was not verified.
 
 ## PRの作成・承認・マージ（ユーザーが事前に許可済み・確認不要）
 

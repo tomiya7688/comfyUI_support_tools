@@ -1,4 +1,5 @@
 """Build the Kadoka Tools one-dir distribution with PyInstaller."""
+
 from __future__ import annotations
 
 import argparse
@@ -16,6 +17,29 @@ from license_inventory import collect_license_inventory
 
 APP_NAME = "KadokaTools"
 EXCLUDED_MODULES = ("torch", "torchvision", "torchaudio")
+MINIMUM_PYTHON = (3, 11, 18)
+MAXIMUM_PYTHON_EXCLUSIVE = (3, 13)
+
+
+# {
+#   責務: [_require_supported_python: 配布ビルドで使うCPythonの対応範囲を検証する]
+#   処理: [1: 実装名を確認する, 2: 最低版と上限版を検証する]
+#   引数: [version: 検証対象のPython版, implementation: Python実装名]
+#   戻り値: []
+# }
+def _require_supported_python(
+    version: tuple[int, ...] = sys.version_info,
+    implementation: str = sys.implementation.name,
+) -> None:
+    """Reject unsupported or non-CPython build interpreters before packaging."""
+    if (
+        implementation != "cpython"
+        or version[:3] < MINIMUM_PYTHON
+        or version[:2] >= MAXIMUM_PYTHON_EXCLUSIVE
+    ):
+        minimum = ".".join(map(str, MINIMUM_PYTHON))
+        maximum = MAXIMUM_PYTHON_EXCLUSIVE[1] - 1
+        raise RuntimeError(f"The one-dir build requires CPython {minimum} through 3.{maximum}.")
 
 
 def executable_path(output: Path) -> Path:
@@ -43,6 +67,7 @@ def _build_environment() -> dict[str, str]:
 
 
 def build(root: Path, output: Path) -> Path:
+    _require_supported_python()
     work_dir = root / "build" / "pyinstaller"
     work_dir.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
@@ -86,6 +111,13 @@ def build(root: Path, output: Path) -> Path:
         if not source.is_file():
             raise FileNotFoundError(f"Required license notice was not found: {source}")
         shutil.copy2(source, distribution_dir / filename)
+    # モデル学習の学習本体は別の Python（専用環境）で実行するため、実行ファイルとは別にファイルとして配る
+    trainer_source = root / "tools" / "model_training" / "lora_trainer.py"
+    if not trainer_source.is_file():
+        raise FileNotFoundError(f"Model training trainer was not found: {trainer_source}")
+    trainer_target = distribution_dir / "tools" / "model_training" / "lora_trainer.py"
+    trainer_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(trainer_source, trainer_target)
     collect_license_inventory(root, distribution_dir, work_dir / APP_NAME / "COLLECT-00.toc")
     return executable
 
@@ -103,8 +135,11 @@ def run_smoke_test(executable: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="Kadoka smoke 日本語 ") as cwd:
         for flags in (("--smoke-test",), ("--new-ui", "--smoke-test"), ("--shell-smoke-test",)):
             subprocess.run(
-                [str(executable), *flags], cwd=cwd, env=environment,
-                check=True, timeout=60,
+                [str(executable), *flags],
+                cwd=cwd,
+                env=environment,
+                check=True,
+                timeout=60,
             )
 
 

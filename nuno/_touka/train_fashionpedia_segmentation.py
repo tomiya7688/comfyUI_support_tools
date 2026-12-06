@@ -25,6 +25,13 @@ from touka_training_runtime import (
 )
 
 
+# {
+#   責務: [parse_args: 学習コマンドの引数を読み取る]
+#   処理: [1: 学習条件の引数を定義する, 2: 引数を解析して返す]
+#   引数: []
+#   戻り値: [argparse.Namespace: 解析済みの引数]
+#   補足: [--plan を指定すると、学習画面が保存した計画JSONから透過させる画像・透過素材・種類を読む]
+# }
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Touka Fashionpedia segmentation training")
     parser.add_argument(
@@ -60,7 +67,58 @@ def parse_args() -> argparse.Namespace:
         help="バックボーンの勾配チェックポイントでVRAMを節約する",
     )
     parser.add_argument("--num-workers", type=int, default=-1, help="-1なら自動(CUDA時のみ最大2)")
+    parser.add_argument("--plan", type=Path, default=None, help="学習画面が保存した学習計画JSON。指定時は透過させる画像・透過素材・種類をここから読む")
     return parser.parse_args()
+
+
+# {
+#   責務: [load_plan: 学習画面が保存した計画JSONを読み、学習に使える条件か検証する]
+#   処理: [1: JSONを読む, 2: 版を確認する, 3: 種類・フォルダを確認する]
+#   引数: [path: 計画JSONのパス]
+#   戻り値: [dict: 検証済みの計画]
+# }
+def load_plan(path: Path) -> dict:
+    plan = json.loads(Path(path).read_text(encoding="utf-8"))
+    if plan.get("version") != 1:
+        raise ValueError("学習計画の版が対応していません")
+    kinds = plan.get("kinds", {})
+    if not (kinds.get("clothing_labels") or kinds.get("translucent_synthetic")):
+        raise ValueError("学習データの種類が1つも選ばれていません")
+    source = Path(plan.get("source_dir", ""))
+    if not source.is_dir():
+        raise ValueError(f"透過させる画像フォルダが見つかりません: {source}")
+    material = plan.get("material_dir", "")
+    # 保存後に素材フォルダが消えた・空になった場合も、学習前に検出する
+    if material and not Path(material).is_dir():
+        raise ValueError(f"透過素材の参考フォルダが見つかりません: {material}")
+    return plan
+
+
+# {
+#   責務: [translucent_ratio_for: 選ばれた種類から、1枚に透過合成をかける割合を決める]
+#   処理: [1: 透過合成だけなら1.0, 2: 通常画像だけなら0.0, 3: 両方なら0.5]
+#   引数: [kinds: 計画のkinds辞書]
+#   戻り値: [float: 透過合成をかける割合]
+# }
+def translucent_ratio_for(kinds: dict) -> float:
+    clothing = bool(kinds.get("clothing_labels"))
+    synthetic = bool(kinds.get("translucent_synthetic"))
+    if synthetic and clothing:
+        return 0.5
+    return 1.0 if synthetic else 0.0
+
+
+# {
+#   責務: [list_material_files: 透過素材の参考フォルダの画像ファイル一覧を作る]
+#   処理: [1: フォルダが未指定なら空を返す, 2: 対応する拡張子の画像を名前順に集める]
+#   引数: [folder: 透過素材の参考フォルダ（空文字は未指定）]
+#   戻り値: [list[Path]: 画像ファイルの一覧]
+# }
+def list_material_files(folder: str) -> list[Path]:
+    if not folder:
+        return []
+    root = Path(folder)
+    return sorted(path for path in root.rglob("*") if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg", ".png"})
 
 
 def validate_args(args: argparse.Namespace) -> None:
@@ -196,6 +254,7 @@ def validation_loss(model, batches, criterion, device, runtime: RuntimeConfig) -
 # 引数: []
 # 戻り値: []
 # 副作用: [ model_dir: model.ptとmetadata.jsonを書き込む, stdout: エポックごとの損失を出力 ]
+# エラー: [計画で指定された透過素材フォルダに画像が無い時は学習を始めず ValueError を投げる]
 # 補足: [ 1: 実行は共通キュー(gpu-training)経由で行う ]
 # }
 def main() -> None:
@@ -205,8 +264,17 @@ def main() -> None:
     device = torch.device(runtime.device_type)
     if runtime.device_type == "cuda":
         torch.backends.cudnn.benchmark = True
+    plan = load_plan(args.plan) if args.plan else None
+    if plan is not None:
+        args.dataset_root = Path(plan["source_dir"])
+    material_files = list_material_files(plan["material_dir"]) if plan else []
+    # 計画で透過素材フォルダを指定したのに画像が無い場合は、単色へ黙って変えず止める
+    if plan and plan["material_dir"] and not material_files:
+        raise ValueError(f"透過素材の参考フォルダに画像がありません: {plan['material_dir']}")
+    ratio = translucent_ratio_for(plan["kinds"]) if plan else 1.0
     dataset = FashionpediaTrainingDataset(
-        args.dataset_root, image_size=args.image_size, max_samples=args.max_samples
+        args.dataset_root, image_size=args.image_size, max_samples=args.max_samples,
+        material_files=material_files, translucent_ratio=ratio,
     )
     train_indices, validation_indices = split_indices(len(dataset), args.validation_ratio)
     train_batches = loader(dataset, train_indices, args.batch_size, True, runtime)
@@ -251,6 +319,7 @@ def main() -> None:
         "pretrained": not args.no_pretrained,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "history": history,
+        "training_plan": plan,
     }
     model_path = save_model(model, args.model_dir, metadata)
     print(

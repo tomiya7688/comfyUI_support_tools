@@ -67,7 +67,12 @@ def parse_args() -> argparse.Namespace:
         help="バックボーンの勾配チェックポイントでVRAMを節約する",
     )
     parser.add_argument("--num-workers", type=int, default=-1, help="-1なら自動(CUDA時のみ最大2)")
-    parser.add_argument("--plan", type=Path, default=None, help="学習画面が保存した学習計画JSON。指定時は透過させる画像・透過素材・種類をここから読む")
+    parser.add_argument(
+        "--plan",
+        type=Path,
+        default=None,
+        help="学習画面が保存した学習計画JSON。指定時は透過させる画像・透過素材・種類をここから読む",
+    )
     return parser.parse_args()
 
 
@@ -118,7 +123,11 @@ def list_material_files(folder: str) -> list[Path]:
     if not folder:
         return []
     root = Path(folder)
-    return sorted(path for path in root.rglob("*") if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg", ".png"})
+    return sorted(
+        path
+        for path in root.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg", ".png"}
+    )
 
 
 def validate_args(args: argparse.Namespace) -> None:
@@ -273,8 +282,11 @@ def main() -> None:
         raise ValueError(f"透過素材の参考フォルダに画像がありません: {plan['material_dir']}")
     ratio = translucent_ratio_for(plan["kinds"]) if plan else 1.0
     dataset = FashionpediaTrainingDataset(
-        args.dataset_root, image_size=args.image_size, max_samples=args.max_samples,
-        material_files=material_files, translucent_ratio=ratio,
+        args.dataset_root,
+        image_size=args.image_size,
+        max_samples=args.max_samples,
+        material_files=material_files,
+        translucent_ratio=ratio,
     )
     train_indices, validation_indices = split_indices(len(dataset), args.validation_ratio)
     train_batches = loader(dataset, train_indices, args.batch_size, True, runtime)

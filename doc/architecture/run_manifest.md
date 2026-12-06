@@ -9,11 +9,16 @@
 - `PrivacyLevel`: `full`、`hash`（SHA-256）、`summary`（先頭のみ）、`none`（省略）。settingsとoverridesに適用し、prompt等を無条件に保存しません。
 - `OutputRef.state` は `ArtifactState` の値（planned/writing/complete/failed/quarantined/superseded）と一致させます。
 
+## 記録の作成（RunRecorder）
+- `RunRecorder`（`shared/run_recorder.py`）は、開始時に実行IDと時刻を決め、入力・出力・警告・失敗・判断を追記し、`finish` で不変の `RunManifest` を返します。終了後の追記は `RuntimeError` で拒否し、渡された辞書はコピーします。時刻とIDは差し替え可能で、テストで固定できます。
+- 記録形式の版は `RUN_SCHEMA_VERSION`（現在 `1`）です。
+
 ## 保存
 - `write_manifest` は JSON（UTF-8、整形済み）を `atomic_write_bytes` で書きます。衝突時の扱いは成果物出力ポリシーと同じ `ConflictPolicy` に従い、完成名に不完全なJSONを残しません。
 
 ## 範囲外（後続の作業）
 - 各Applicationからの記録呼び出し（生成・動画・Dataset・LoRA等への組み込み）。
+- 読み戻し時の意味検証（`validate_manifest_dict` は必須項目・版・再現性区分の整合だけを確かめる）。
 - 入力ファイルのハッシュ計算（`InputRef.digest` は呼び出し側が与える）。
 - 動画のrequested/actual timestamp、PTS、time_base の記録。
 - 既存の成果物・ログとの相互参照、読み込み側の検証。

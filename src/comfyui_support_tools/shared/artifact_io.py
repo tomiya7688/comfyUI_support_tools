@@ -102,13 +102,52 @@ def resolve_target(target: Path, policy: ConflictPolicy, max_versions: int = 999
 
 
 # {
+# 責務: [ _claim_and_replace: 同名ファイルを排他的に確保してから、検証済みの一時ファイルへ置き換える ]
+# 処理: [ 1: 排他作成で候補名を確保する, 2: 一時ファイルで置き換える, 3: 失敗したら確保した空ファイルを消す ]
+# 引数: [ temp: 検証済みの一時ファイル, candidate: 公開先の候補 ]
+# 戻り値: []
+# 副作用: [ 候補名に空ファイルを作り、成功時は一時ファイルで置き換える ]
+# エラー: [ FileExistsError: 候補名が既に存在する時 ]
+# 補足: [ 同じ方式を使う書込み同士では、排他作成で既存ファイルを置き換えない ]
+# }
+def _claim_and_replace(temp: Path, candidate: Path) -> None:
+    with open(candidate, "xb"):
+        pass
+    try:
+        os.replace(temp, candidate)
+    except BaseException:
+        candidate.unlink(missing_ok=True)
+        raise
+
+
+# {
+# 責務: [ _exclusive_publish: 既存を上書きせずに、一時ファイルを候補名として公開する ]
+# 処理: [ 1: ハードリンクを試す, 2: ハードリンク非対応のファイルシステムでは排他作成＋置換へ切り替える, 3: 公開後に一時ファイルを消す ]
+# 引数: [ temp: 検証済みの一時ファイル, candidate: 公開先の候補 ]
+# 戻り値: []
+# 副作用: [ 候補名を作成し、一時ファイルを削除する ]
+# エラー: [ FileExistsError: 候補名が既に存在する時 ]
+# 補足: [ ハードリンクが使えない場合でも、既存の上書きを防ぐ保証は同じに保つ ]
+# }
+def _exclusive_publish(temp: Path, candidate: Path) -> None:
+    try:
+        os.link(temp, candidate)
+    except FileExistsError:
+        raise
+    except OSError:
+        _claim_and_replace(temp, candidate)
+        return
+    temp.unlink(missing_ok=True)
+
+
+# {
 # 責務: [ _publish_temp: 検証済みの一時ファイルを、衝突方針に従って完成名として公開する ]
-# 処理: [ 1: OVERWRITEなら置換する, 2: それ以外は既存を上書きしないリンクで公開する, 3: 同名が先に作られていたら方針に従って次の候補へ進むか、例外・スキップにする ]
+# 処理: [ 1: OVERWRITEなら置換する, 2: それ以外は既存を上書きしない方式で公開する, 3: 同名が先に作られていたら方針に従って次の候補へ進むか、例外・スキップにする ]
 # 引数: [ temp: 検証済みの一時ファイル, target: 希望する出力先, policy: 衝突時の方針, max_versions: 探す最大番号 ]
 # 戻り値: [ final: 公開した出力先、SKIP時はNone ]
 # エラー: [ FileExistsError: FAILで同名が存在する時、または空き番号が尽きた時 ]
 # 副作用: [ 公開に成功したら一時ファイルを削除する ]
-# 補足: [ 存在確認とリンクの間に別の書込みが入っても、既存ファイルを置き換えない ]
+# 補足: [ 存在確認と公開の間に別の書込みが入っても、既存ファイルを置き換えない ]
 # }
 def _publish_temp(
     temp: Path, target: Path, policy: ConflictPolicy, max_versions: int = 999
@@ -118,14 +157,13 @@ def _publish_temp(
             os.replace(temp, candidate)
             return candidate
         try:
-            os.link(temp, candidate)
+            _exclusive_publish(temp, candidate)
         except FileExistsError:
             if policy is ConflictPolicy.FAIL:
                 raise
             if policy is ConflictPolicy.SKIP:
                 return None
             continue
-        temp.unlink(missing_ok=True)
         return candidate
     raise FileExistsError(f"空いている名前が見つかりません: {target}")
 

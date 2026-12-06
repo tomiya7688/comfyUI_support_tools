@@ -8,75 +8,102 @@ sys.path.insert(0, str(MODULE_DIR))
 
 import completion_gate  # noqa: E402
 
+PASS = 0
+FAIL = 1
+
+
+def _patch_all(results: dict[str, int]):
+    """全検査を指定の戻り値でモック化する。結果が未指定の検査は0（PASS）にする。"""
+    names = {
+        "compile_check": "compile",
+        "quality_check": "quality",
+        "test_check": "tests",
+        "generated_docs_check": "docs",
+        "architecture_check": "architecture",
+        "upd_architecture_check": "upd",
+        "diff_check": "diff",
+    }
+    patches = {}
+    for attr, label in names.items():
+        returncode = results.get(attr, PASS)
+        patches[attr] = mock.patch.object(
+            completion_gate, attr, return_value=completion_gate.CheckResult(label, returncode)
+        )
+    return patches
+
 
 class CompletionGateTests(unittest.TestCase):
-    def test_stops_on_failed_check(self):
-        with mock.patch.object(completion_gate, "compile_check", return_value=completion_gate.CheckResult("compile", 1)), \
-             mock.patch.object(completion_gate, "quality_check") as quality, \
-             mock.patch.object(completion_gate, "test_check") as tests, \
-             mock.patch.object(completion_gate, "generated_docs_check") as docs, \
-             mock.patch.object(completion_gate, "architecture_check") as architecture, \
-             mock.patch.object(completion_gate, "upd_architecture_check") as upd, \
-             mock.patch.object(completion_gate, "diff_check") as diff:
-            self.assertEqual(completion_gate.main([]), 1)
-            quality.assert_not_called()
-            tests.assert_not_called()
-            docs.assert_not_called()
-            architecture.assert_not_called()
-            upd.assert_not_called()
-            diff.assert_not_called()
+    def _run_main(self, argv, results=None):
+        patches = _patch_all(results or {})
+        mocks = {}
+        started = []
+        try:
+            for attr, patch in patches.items():
+                mocks[attr] = patch.start()
+                started.append(patch)
+            exit_code = completion_gate.main(argv)
+        finally:
+            for patch in started:
+                patch.stop()
+        return exit_code, mocks
 
-    def test_skip_tests_still_runs_docs_architecture_and_diff(self):
-        with mock.patch.object(completion_gate, "compile_check", return_value=completion_gate.CheckResult("compile", 0)), \
-             mock.patch.object(completion_gate, "quality_check", return_value=completion_gate.CheckResult("quality", 0)) as quality, \
-             mock.patch.object(completion_gate, "test_check") as tests, \
-             mock.patch.object(completion_gate, "generated_docs_check", return_value=completion_gate.CheckResult("docs", 0)) as docs, \
-             mock.patch.object(completion_gate, "architecture_check", return_value=completion_gate.CheckResult("architecture", 0)) as architecture, \
-             mock.patch.object(completion_gate, "upd_architecture_check", return_value=completion_gate.CheckResult("upd", 0)) as upd, \
-             mock.patch.object(completion_gate, "diff_check", return_value=completion_gate.CheckResult("diff", 0)) as diff:
-            self.assertEqual(completion_gate.main(["--skip-tests"]), 0)
-            quality.assert_called_once()
-            tests.assert_not_called()
-            docs.assert_called_once()
-            architecture.assert_called_once()
-            upd.assert_called_once()
-            diff.assert_called_once()
+    def test_runs_all_checks_even_after_a_failure(self):
+        exit_code, mocks = self._run_main([], {"compile_check": FAIL})
+        self.assertEqual(exit_code, FAIL)
+        for attr in ("quality_check", "test_check", "generated_docs_check",
+                     "architecture_check", "upd_architecture_check", "diff_check"):
+            mocks[attr].assert_called_once()
 
-    def test_stops_when_generated_docs_are_stale(self):
-        with mock.patch.object(completion_gate, "compile_check", return_value=completion_gate.CheckResult("compile", 0)), \
-             mock.patch.object(completion_gate, "quality_check", return_value=completion_gate.CheckResult("quality", 0)), \
-             mock.patch.object(completion_gate, "test_check", return_value=completion_gate.CheckResult("tests", 0)), \
-             mock.patch.object(completion_gate, "generated_docs_check", return_value=completion_gate.CheckResult("docs", 1)), \
-             mock.patch.object(completion_gate, "architecture_check") as architecture, \
-             mock.patch.object(completion_gate, "upd_architecture_check") as upd, \
-             mock.patch.object(completion_gate, "diff_check") as diff:
-            self.assertEqual(completion_gate.main([]), 1)
-            architecture.assert_not_called()
-            upd.assert_not_called()
-            diff.assert_not_called()
+    def test_fails_when_generated_docs_are_stale(self):
+        exit_code, mocks = self._run_main([], {"generated_docs_check": FAIL})
+        self.assertEqual(exit_code, FAIL)
+        mocks["architecture_check"].assert_called_once()
+        mocks["diff_check"].assert_called_once()
 
-    def test_stops_on_architecture_violation(self):
-        with mock.patch.object(completion_gate, "compile_check", return_value=completion_gate.CheckResult("compile", 0)), \
-             mock.patch.object(completion_gate, "quality_check", return_value=completion_gate.CheckResult("quality", 0)), \
-             mock.patch.object(completion_gate, "test_check", return_value=completion_gate.CheckResult("tests", 0)), \
-             mock.patch.object(completion_gate, "generated_docs_check", return_value=completion_gate.CheckResult("docs", 0)), \
-             mock.patch.object(completion_gate, "architecture_check", return_value=completion_gate.CheckResult("architecture", 1)), \
-             mock.patch.object(completion_gate, "upd_architecture_check") as upd, \
-             mock.patch.object(completion_gate, "diff_check") as diff:
-            self.assertEqual(completion_gate.main([]), 1)
-            upd.assert_not_called()
-            diff.assert_not_called()
+    def test_fails_on_architecture_violation(self):
+        exit_code, mocks = self._run_main([], {"architecture_check": FAIL})
+        self.assertEqual(exit_code, FAIL)
+        mocks["upd_architecture_check"].assert_called_once()
 
-    def test_stops_on_upd_architecture_violation(self):
-        with mock.patch.object(completion_gate, "compile_check", return_value=completion_gate.CheckResult("compile", 0)), \
-             mock.patch.object(completion_gate, "quality_check", return_value=completion_gate.CheckResult("quality", 0)), \
-             mock.patch.object(completion_gate, "test_check", return_value=completion_gate.CheckResult("tests", 0)), \
-             mock.patch.object(completion_gate, "generated_docs_check", return_value=completion_gate.CheckResult("docs", 0)), \
-             mock.patch.object(completion_gate, "architecture_check", return_value=completion_gate.CheckResult("architecture", 0)), \
-             mock.patch.object(completion_gate, "upd_architecture_check", return_value=completion_gate.CheckResult("upd", 1)), \
-             mock.patch.object(completion_gate, "diff_check") as diff:
-            self.assertEqual(completion_gate.main([]), 1)
-            diff.assert_not_called()
+    def test_fails_on_upd_architecture_violation(self):
+        exit_code, mocks = self._run_main([], {"upd_architecture_check": FAIL})
+        self.assertEqual(exit_code, FAIL)
+        mocks["diff_check"].assert_called_once()
+
+    def test_passes_when_every_check_passes(self):
+        exit_code, mocks = self._run_main([])
+        self.assertEqual(exit_code, PASS)
+        mocks["test_check"].assert_called_once()
+
+    def test_skip_tests_does_not_run_test_check(self):
+        exit_code, mocks = self._run_main(["--skip-tests"])
+        self.assertEqual(exit_code, PASS)
+        mocks["test_check"].assert_not_called()
+        mocks["quality_check"].assert_called_once()
+        mocks["generated_docs_check"].assert_called_once()
+
+    def test_exception_in_a_check_is_counted_as_failure(self):
+        patches = _patch_all({})
+        patches["quality_check"] = mock.patch.object(
+            completion_gate, "quality_check", side_effect=OSError("missing interpreter")
+        )
+        started = []
+        try:
+            for patch in patches.values():
+                patch.start()
+                started.append(patch)
+            exit_code = completion_gate.main([])
+        finally:
+            for patch in started:
+                patch.stop()
+        self.assertEqual(exit_code, FAIL)
+
+    def test_zero_tracked_python_files_is_a_failure_not_a_pass(self):
+        with mock.patch.object(completion_gate, "tracked_python_files", return_value=[]), \
+             mock.patch.object(completion_gate, "run") as run:
+            result = completion_gate.compile_check()
+        self.assertNotEqual(result.returncode, 0)
+        run.assert_not_called()
 
 
 if __name__ == "__main__":

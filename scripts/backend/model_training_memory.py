@@ -44,7 +44,9 @@ def fp32_model_bytes(shapes: dict[str, tuple[int, ...]]) -> int:
 #   戻り値: [int: 必要なバイト数の見積もり]
 #   補足: [見積もりは256px・バッチ1の実測に基づく。解像度とバッチによる増え方は2乗・線形の仮定]
 # }
-def required_training_bytes(fp32_bytes: int, resolution: int, batch_size: int, use_8bit: bool) -> int:
+def required_training_bytes(
+    fp32_bytes: int, resolution: int, batch_size: int, use_8bit: bool
+) -> int:
     state_ratio = OPTIMIZER_STATE_RATIO_8BIT if use_8bit else OPTIMIZER_STATE_RATIO_FP32
     base = fp32_bytes * (1.0 + 1.0 + state_ratio)
     scale = (resolution / REFERENCE_RESOLUTION) ** 2 * batch_size

@@ -16,8 +16,10 @@ from comfyui_support_tools.shared.contracts.artifact_contracts import (
 )
 from comfyui_support_tools.shared.contracts.run_manifest import (
     PrivacyLevel,
+    Reproducibility,
     RunManifest,
 )
+from comfyui_support_tools.shared.run_recorder import RUN_SCHEMA_VERSION
 
 SUMMARY_MAX_CHARS = 80
 _OMITTED = "<omitted>"
@@ -80,3 +82,37 @@ def write_manifest(
     data = manifest_to_dict(manifest, privacy)
     payload = json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True).encode("utf-8")
     return atomic_write_bytes(target, payload, policy=policy, validate=validate_json)
+
+
+# 読み戻し時に必ず存在していなければならない項目名。
+REQUIRED_KEYS = (
+    "run_id",
+    "application_id",
+    "application_version",
+    "schema_version",
+    "started_at",
+    "finished_at",
+    "status",
+    "reproducibility",
+)
+
+
+# {
+# 責務: [ validate_manifest_dict: 読み戻したRunManifest辞書の必須項目と記録形式の版を確かめる ]
+# 処理: [ 1: 必須項目がすべてあるか確かめる, 2: 記録形式の版が対応する値か確かめる, 3: 再現性区分が既知の値か確かめる ]
+# 引数: [ data: JSONから読み戻した辞書 ]
+# 戻り値: [ data: 検証済みの辞書（そのまま返す） ]
+# 副作用: [ なし ]
+# エラー: [ ValueError: 必須項目の欠落、未対応の版、未知の再現性区分がある時 ]
+# 補足: [ 中身の意味までは見ず、契約との整合だけを確かめる ]
+# }
+def validate_manifest_dict(data: dict) -> dict:
+    missing = [key for key in REQUIRED_KEYS if key not in data]
+    if missing:
+        raise ValueError(f"必須項目がありません: {', '.join(missing)}")
+    if data["schema_version"] != RUN_SCHEMA_VERSION:
+        raise ValueError(f"未対応の記録形式の版です: {data['schema_version']}")
+    known = {member.value for member in Reproducibility}
+    if data["reproducibility"] not in known:
+        raise ValueError(f"未知の再現性区分です: {data['reproducibility']}")
+    return data

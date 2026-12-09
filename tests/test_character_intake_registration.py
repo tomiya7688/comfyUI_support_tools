@@ -70,7 +70,8 @@ def _register_in_process(
 
     CharacterProfileStore.save = delayed_save
     result_queue.put("ready")
-    if not start_event.wait(timeout=10):
+    # 子プロセスの起動は負荷で数秒以上かかるため、開始合図の待ち時間を10秒から60秒へ延ばす（正常時は合図で即座に進む）。
+    if not start_event.wait(timeout=60):
         result_queue.put("start-timeout")
         return
     try:

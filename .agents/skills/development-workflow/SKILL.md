@@ -1,13 +1,25 @@
 ---
 name: development-workflow
-description: Coordinate one comfyUI_support_tools Issue or existing PR across design, implementation, and review, with remote-first checks, concise context, explicit role handoffs, and merge safety. Use at the start of repository work or PR review.
+description: Drive one comfyUI_support_tools task from start to finish — design, implementation, evaluation, review, and merge safety — using the repository's one-cycle workflow. Use for any Issue, PR, or development request in this repository.
 ---
 
-# Development workflow
+# Development workflow (design → implementation → evaluation)
 
-1. Fetch the remote before deciding the next action. If it fails, report the unverified freshness and stop any decision that requires current remote state.
-2. Read [AGENTS.md](../../../AGENTS.md) and the [Japanese workflow](../../../doc/ワークフロー/ワークフロー.md) or [English workflow](../../../doc/ワークフロー/workflow.md).
-3. Inspect relevant open PRs first, then select one Issue or the existing PR. Work only within its scope.
-4. Load only the design, implementation, or review section needed for your assigned role. Use the handoff fields in the workflow; record shared duties separately from role-specific duties.
+This skill is the entry point. The canonical rules are in [the Japanese workflow](../../../doc/ワークフロー/ワークフロー.md) and [the English workflow](../../../doc/ワークフロー/workflow.md); this file only sets the order. Read the canonical file for each stage before doing that stage.
 
-The linked workflow is canonical. Do not duplicate or relax its safety gates here.
+## Procedure
+
+1. **Start.** Run `git fetch origin` before any decision. If it fails, report remote freshness as unverified. Check `git worktree list` and `git status`, preserve user changes, and inspect open PRs. Then pick one Issue (or the existing related PR). Read [AGENTS.md](../../../AGENTS.md) for routing. Record the acceptance criteria and exclusions.
+2. **Design.** Write or update the feature design doc under `doc/` in the same change as the implementation. Include purpose, scope, structure, processing flow, tests, and open questions. Record lasting decisions in an ADR. Stop exploring once the evidence is enough to implement safely.
+3. **Implement.** Work on a task branch, never on `main`/`master`. Read [the coding standards](../../../doc/コーディング規約.md) first. Change target code and matching tests, update Japanese and English docs together, and run the formatter for the changed files. Run `python tools/completion/completion_gate.py` before commit or PR. Stage explicit files only.
+4. **Evaluate.** For each acceptance criterion, mark it met / not met / unverified with evidence. Run targeted tests and the gate, and judge by exit code. Run GUI, external API, GPU, or real-backend checks when they apply; list what could not run as unverified. Record the result as one file in `doc/評価/<YYYY-MM-DD>-<target>.md`. If the same failure repeats twice, find the root cause once, then return to design or implementation and evaluate again from the start.
+5. **Commit and PR (every time, no waiting for instructions).** When evaluation passes and the gate exits 0: `git add` the named files only, commit on the task branch, push it, create or update the PR (Japanese body with Issue, changes, evaluation record link, unverified items). Report the commit hash, PR URL, CI result, and `pr_safety` result. Then merge every time when required CI succeeded, `pr_safety` reports no stop items, and the diff has no unintended changes; otherwise report the failed item. Never force-push, delete branches, or write to `main`/`master`.
+6. **Review and complete.** Review the latest PR head against the acceptance criteria. After fixes, re-review the new head; do not reuse older CI. Before merge, confirm required CI and unresolved reviews on the latest head, then run `python tools/completion/pr_safety.py <pr-number>`. Merge only a safe PR, then update the Issue and follow-ups.
+
+## Rules that do not bend
+
+- Never write implementation directly to `main`/`master`.
+- Never report "complete" for an item marked unverified; list it.
+- Keep Japanese and English docs in the same PR.
+- Do not merge on failed checks, unknown mergeability, conflicts, or unexpected diffs.
+- Do not force-push or delete branches without the user's confirmation.

@@ -296,7 +296,8 @@ class AIOriginClusteringTests(unittest.TestCase):
             stderr=subprocess.DEVNULL,
         )
         try:
-            deadline = time.monotonic() + 5
+            # 子プロセスの起動は負荷で数秒以上かかるため、マーカー待ちの上限を5秒から60秒へ延ばす（正常時はマーカー作成で即座に進む）。
+            deadline = time.monotonic() + 60
             while not marker.exists() and time.monotonic() < deadline:
                 time.sleep(0.01)
             self.assertTrue(marker.exists(), "子processが出力lockを取得できませんでした")

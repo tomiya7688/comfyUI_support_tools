@@ -14,6 +14,39 @@ One work cycle covers one Issue or an existing related PR. Design, implementatio
 
 Repeat these steps on a new work cycle, resumption, PR review, and merge decision. A fetch from a previous cycle is not a substitute. If fetching is unavailable, distinguish locally verified work from remote-dependent decisions in the handoff.
 
+## One-cycle procedure (design → implementation → evaluation)
+
+Every task passes through these five stages in order. At the end of each stage, record whether its exit condition was met. If it was not met, return to the previous stage.
+
+| Stage | Entry condition | Exit condition and where it is recorded |
+| --- | --- | --- |
+| 1. Start | The "Shared start" steps above are complete | A working note listing the Issue/PR, acceptance criteria, and exclusions, one per line |
+| 2. Design | Acceptance criteria are settled | The design is written in the matching feature design doc under `doc/` (purpose, scope, structure, processing flow, tests, open questions). Decisions with lasting rationale go in an ADR |
+| 3. Implementation | The design doc matches the intended change | Target code and matching tests are changed; formatting, static checks, and targeted tests pass. Japanese and English docs are updated in the same PR |
+| 4. Evaluation | Implementation is done and self-review is complete | Follow the evaluation steps below, gather evidence for each acceptance criterion, and record the result in `doc/評価/` |
+| 5. Completion | Evaluation shows every acceptance criterion is met | Do "Commit and PR (required every time)" below, then the review and merge steps ("Review and completion"), then update the Issue and follow-ups |
+
+### Evaluation steps
+
+1. **Check each acceptance criterion.** For each one, write "met", "not met", or "unverified", with evidence such as command results, output values, screens, or logs. Do not write "met" without evidence.
+2. **Run the automated checks.** Pass `python tools/completion/completion_gate.py` and run the targeted tests. Judge success by exit code, not by matching output text.
+3. **Separate what needs real execution.** When GUI, external API, GPU, or a real backend is involved, run it for real. Record anything that could not be run as "unverified" with the reason; do not call it complete.
+4. **Record the evaluation.** Write one evaluation per file at `doc/評価/<YYYY-MM-DD>-<target>.md`. Include when and what was checked, the data and procedure used, the result, the judgment (pass or return), and the unverified items.
+5. **Returning on failure.** If the same failure occurs twice, identify the root cause once before further fixes. If the error is in the spec, return to design; if in the code, return to implementation; then rerun evaluation from the start.
+
+### Commit and PR (required every time)
+
+When every acceptance criterion is met in evaluation and the completion gate exits with 0, do the following every time, without waiting for the user's instruction.
+
+1. Run `git add` naming each changed file. Do not include untracked user data, unrelated diffs, or changes the user has kept pending.
+2. Commit on the task branch. End the commit message with the author line that the repository's rules require. Never commit directly to `main`/`master`.
+3. Push the task branch. Create a PR if none exists; otherwise update the existing PR. Write the PR body in Japanese, with the Issue, the changes, links to the evaluation record in `doc/評価/`, and any unverified items.
+4. On the latest PR head, confirm required CI, then run `python tools/completion/pr_safety.py <PR number>`.
+5. **Merge every time.** When all three hold — required CI succeeded, `pr_safety` reports no stop items, and the diff has no unintended changes — merge that PR. If any one fails, do not merge; list the failed item and the reason in the completion report. Wait for CI to finish and check its result before deciding; do not start other work in the meantime.
+6. The completion report includes the commit hash, the PR number and URL, the CI result, and the `pr_safety` result.
+
+Prohibited: force pushes, deleting branches, and writing directly to `main`/`master`. If one of these is needed, do not run it; report the reason and the operation required. If pushing or PR creation is impossible for lack of authentication or permission, record the reason in the completion report and treat the step as not done.
+
 ## Shared and individual responsibilities
 
 Every contributor must confirm the Issue scope and primary sources, protect user data, avoid unrelated changes, distinguish verified from unverified results, keep Japanese and English docs in sync, and leave a handoff. These duties remain even when working alone.

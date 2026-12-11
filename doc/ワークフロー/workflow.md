@@ -41,8 +41,8 @@ When every acceptance criterion is met in evaluation and the completion gate exi
 1. Run `git add` naming each changed file. Do not include untracked user data, unrelated diffs, or changes the user has kept pending.
 2. Commit on the task branch. End the commit message with the author line that the repository's rules require. Never commit directly to `main`/`master`.
 3. Push the task branch. Create a PR if none exists; otherwise update the existing PR. Write the PR body in Japanese, with the Issue, the changes, links to the evaluation record in `doc/評価/`, and any unverified items.
-4. On the latest PR head, confirm required CI, then run `python tools/completion/pr_safety.py <PR number>`.
-5. **Merge every time.** When all three hold — required CI succeeded, `pr_safety` reports no stop items, and the diff has no unintended changes — merge that PR. If any one fails, do not merge; list the failed item and the reason in the completion report. Wait for CI to finish and check its result before deciding; do not start other work in the meantime.
+4. On the latest PR head, wait for required CI to finish and confirm its result. Do not merge yet.
+5. **Merge every time, after review.** Once the review in "Review and completion" below has cleared every finding on the latest head, run `python tools/completion/pr_safety.py <PR number>`. When all three hold — required CI succeeded, `pr_safety` reports no stop items, and the diff has no unintended changes — merge that PR. If any one fails, do not merge; list the failed item and the reason in the completion report. Wait for CI to finish and check its result before deciding; do not start other work in the meantime.
 6. The completion report includes the commit hash, the PR number and URL, the CI result, and the `pr_safety` result.
 
 Prohibited: force pushes, deleting branches, and writing directly to `main`/`master`. If one of these is needed, do not run it; report the reason and the operation required. If pushing or PR creation is impossible for lack of authentication or permission, record the reason in the completion report and treat the step as not done.
@@ -88,7 +88,7 @@ Implementation is split across subagents by the lead agent (user instruction, 20
 
 The reviewer first fetches current remote and latest PR head, then compares the Issue acceptance criteria to the diff. Check omissions, unexpected files, standard violations, regressions, security/secrets, third-party licenses, bilingual docs, and insufficient tests. Findings cite file/location, impact, and evidence or reproduction. After fixes, review the same PR at its new head; do not reuse CI success from an older head.
 
-Before merge, confirm required CI and unresolved reviews on the latest head and run `python tools/completion/pr_safety.py <pr-number>`. Stop for conflict, unknown mergeability, failed required checks, unexpected diff, or repo/base/head mismatch. Merge only a safe completed PR, then update Issue and follow-ups. Begin the next cycle with another fetch.
+Merge only after this review, never before it: once every finding on the latest head is resolved, confirm required CI and unresolved reviews on that head and run `python tools/completion/pr_safety.py <pr-number>`. Stop for conflict, unknown mergeability, failed required checks, unexpected diff, or repo/base/head mismatch. Merge only a safe completed PR, then update Issue and follow-ups. Begin the next cycle with another fetch.
 
 ## Context reduction
 

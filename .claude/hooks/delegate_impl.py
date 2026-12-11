@@ -4,6 +4,13 @@
 拒否は permissionDecision "deny" の JSON を返す。通す時と例外・不正な入力は、何も出力せず終了コード0。
 """
 
+# {
+#   責務: [
+#     delegate_impl: 主担当のソース編集と、モデル未指定のサブエージェント起動を拒否するフック
+#   ]
+#   フィールド: []
+# }
+
 import json
 import os
 import re
@@ -26,7 +33,7 @@ EDIT_REASON = (
     'Agent ツールで subagent_type="implementer"(haiku、基本)、難しい実装は "implementer-sonnet"、'
     '設計をまたぐ難所は "implementer-opus" に、対象ファイル・変更内容・検証コマンドを渡して書かせてください。'
     "Bash などで回り込んで書かないでください。"
-    '呼び出し例: Agent(subagent_type="implementer", description="…", prompt="対象ファイル: … / 変更内容: … / 検証コマンド: …")'
+    '呼び出し例: Agent(subagent_type="implementer", model="haiku", description="…", prompt="対象ファイル: … / 変更内容: … / 検証コマンド: …")'
 )
 AGENT_REASON = (
     "[delegate_impl] サブエージェントのモデルが指定されていません。model を指定して呼び直してください。"
@@ -36,10 +43,21 @@ AGENT_REASON = (
 
 
 # {
-#   "責務": {"normalize": "パスを比較できる形にそろえる"},
-#   "処理": ["相対パスを基準フォルダに結合する", "区切り文字と .. を整理する", "実体パスに直し、大文字小文字をそろえる"],
-#   "引数": {"path": "対象のパス", "cwd": "相対パスの基準フォルダ"},
-#   "戻り値": {"normalized": "正規化した絶対パス"}
+#   責務: [
+#     normalize: パスを比較できる形にそろえる
+#   ]
+#   処理: [
+#     1: 相対パスを基準フォルダに結合する
+#     2: 区切り文字と .. を整理する
+#     3: 実体パスに直し、大文字小文字をそろえる
+#   ]
+#   引数: [
+#     path: 対象のパス
+#     cwd: 相対パスの基準フォルダ
+#   ]
+#   戻り値: [
+#     normalized: 正規化した絶対パス
+#   ]
 # }
 def normalize(path, cwd=""):
     joined = path if os.path.isabs(path) else os.path.join(cwd, path)
@@ -47,10 +65,20 @@ def normalize(path, cwd=""):
 
 
 # {
-#   "責務": {"relative_inside": "パスがフォルダの下にある場合に、そこからの相対部分を返す"},
-#   "処理": ["基準フォルダを正規化する", "前方一致を区切り文字込みで判定する"],
-#   "引数": {"target": "正規化済みの対象パス", "base": "基準フォルダ"},
-#   "戻り値": {"relative": "フォルダの下なら相対パス、違えば None"}
+#   責務: [
+#     relative_inside: パスがフォルダの下にある場合に、そこからの相対部分を返す
+#   ]
+#   処理: [
+#     1: 基準フォルダを正規化する
+#     2: 前方一致を区切り文字込みで判定する
+#   ]
+#   引数: [
+#     target: 正規化済みの対象パス
+#     base: 基準フォルダ
+#   ]
+#   戻り値: [
+#     relative: フォルダの下なら相対パス、違えば None
+#   ]
 # }
 def relative_inside(target, base):
     prefix = normalize(base).rstrip(os.sep) + os.sep
@@ -58,20 +86,36 @@ def relative_inside(target, base):
 
 
 # {
-#   "責務": {"home_dir": "利用者のホームフォルダを返す"},
-#   "処理": ["USERPROFILE を優先し、無ければ ~ を展開する"],
-#   "引数": {},
-#   "戻り値": {"home": "ホームフォルダのパス"}
+#   責務: [
+#     home_dir: 利用者のホームフォルダを返す
+#   ]
+#   処理: [
+#     1: USERPROFILE を優先し、無ければ ~ を展開する
+#   ]
+#   引数: []
+#   戻り値: [
+#     home: ホームフォルダのパス
+#   ]
 # }
 def home_dir():
     return os.environ.get("USERPROFILE") or os.path.expanduser("~")
 
 
 # {
-#   "責務": {"is_exempt": "主担当でも編集してよい場所かを判定する"},
-#   "処理": ["プロジェクト外の一時フォルダの下なら許可する", "ホームの .claude の下なら許可する", ".claude/worktrees の下は許可しない"],
-#   "引数": {"target": "正規化済みの対象パス"},
-#   "戻り値": {"exempt": "許可する場所なら True"}
+#   責務: [
+#     is_exempt: 主担当でも編集してよい場所かを判定する
+#   ]
+#   処理: [
+#     1: プロジェクト外の一時フォルダの下なら許可する
+#     2: ホームの .claude の下なら許可する
+#     3: .claude/worktrees の下は許可しない
+#   ]
+#   引数: [
+#     target: 正規化済みの対象パス
+#   ]
+#   戻り値: [
+#     exempt: 許可する場所なら True
+#   ]
 # }
 def is_exempt(target):
     scratch = [SCRATCH_DIR, os.environ.get("TEMP"), os.environ.get("TMP")]
@@ -83,7 +127,9 @@ def is_exempt(target):
     # プロジェクト自体が一時フォルダの下にある場合は、その中を一時ファイル扱いにしない
     project = os.environ.get("CLAUDE_PROJECT_DIR")
     in_project = bool(project) and relative_inside(target, project) is not None
-    if not in_project and any(base and relative_inside(target, base) is not None for base in scratch):
+    if not in_project and any(
+        base and relative_inside(target, base) is not None for base in scratch
+    ):
         return True
 
     relative = relative_inside(target, os.path.join(home_dir(), ".claude"))
@@ -91,15 +137,28 @@ def is_exempt(target):
         return False
     # worktree の中身はプロジェクトのソースなので、設定フォルダ扱いにしない
     parts = relative.split(os.sep)
-    in_worktree = parts[0] == "worktrees" or any(pair == (".claude", "worktrees") for pair in zip(parts, parts[1:]))
+    in_worktree = parts[0] == "worktrees" or any(
+        parts[i : i + 2] == [".claude", "worktrees"] for i in range(len(parts))
+    )
     return not in_worktree
 
 
 # {
-#   "責務": {"check_edit": "規則1(主担当のソースコード編集)を判定する"},
-#   "処理": ["サブエージェントの呼び出しは通す", "対象パスの拡張子を確かめる", "除外する場所でなければ拒否する"],
-#   "引数": {"data": "フックの入力全体", "tool_input": "ツールの入力"},
-#   "戻り値": {"reason": "拒否する場合は理由、通す場合は None"}
+#   責務: [
+#     check_edit: 規則1(主担当のソースコード編集)を判定する
+#   ]
+#   処理: [
+#     1: サブエージェントの呼び出しは通す
+#     2: 対象パスの拡張子を確かめる
+#     3: 除外する場所でなければ拒否する
+#   ]
+#   引数: [
+#     data: フックの入力全体
+#     tool_input: ツールの入力
+#   ]
+#   戻り値: [
+#     reason: 拒否する場合は理由、通す場合は None
+#   ]
 # }
 def check_edit(data, tool_input):
     if data.get("agent_id"):
@@ -115,10 +174,19 @@ def check_edit(data, tool_input):
 
 
 # {
-#   "責務": {"read_frontmatter": "エージェント定義の frontmatter を読む"},
-#   "処理": ["先頭の --- から次の --- までを取り出す", "字下げのない key: value を辞書にする"],
-#   "引数": {"path": "定義ファイルのパス"},
-#   "戻り値": {"fields": "frontmatter の項目。無ければ空の辞書"}
+#   責務: [
+#     read_frontmatter: エージェント定義の frontmatter を読む
+#   ]
+#   処理: [
+#     1: 先頭の --- から次の --- までを取り出す
+#     2: 字下げのない key: value を辞書にする
+#   ]
+#   引数: [
+#     path: 定義ファイルのパス
+#   ]
+#   戻り値: [
+#     fields: frontmatter の項目。無ければ空の辞書
+#   ]
 # }
 def read_frontmatter(path):
     with open(path, encoding="utf-8-sig", errors="replace") as handle:
@@ -136,13 +204,25 @@ def read_frontmatter(path):
 
 
 # {
-#   "責務": {"find_definition": "指定した型のエージェント定義を探す"},
-#   "処理": ["プロジェクト、利用者の順に agents フォルダを調べる", "frontmatter の name の一致を優先し、次にファイル名の一致を使う"],
-#   "引数": {"name": "subagent_type の値", "cwd": "プロジェクトのフォルダ"},
-#   "戻り値": {"fields": "見つかった定義の frontmatter。無ければ None"}
+#   責務: [
+#     find_definition: 指定した型のエージェント定義を探す
+#   ]
+#   処理: [
+#     1: CLAUDE_PROJECT_DIR(無ければ cwd)、利用者の順に agents フォルダを調べる
+#     2: frontmatter の name の一致を優先し、次にファイル名の一致を使う
+#   ]
+#   引数: [
+#     name: subagent_type の値
+#     cwd: CLAUDE_PROJECT_DIR が無い場合の基準フォルダ
+#   ]
+#   戻り値: [
+#     fields: 見つかった定義の frontmatter。無ければ None
+#   ]
 # }
 def find_definition(name, cwd):
-    roots = ([cwd] if cwd else []) + [home_dir()]
+    # cwd はサブフォルダに移ることがあるため、プロジェクトの根を指す環境変数を優先する
+    project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+    roots = ([project] if project else []) + [home_dir()]
     for root in roots:
         folder = os.path.join(root, ".claude", "agents")
         if not os.path.isdir(folder):
@@ -162,10 +242,21 @@ def find_definition(name, cwd):
 
 
 # {
-#   "責務": {"check_agent": "規則2(サブエージェントのモデル指定)を判定する"},
-#   "処理": ["model 指定、fork、プラグインの型は通す", "汎用の型は拒否する", "定義ファイルがあって model が無ければ拒否する"],
-#   "引数": {"data": "フックの入力全体", "tool_input": "ツールの入力"},
-#   "戻り値": {"reason": "拒否する場合は理由、通す場合は None"}
+#   責務: [
+#     check_agent: 規則2(サブエージェントのモデル指定)を判定する
+#   ]
+#   処理: [
+#     1: model 指定、fork、プラグインの型は通す
+#     2: 汎用の型は拒否する
+#     3: 定義ファイルがあって model が無ければ拒否する
+#   ]
+#   引数: [
+#     data: フックの入力全体
+#     tool_input: ツールの入力
+#   ]
+#   戻り値: [
+#     reason: 拒否する場合は理由、通す場合は None
+#   ]
 # }
 def check_agent(data, tool_input):
     if tool_input.get("model"):
@@ -183,11 +274,23 @@ def check_agent(data, tool_input):
 
 
 # {
-#   "責務": {"main": "フックの入力を読み、拒否する場合だけ JSON を出力する"},
-#   "処理": ["利用者の逃げ道の環境変数を確認する", "利用者側に同じフックがあれば任せる", "stdin を UTF-8 の JSON として読む", "ツールに応じた規則で判定する", "拒否の理由があれば出力する"],
-#   "引数": {},
-#   "戻り値": [],
-#   "副作用": {"stdout": "拒否する場合に permissionDecision の JSON を書く"}
+#   責務: [
+#     main: フックの入力を読み、拒否する場合だけ JSON を出力する
+#   ]
+#   処理: [
+#     1: 利用者の逃げ道の環境変数を確認する
+#     2: 利用者側に同じフックがあれば任せる
+#     3: stdin を UTF-8 の JSON として読む
+#     4: ツールに応じた規則で判定する
+#     5: 拒否の理由があれば出力する
+#   ]
+#   引数: []
+#   戻り値: [
+#     result: なし
+#   ]
+#   副作用: [
+#     stdout: 拒否する場合に permissionDecision の JSON を書く
+#   ]
 # }
 def main():
     if os.environ.get("CLAUDE_ALLOW_DIRECT_IMPL") == "1":
@@ -222,6 +325,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        # フック自体の不具合で作業を止めない
-        pass
+    except Exception as error:
+        # フック自体の不具合で作業を止めない。原因は型名だけを残す
+        sys.stderr.write("[delegate_impl] check skipped: " + type(error).__name__ + "\n")

@@ -75,3 +75,13 @@ In this repository (`tomiya7688/comfyUI_support_tools`), the user has pre-author
 If any condition fails (gate failure, CI failure, a pr_safety stop, a conflict, or an unexpected diff), do not approve or merge. Report the reason to the user. Never disable tests or bypass checks.
 
 **Excluded (needs confirmation):** writing directly to `main`/`master`, force pushes, and deleting branches.
+
+## サブエージェントのモデル配分
+<!-- model-tier -->
+
+- この節は、担当の使い分けに関する他の記述より優先する。
+- haiku（`implementer`、基本）: 通常の実装・レビュー・調査。ファイル数が多いだけの作業も haiku。
+- sonnet（`implementer-sonnet`）: 複雑な設計や判断。haiku が同じ作業で2回失敗した場合。
+- opus は使わない（このプロジェクトでは不要。ユーザー指示 2026-12-11）。
+- 使用量を抑える: 実装以外は直接の1〜2回の操作で済むならサブエージェントを起動しない。同じ調査を重ねて頼まない。依頼文は対象と返答の上限を絞る。
+- このプロジェクトの基準: 標準。呼び出し回数の目安 haiku 80 / sonnet 18。通常の実装・レビュー・調査は haiku、非常に複雑な作業だけ sonnet。

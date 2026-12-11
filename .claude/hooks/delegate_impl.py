@@ -30,14 +30,14 @@ SCRATCH_DIR = None
 
 EDIT_REASON = (
     "[delegate_impl] 主担当はソースコードを直接編集できません。"
-    'Agent ツールで subagent_type="implementer"(haiku、基本)、難しい実装は "implementer-sonnet"、'
-    '設計をまたぐ難所は "implementer-opus" に、対象ファイル・変更内容・検証コマンドを渡して書かせてください。'
+    'Agent ツールで subagent_type="implementer"(haiku、基本)。このプロジェクトで非常に複雑な作業だけ "implementer-sonnet" を使います。'
+    '対象ファイル・変更内容・検証コマンドを渡して書かせてください。opus は使いません。'
     "Bash などで回り込んで書かないでください。"
     '呼び出し例: Agent(subagent_type="implementer", model="haiku", description="…", prompt="対象ファイル: … / 変更内容: … / 検証コマンド: …")'
 )
 AGENT_REASON = (
     "[delegate_impl] サブエージェントのモデルが指定されていません。model を指定して呼び直してください。"
-    '基本は "haiku"、高度な作業は "sonnet" か "opus" です。'
+    '基本は "haiku"、このプロジェクトで非常に複雑な作業だけ "sonnet" です。opus は使いません。'
     '呼び出し例: Agent(subagent_type="general-purpose", model="haiku", …)'
 )
 

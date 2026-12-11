@@ -78,7 +78,7 @@ Before PR, self-review acceptance coverage, diff scope, JSON-like declaration co
 Implementation is split across subagents by the lead agent (user instruction, 2026-12-11). For read-only investigation, follow the "Using subagents" section in [AGENTS.md](../../AGENTS.md).
 
 1. Split work into small changes that can be verified independently: one feature, or a group of files that do not depend on each other. Never let two subagents edit the same file at once.
-2. The default model is `haiku`. Use `sonnet` for design decisions, hard bug fixes, and checks that span several places. Use `opus` only for tasks that need advanced judgment.
+2. The default model is `haiku`. Use `sonnet` only for a task that is very complex in this project; most work does not need it. Do not use `opus` in this project.
 3. Make each request self-contained: target files, acceptance criteria, the verification commands to run, and the required output format and size limit.
 4. The lead agent checks each returned result against the diff and the verification output before accepting it. Do not skip this check because the subagent reported success.
 5. A subagent must not start another subagent (no nesting). Review-only AIs must not edit code.

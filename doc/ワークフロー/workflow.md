@@ -73,6 +73,17 @@ Use an Issue-specific branch, never edit `main`/`master` directly. Read the [cod
 
 Before PR, self-review acceptance coverage, diff scope, JSON-like declaration comments, error handling, dependencies/licenses, meaningful tests, bilingual docs, secrets, and user-data inclusion. Do not commit or open a PR if `python tools/completion/completion_gate.py` fails. Stage explicit target files only. Write the PR body in Japanese with its Issue, changes, validation results, and unverified/deferred items.
 
+### Subagent-driven implementation (standing policy)
+
+Implementation is split across subagents by the lead agent (user instruction, 2026-12-11). For read-only investigation, follow the "Using subagents" section in [AGENTS.md](../../AGENTS.md).
+
+1. Split work into small changes that can be verified independently: one feature, or a group of files that do not depend on each other. Never let two subagents edit the same file at once.
+2. The default model is `haiku`. Use `sonnet` for design decisions, hard bug fixes, and checks that span several places. Use `opus` only for tasks that need advanced judgment.
+3. Make each request self-contained: target files, acceptance criteria, the verification commands to run, and the required output format and size limit.
+4. The lead agent checks each returned result against the diff and the verification output before accepting it. Do not skip this check because the subagent reported success.
+5. A subagent must not start another subagent (no nesting). Review-only AIs must not edit code.
+6. A small task that takes only a few tool calls may be done directly by the lead agent. Do not split work when the cost of starting a subagent exceeds the work itself.
+
 ## Review and completion
 
 The reviewer first fetches current remote and latest PR head, then compares the Issue acceptance criteria to the diff. Check omissions, unexpected files, standard violations, regressions, security/secrets, third-party licenses, bilingual docs, and insufficient tests. Findings cite file/location, impact, and evidence or reproduction. After fixes, review the same PR at its new head; do not reuse CI success from an older head.

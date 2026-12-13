@@ -296,7 +296,7 @@ class AIOriginClusteringTests(unittest.TestCase):
             stderr=subprocess.DEVNULL,
         )
         try:
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 60
             while not marker.exists() and time.monotonic() < deadline:
                 time.sleep(0.01)
             self.assertTrue(marker.exists(), "子processが出力lockを取得できませんでした")

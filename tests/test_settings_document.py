@@ -72,7 +72,6 @@ class SettingsDocumentTests(TestCase):
             "YouTubeDownloaderTab",
             "VideoReencoderTab",
             "StaticSpecTab",
-            "DocstringAuditTab",
             "DependencyStatusTab",
             "OllamaPromptTab",
             "ToukaEnhancerTab",

@@ -73,11 +73,6 @@ classDiagram
         +check_commands()
         +check_api()
     }
-    class DocstringAuditor {
-        +audit_file()
-        +audit()
-        +write_report()
-    }
     class EmbeddedRandomImage {
         +__init__()
         +queue_settings_update()
@@ -320,15 +315,6 @@ classDiagram
         +run()
     }
     ttk.Frame <|-- DependencyStatusTab
-    class DocstringAuditTab {
-        +__init__()
-        +_build()
-        +_choose()
-        +settings()
-        +start()
-        +run()
-    }
-    ttk.Frame <|-- DocstringAuditTab
     class DuplicateLineDeleteTab {
         +__init__()
         +_refresh_preset_choices()
@@ -962,8 +948,6 @@ classDiagram
     class CivitaiLoraVersionMetadata {
     }
     class CivitaiPreviewImage {
-    }
-    class DocstringAuditSettings {
     }
     class DuplicateLineDeleteSettings {
         +from_preset()

@@ -34,7 +34,6 @@ STABLE_SETTINGS_IDS = {
     "YouTubeDownloaderTab": "video.youtube_download",
     "VideoReencoderTab": "video.reencode",
     "StaticSpecTab": "developer.static_spec",
-    "DocstringAuditTab": "developer.docstring_audit",
     "DependencyStatusTab": "developer.dependency_status",
     "OllamaPromptTab": "prompt.ollama",
     "ToukaEnhancerTab": "image.touka_enhancer",

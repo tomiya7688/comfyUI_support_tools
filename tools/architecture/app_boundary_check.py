@@ -13,6 +13,15 @@ from pathlib import Path
 
 FORBIDDEN_IMPORT_PREFIXES = ("nuno", "modules", "webui")
 PYTHON_COMMANDS = {"python", "python3", "py", "python.exe", "pythonw.exe"}
+# sys.path へ追加する呼び出し（ARCH006）と、シェル文字列で起動する呼び出し（os.system・os.popen）
+SYS_PATH_CALLS = frozenset(
+    {"sys.path.insert", "sys.path.append", "sys.path.extend", "site.addsitedir"}
+)
+SHELL_CALLS = frozenset({"os.system", "os.popen"})
+# シェル文字列の区切り（&& || ; | &）。区切りの後ろのコマンドも起動として見るために使う
+_SHELL_SEPARATOR = re.compile(r"&&|\|\||;|\||&")
+# venv・site-packages の目印。区切り（/ か \）や先頭・末尾で挟まれた語だけを数える
+VENV_PATH_MARKER = re.compile(r"(^|[\\/])(\.?venv|site-packages)([\\/]|$)", re.IGNORECASE)
 # venv や実行環境の Python を指すパスの目印（パスの部品として現れる時だけ数える）
 PYTHON_EXECUTABLE_NAMES = frozenset({"python.exe", "pythonw.exe"})
 # 「bin」「Scripts」の直下にある Python 本体の名前（python・python3・python3.11・pythonw など）
@@ -489,10 +498,10 @@ def _scan(node: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]
 
 # {
 #   責務: [_is_shell_command_with_python: シェル経由の起動で、直書きのコマンドの先頭の語が Python のパスかを判定する]
-#   処理: [1: shell=True の引数があるか調べる, 2: 先頭の引数が文字列の定数か調べる, 3: その先頭の語が区切りを含むパスで、Python の実行ファイルなら真]
+#   処理: [1: shell=True の引数があるか調べる, 2: 先頭の引数が文字列の定数か調べる, 3: 各部分の先頭の語のうち、区切りを含むパスで Python の実行ファイルのものがあれば真]
 #   引数: [node: 起動の呼び出しの構文ノード]
 #   戻り値: [bool: シェル経由で Python のパスを起動するコマンドなら真]
-#   補足: [変数に入れたコマンドの文字列は、ここでは見ない（既知の制限）。引数として渡す普通の文字列まで危険にしないため、起動の引数ではなく shell=True の直書きだけを見る]
+#   補足: [変数に入れたコマンドの文字列は、ここでは見ない（既知の制限）。引数として渡す普通の文字列まで危険にしないため、起動の引数ではなく shell=True の直書きだけを見る。cd・env の後続や && の後ろの起動も見る]
 # }
 def _is_shell_command_with_python(node: ast.Call) -> bool:
     shell = any(
@@ -506,15 +515,11 @@ def _is_shell_command_with_python(node: ast.Call) -> bool:
     command = node.args[0]
     if not (isinstance(command, ast.Constant) and isinstance(command.value, str)):
         return False
-    # 引用符で囲んだ空白入りのパスを1語として扱う（posix=False で引用符と区切りの\を残す）
-    try:
-        tokens = shlex.split(command.value, posix=False)
-    except ValueError:
-        tokens = command.value.split()
     # 先頭の語が区切りを含むパスの時だけ調べる。「python.exe was not found」のような文は、実行ファイルのパスではない
-    if not tokens or not ("/" in tokens[0] or "\\" in tokens[0]):
-        return False
-    return is_python_path_text([tokens[0].strip("\"'")])
+    return any(
+        ("/" in head or "\\" in head) and is_python_path_text([head])
+        for head in _shell_command_heads(command.value)
+    )
 
 
 # {
@@ -1593,7 +1598,88 @@ def references_any(node: ast.AST, names: set[str]) -> bool:
 
 
 # {
-#   責務: [scan_source: 1つのソースを解析し、境界の違反（ARCH000〜ARCH005）を見つける]
+#   責務: [is_venv_sys_path_call: sys.path への追加・site.addsitedir が別環境の venv や site-packages を指すかを判定する]
+#   処理: [1: 呼び出し先が sys.path への追加か site.addsitedir かを見る, 2: 引数の文字列の定数に区切り付きの venv・site-packages の目印があるかを見る]
+#   引数: [node: 呼び出しの構文ノード]
+#   戻り値: [bool: venv・site-packages を指す追加なら真]
+#   補足: [__file__ など自アプリの場所だけを追加する呼び出しは、目印が無いので違反にしない]
+# }
+def is_venv_sys_path_call(node: ast.Call) -> bool:
+    if _name(node.func) not in SYS_PATH_CALLS:
+        return False
+    for argument in [*node.args, *(keyword.value for keyword in node.keywords)]:
+        for sub in ast.walk(argument):
+            if (
+                isinstance(sub, ast.Constant)
+                and isinstance(sub.value, str)
+                and VENV_PATH_MARKER.search(sub.value)
+            ):
+                return True
+    return False
+
+
+# {
+#   責務: [_shell_command_heads: シェル文字列の各部分（&& || ; | & で区切った単位）で実行されるコマンドの先頭の語を返す]
+#   処理: [1: 区切り記号で分ける, 2: 各部分を引用符を残して語に分ける, 3: 先頭の cd（/d と移動先）と env（オプションと NAME=値）を読み飛ばす, 4: 残った先頭の語を引用符を外して集める]
+#   引数: [command: シェル文字列]
+#   戻り値: [list[str]: 各部分の先頭の語の一覧（実行されるコマンドが無い部分は含めない）]
+#   補足: [区切りは引用符の内外を区別せず分ける（引用符内の区切りでの過検出は小さいとみなす）。変数に入った文字列は対象外（既知の限界）]
+# }
+def _shell_command_heads(command: str) -> list[str]:
+    heads: list[str] = []
+    for part in _SHELL_SEPARATOR.split(command):
+        try:
+            tokens = shlex.split(part, posix=False)
+        except ValueError:
+            tokens = part.split()
+        # cd の移動先と env の前置きは実行されるコマンドではないので読み飛ばす
+        while tokens:
+            word = tokens[0].lower()
+            if word == "cd":
+                tokens = tokens[1:]
+                if tokens and tokens[0].lower() == "/d":
+                    tokens = tokens[1:]
+                tokens = tokens[1:]
+            elif word == "env":
+                tokens = tokens[1:]
+                while tokens and (tokens[0].startswith("-") or "=" in tokens[0]):
+                    tokens = tokens[1:]
+            else:
+                break
+        if tokens:
+            heads.append(tokens[0].strip("\"'"))
+    return heads
+
+
+# {
+#   責務: [shell_python_kind: os.system・os.popen・shell=True の文字列で実行される Python の起動かを判定する]
+#   処理: [1: 呼び出しの先頭引数が文字列の定数かを見る, 2: 各部分の先頭の語を集める, 3: いずれかが PATH の Python 名なら PATH、区切りを含む Python のパスなら runtime を返す]
+#   引数: [node: 呼び出しの構文ノード]
+#   戻り値: [str | None: "PATH" か "runtime"。該当しなければ None]
+#   補足: [変数に入った文字列や f 文字列は対象外（既知の限界）。PATH を runtime より優先する]
+# }
+def shell_python_kind(node: ast.Call) -> str | None:
+    shell_call = _name(node.func) in SHELL_CALLS or any(
+        keyword.arg == "shell"
+        and isinstance(keyword.value, ast.Constant)
+        and keyword.value.value is True
+        for keyword in node.keywords
+    )
+    if not shell_call or not node.args:
+        return None
+    command = node.args[0]
+    if not (isinstance(command, ast.Constant) and isinstance(command.value, str)):
+        return None
+    heads = _shell_command_heads(command.value)
+    if any(head.lower() in PYTHON_COMMANDS for head in heads):
+        return "PATH"
+    if any(("/" in head or "\\" in head) and is_python_path_text([head]) for head in heads):
+        return "runtime"
+    return None
+
+
+# {
+#   責務: [scan_source: 1つのソースを解析し、境界の違反（ARCH000〜ARCH006）を見つける]
 #   処理: [1: 構文木を作る, 2: import・起動・PATH の Python を規則ごとに見る, 3: 実行コードでは venv の Python の起動経路を範囲ごとに追う]
 #   引数: [path: 解析するファイルの相対パス（scripts/ の下かで規則の対象が変わる）, source: ソースの文字列]
 #   戻り値: [list[Violation]: 見つけた違反の一覧（違反が無ければ空）]
@@ -1648,6 +1734,36 @@ def scan_source(path: str, source: str) -> list[Violation]:
 
         if isinstance(node, ast.Call):
             called = _name(node.func)
+            if runtime_scope and is_venv_sys_path_call(node):
+                violations.append(
+                    Violation(
+                        path,
+                        node.lineno,
+                        "ARCH006",
+                        "sys.path or site must not include another app's venv or site-packages; use its API",
+                    )
+                )
+            if runtime_scope:
+                kind = shell_python_kind(node)
+                # subprocess の shell=True で venv の Python を指す場合は ARCH005（経路の追跡）が既に扱うので、重複させない
+                if kind == "PATH":
+                    violations.append(
+                        Violation(
+                            path,
+                            node.lineno,
+                            "ARCH003",
+                            "PATH Python shell command is forbidden; launch a packaged exe or use an API",
+                        )
+                    )
+                elif kind == "runtime" and called in SHELL_CALLS:
+                    violations.append(
+                        Violation(
+                            path,
+                            node.lineno,
+                            "ARCH005",
+                            "venv/runtime Python path is passed to a shell command; another app must be launched through its API",
+                        )
+                    )
             if called == "shutil.which" and node.args and isinstance(node.args[0], ast.Constant):
                 value = str(node.args[0].value).lower()
                 if value in PYTHON_COMMANDS:

@@ -8,6 +8,8 @@ Two complementary checks protect different boundaries.
 
 Allowed communication is through explicit process boundaries and APIs (for example HTTP/WebSocket). Packaged sibling executables may be started directly.
 
+The rules (ARCH000–ARCH006) and their known limits are listed in `tests/tools/architecture/README.md`. ARCH006 blocks `sys.path` / `site.addsitedir` additions of another environment's venv or site-packages. ARCH003 also covers PATH Python in `os.system`, `os.popen`, and `shell=True` command strings.
+
 Run:
 
 ```bash

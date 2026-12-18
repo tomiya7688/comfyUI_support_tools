@@ -481,6 +481,84 @@ class AppBoundaryGateTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("PASS: app boundary check", output)
 
+    # {
+    #   責務: [test_sys_path_into_other_venv_is_detected: sys.path・site への別環境の venv・site-packages の追加が ARCH006 になることを検証する]
+    #   処理: [insert・append・addsitedir の3パターンを scan_source で調べ、ARCH006 が出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_sys_path_into_other_venv_is_detected(self):
+        sources = [
+            'import sys\nsys.path.insert(0, "C:/apps/other/venv/Lib/site-packages")\n',
+            'import sys\nfrom pathlib import Path\nsys.path.append(str(Path("nuno/_touka/.venv/Lib/site-packages")))\n',
+            'import site\nsite.addsitedir("apps/other/venv/Lib/site-packages")\n',
+        ]
+        for source in sources:
+            with self.subTest(source=source):
+                rules = [
+                    item.rule
+                    for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+                ]
+                self.assertIn("ARCH006", rules)
+
+    # {
+    #   責務: [test_own_root_sys_path_is_allowed: 自アプリの場所だけを sys.path に追加する呼び出しが ARCH006 にならないことを検証する]
+    #   処理: [__file__ 由来と src 配下の追加を scan_source で調べ、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_own_root_sys_path_is_allowed(self):
+        source = (
+            "import sys\nfrom pathlib import Path\n"
+            "sys.path.insert(0, str(Path(__file__).resolve().parent))\n"
+            'sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))\n'
+        )
+        self.assertEqual(app_boundary_check.scan_source("scripts/example.py", source), [])
+
+    # {
+    #   責務: [test_shell_command_with_path_python_is_detected: os.system・shell=True で PATH の Python を起動すると ARCH003 になることを検証する]
+    #   処理: [os.system・os.popen・subprocess.run(shell=True) の3パターンを scan_source で調べ、ARCH003 が出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_shell_command_with_path_python_is_detected(self):
+        sources = [
+            'import os\nos.system("python other_app/run.py")\n',
+            'import os\nos.popen("py -3 other_app/run.py")\n',
+            'import subprocess\nsubprocess.run("python other_app/run.py", shell=True)\n',
+        ]
+        for source in sources:
+            with self.subTest(source=source):
+                rules = [
+                    item.rule
+                    for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+                ]
+                self.assertIn("ARCH003", rules)
+
+    # {
+    #   責務: [test_shell_command_with_runtime_python_path_is_detected: os.system で venv の Python の実行ファイルを指すと ARCH005 になることを検証する]
+    #   処理: [os.system の先頭語が venv の python.exe の時の違反を scan_source で調べる]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_shell_command_with_runtime_python_path_is_detected(self):
+        source = 'import os\nos.system("C:/apps/other/venv/Scripts/python.exe other_app/run.py")\n'
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
+        self.assertEqual(rules, ["ARCH005"])
+
+    # {
+    #   責務: [test_shell_command_without_python_is_allowed: Python を起動しないシェル文字列が違反にならないことを検証する]
+    #   処理: [同梱の実行ファイルを起動する os.system の文字列を scan_source で調べ、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_shell_command_without_python_is_allowed(self):
+        source = 'import os\nos.system("tools/bundled_tool.exe --version")\n'
+        self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
+
 
 if __name__ == "__main__":
     unittest.main()

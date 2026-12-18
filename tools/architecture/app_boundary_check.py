@@ -13,6 +13,13 @@ from pathlib import Path
 
 FORBIDDEN_IMPORT_PREFIXES = ("nuno", "modules", "webui")
 PYTHON_COMMANDS = {"python", "python3", "py", "python.exe", "pythonw.exe"}
+# sys.path へ追加する呼び出し（ARCH006）と、シェル文字列で起動する呼び出し（os.system・os.popen）
+SYS_PATH_CALLS = frozenset(
+    {"sys.path.insert", "sys.path.append", "sys.path.extend", "site.addsitedir"}
+)
+SHELL_CALLS = frozenset({"os.system", "os.popen"})
+# venv・site-packages の目印。区切り（/ か \）や先頭・末尾で挟まれた語だけを数える
+VENV_PATH_MARKER = re.compile(r"(^|[\\/])(\.?venv|site-packages)([\\/]|$)", re.IGNORECASE)
 # venv や実行環境の Python を指すパスの目印（パスの部品として現れる時だけ数える）
 PYTHON_EXECUTABLE_NAMES = frozenset({"python.exe", "pythonw.exe"})
 # 「bin」「Scripts」の直下にある Python 本体の名前（python・python3・python3.11・pythonw など）
@@ -1593,7 +1600,61 @@ def references_any(node: ast.AST, names: set[str]) -> bool:
 
 
 # {
-#   責務: [scan_source: 1つのソースを解析し、境界の違反（ARCH000〜ARCH005）を見つける]
+#   責務: [is_venv_sys_path_call: sys.path への追加・site.addsitedir が別環境の venv や site-packages を指すかを判定する]
+#   処理: [1: 呼び出し先が sys.path への追加か site.addsitedir かを見る, 2: 引数の文字列の定数に区切り付きの venv・site-packages の目印があるかを見る]
+#   引数: [node: 呼び出しの構文ノード]
+#   戻り値: [bool: venv・site-packages を指す追加なら真]
+#   補足: [__file__ など自アプリの場所だけを追加する呼び出しは、目印が無いので違反にしない]
+# }
+def is_venv_sys_path_call(node: ast.Call) -> bool:
+    if _name(node.func) not in SYS_PATH_CALLS:
+        return False
+    for argument in [*node.args, *(keyword.value for keyword in node.keywords)]:
+        for sub in ast.walk(argument):
+            if (
+                isinstance(sub, ast.Constant)
+                and isinstance(sub.value, str)
+                and VENV_PATH_MARKER.search(sub.value)
+            ):
+                return True
+    return False
+
+
+# {
+#   責務: [shell_python_kind: os.system・os.popen・shell=True の文字列の先頭語が Python の起動かを判定する]
+#   処理: [1: 呼び出しの先頭引数が文字列の定数かを見る, 2: 空白と引用符で語に分ける, 3: 先頭語が PATH の Python 名なら PATH、区切りを含む Python のパスなら runtime を返す]
+#   引数: [node: 呼び出しの構文ノード]
+#   戻り値: [str | None: "PATH" か "runtime"。該当しなければ None]
+#   補足: [変数に入った文字列や f 文字列は対象外（既知の限界）]
+# }
+def shell_python_kind(node: ast.Call) -> str | None:
+    shell_call = _name(node.func) in SHELL_CALLS or any(
+        keyword.arg == "shell"
+        and isinstance(keyword.value, ast.Constant)
+        and keyword.value.value is True
+        for keyword in node.keywords
+    )
+    if not shell_call or not node.args:
+        return None
+    command = node.args[0]
+    if not (isinstance(command, ast.Constant) and isinstance(command.value, str)):
+        return None
+    try:
+        tokens = shlex.split(command.value, posix=False)
+    except ValueError:
+        tokens = command.value.split()
+    if not tokens:
+        return None
+    first = tokens[0].strip("\"'")
+    if first.lower() in PYTHON_COMMANDS:
+        return "PATH"
+    if ("/" in first or "\\" in first) and is_python_path_text([first]):
+        return "runtime"
+    return None
+
+
+# {
+#   責務: [scan_source: 1つのソースを解析し、境界の違反（ARCH000〜ARCH006）を見つける]
 #   処理: [1: 構文木を作る, 2: import・起動・PATH の Python を規則ごとに見る, 3: 実行コードでは venv の Python の起動経路を範囲ごとに追う]
 #   引数: [path: 解析するファイルの相対パス（scripts/ の下かで規則の対象が変わる）, source: ソースの文字列]
 #   戻り値: [list[Violation]: 見つけた違反の一覧（違反が無ければ空）]
@@ -1648,6 +1709,36 @@ def scan_source(path: str, source: str) -> list[Violation]:
 
         if isinstance(node, ast.Call):
             called = _name(node.func)
+            if runtime_scope and is_venv_sys_path_call(node):
+                violations.append(
+                    Violation(
+                        path,
+                        node.lineno,
+                        "ARCH006",
+                        "sys.path or site must not include another app's venv or site-packages; use its API",
+                    )
+                )
+            if runtime_scope:
+                kind = shell_python_kind(node)
+                # subprocess の shell=True で venv の Python を指す場合は ARCH005（経路の追跡）が既に扱うので、重複させない
+                if kind == "PATH":
+                    violations.append(
+                        Violation(
+                            path,
+                            node.lineno,
+                            "ARCH003",
+                            "PATH Python shell command is forbidden; launch a packaged exe or use an API",
+                        )
+                    )
+                elif kind == "runtime" and called in SHELL_CALLS:
+                    violations.append(
+                        Violation(
+                            path,
+                            node.lineno,
+                            "ARCH005",
+                            "venv/runtime Python path is passed to a shell command; another app must be launched through its API",
+                        )
+                    )
             if called == "shutil.which" and node.args and isinstance(node.args[0], ast.Constant):
                 value = str(node.args[0].value).lower()
                 if value in PYTHON_COMMANDS:

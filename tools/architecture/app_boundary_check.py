@@ -18,6 +18,8 @@ SYS_PATH_CALLS = frozenset(
     {"sys.path.insert", "sys.path.append", "sys.path.extend", "site.addsitedir"}
 )
 SHELL_CALLS = frozenset({"os.system", "os.popen"})
+# シェル文字列の区切り（&& || ; | &）。区切りの後ろのコマンドも起動として見るために使う
+_SHELL_SEPARATOR = re.compile(r"&&|\|\||;|\||&")
 # venv・site-packages の目印。区切り（/ か \）や先頭・末尾で挟まれた語だけを数える
 VENV_PATH_MARKER = re.compile(r"(^|[\\/])(\.?venv|site-packages)([\\/]|$)", re.IGNORECASE)
 # venv や実行環境の Python を指すパスの目印（パスの部品として現れる時だけ数える）
@@ -496,10 +498,10 @@ def _scan(node: ast.AST, running: frozenset[str], flow: _Flow) -> frozenset[str]
 
 # {
 #   責務: [_is_shell_command_with_python: シェル経由の起動で、直書きのコマンドの先頭の語が Python のパスかを判定する]
-#   処理: [1: shell=True の引数があるか調べる, 2: 先頭の引数が文字列の定数か調べる, 3: その先頭の語が区切りを含むパスで、Python の実行ファイルなら真]
+#   処理: [1: shell=True の引数があるか調べる, 2: 先頭の引数が文字列の定数か調べる, 3: 各部分の先頭の語のうち、区切りを含むパスで Python の実行ファイルのものがあれば真]
 #   引数: [node: 起動の呼び出しの構文ノード]
 #   戻り値: [bool: シェル経由で Python のパスを起動するコマンドなら真]
-#   補足: [変数に入れたコマンドの文字列は、ここでは見ない（既知の制限）。引数として渡す普通の文字列まで危険にしないため、起動の引数ではなく shell=True の直書きだけを見る]
+#   補足: [変数に入れたコマンドの文字列は、ここでは見ない（既知の制限）。引数として渡す普通の文字列まで危険にしないため、起動の引数ではなく shell=True の直書きだけを見る。cd・env の後続や && の後ろの起動も見る]
 # }
 def _is_shell_command_with_python(node: ast.Call) -> bool:
     shell = any(
@@ -513,15 +515,11 @@ def _is_shell_command_with_python(node: ast.Call) -> bool:
     command = node.args[0]
     if not (isinstance(command, ast.Constant) and isinstance(command.value, str)):
         return False
-    # 引用符で囲んだ空白入りのパスを1語として扱う（posix=False で引用符と区切りの\を残す）
-    try:
-        tokens = shlex.split(command.value, posix=False)
-    except ValueError:
-        tokens = command.value.split()
     # 先頭の語が区切りを含むパスの時だけ調べる。「python.exe was not found」のような文は、実行ファイルのパスではない
-    if not tokens or not ("/" in tokens[0] or "\\" in tokens[0]):
-        return False
-    return is_python_path_text([tokens[0].strip("\"'")])
+    return any(
+        ("/" in head or "\\" in head) and is_python_path_text([head])
+        for head in _shell_command_heads(command.value)
+    )
 
 
 # {
@@ -1621,11 +1619,44 @@ def is_venv_sys_path_call(node: ast.Call) -> bool:
 
 
 # {
-#   責務: [shell_python_kind: os.system・os.popen・shell=True の文字列の先頭語が Python の起動かを判定する]
-#   処理: [1: 呼び出しの先頭引数が文字列の定数かを見る, 2: 空白と引用符で語に分ける, 3: 先頭語が PATH の Python 名なら PATH、区切りを含む Python のパスなら runtime を返す]
+#   責務: [_shell_command_heads: シェル文字列の各部分（&& || ; | & で区切った単位）で実行されるコマンドの先頭の語を返す]
+#   処理: [1: 区切り記号で分ける, 2: 各部分を引用符を残して語に分ける, 3: 先頭の cd（/d と移動先）と env（オプションと NAME=値）を読み飛ばす, 4: 残った先頭の語を引用符を外して集める]
+#   引数: [command: シェル文字列]
+#   戻り値: [list[str]: 各部分の先頭の語の一覧（実行されるコマンドが無い部分は含めない）]
+#   補足: [区切りは引用符の内外を区別せず分ける（引用符内の区切りでの過検出は小さいとみなす）。変数に入った文字列は対象外（既知の限界）]
+# }
+def _shell_command_heads(command: str) -> list[str]:
+    heads: list[str] = []
+    for part in _SHELL_SEPARATOR.split(command):
+        try:
+            tokens = shlex.split(part, posix=False)
+        except ValueError:
+            tokens = part.split()
+        # cd の移動先と env の前置きは実行されるコマンドではないので読み飛ばす
+        while tokens:
+            word = tokens[0].lower()
+            if word == "cd":
+                tokens = tokens[1:]
+                if tokens and tokens[0].lower() == "/d":
+                    tokens = tokens[1:]
+                tokens = tokens[1:]
+            elif word == "env":
+                tokens = tokens[1:]
+                while tokens and (tokens[0].startswith("-") or "=" in tokens[0]):
+                    tokens = tokens[1:]
+            else:
+                break
+        if tokens:
+            heads.append(tokens[0].strip("\"'"))
+    return heads
+
+
+# {
+#   責務: [shell_python_kind: os.system・os.popen・shell=True の文字列で実行される Python の起動かを判定する]
+#   処理: [1: 呼び出しの先頭引数が文字列の定数かを見る, 2: 各部分の先頭の語を集める, 3: いずれかが PATH の Python 名なら PATH、区切りを含む Python のパスなら runtime を返す]
 #   引数: [node: 呼び出しの構文ノード]
 #   戻り値: [str | None: "PATH" か "runtime"。該当しなければ None]
-#   補足: [変数に入った文字列や f 文字列は対象外（既知の限界）]
+#   補足: [変数に入った文字列や f 文字列は対象外（既知の限界）。PATH を runtime より優先する]
 # }
 def shell_python_kind(node: ast.Call) -> str | None:
     shell_call = _name(node.func) in SHELL_CALLS or any(
@@ -1639,16 +1670,10 @@ def shell_python_kind(node: ast.Call) -> str | None:
     command = node.args[0]
     if not (isinstance(command, ast.Constant) and isinstance(command.value, str)):
         return None
-    try:
-        tokens = shlex.split(command.value, posix=False)
-    except ValueError:
-        tokens = command.value.split()
-    if not tokens:
-        return None
-    first = tokens[0].strip("\"'")
-    if first.lower() in PYTHON_COMMANDS:
+    heads = _shell_command_heads(command.value)
+    if any(head.lower() in PYTHON_COMMANDS for head in heads):
         return "PATH"
-    if ("/" in first or "\\" in first) and is_python_path_text([first]):
+    if any(("/" in head or "\\" in head) and is_python_path_text([head]) for head in heads):
         return "runtime"
     return None
 

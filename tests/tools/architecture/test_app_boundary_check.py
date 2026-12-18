@@ -559,6 +559,63 @@ class AppBoundaryGateTests(unittest.TestCase):
         source = 'import os\nos.system("tools/bundled_tool.exe --version")\n'
         self.assertEqual(app_boundary_check.scan_source("scripts/backend/example.py", source), [])
 
+    # {
+    #   責務: [test_python_after_cd_or_env_prefix_is_detected: cd の後ろや env の後ろの Python の起動を見逃さないことを検証する]
+    #   処理: [cd && python、env python、env の後ろに cd がある形の shell=True と os.system を scan_source で調べ、ARCH003 が出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_python_after_cd_or_env_prefix_is_detected(self):
+        sources = [
+            'import subprocess\nsubprocess.run("cd other_app && python x.py", shell=True)\n',
+            'import subprocess\nsubprocess.run("env python x.py", shell=True)\n',
+            'import os\nos.system("cd /d other_app && py -3 x.py")\n',
+            'import os\nos.system("cd other_app; env FOO=1 python x.py")\n',
+        ]
+        for source in sources:
+            with self.subTest(source=source):
+                rules = [
+                    item.rule
+                    for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+                ]
+                self.assertIn("ARCH003", rules)
+
+    # {
+    #   責務: [test_runtime_python_after_separator_is_detected: 区切りの後ろの venv の Python 起動が ARCH005 になることを検証する]
+    #   処理: [cd の後ろで venv の python.exe を指す os.system と、|| の後ろで指す subprocess.run(shell=True) を scan_source で調べる]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_runtime_python_after_separator_is_detected(self):
+        sources = [
+            'import os\nos.system("cd other_app && C:/apps/other/venv/Scripts/python.exe run.py")\n',
+            'import subprocess\nsubprocess.run("echo ok || C:/apps/other/venv/Scripts/python.exe run.py", shell=True)\n',
+        ]
+        for source in sources:
+            with self.subTest(source=source):
+                rules = [
+                    item.rule
+                    for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+                ]
+                self.assertIn("ARCH005", rules)
+
+    # {
+    #   責務: [test_non_python_after_separator_is_allowed: 区切りや前置きの後ろが Python でないシェル文字列を違反にしないことを検証する]
+    #   処理: [cd と env の後ろが同梱の実行ファイルで、Python を含まない文字列を scan_source で調べ、違反が無いことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_non_python_after_separator_is_allowed(self):
+        sources = [
+            'import os\nos.system("cd tools && tools/bundled_tool.exe --version")\n',
+            'import os\nos.system("env FOO=1 tools/bundled_tool.exe; echo done")\n',
+        ]
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertEqual(
+                    app_boundary_check.scan_source("scripts/backend/example.py", source), []
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

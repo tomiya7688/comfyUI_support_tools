@@ -31,7 +31,6 @@ TAB_CATALOG = (
     ("ZipperTab", "Zipper", "Utility"),
     ("YouTubeDownloaderTab", "YouTube Downloader", "Image・Video"),
     ("VideoReencoderTab", "Video Reencoder", "Image・Video"),
-    ("StaticSpecTab", "静的仕様書", "Development"),
     ("DocstringAuditTab", "Docstring検査", "Development"),
     ("DependencyStatusTab", "依存状態", "Development"),
     ("OllamaPromptTab", "Ollama Prompt", "AI"),

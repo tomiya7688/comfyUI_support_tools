@@ -109,7 +109,7 @@ class RuntimePythonTest(unittest.TestCase):
         requirements = (
             Path(__file__).resolve().parents[1] / "nuno" / "_touka" / "requirements.txt"
         ).read_text(encoding="utf-8")
-        self.assertIn("certifi>=2026.10.19", requirements)
+        self.assertIn("certifi>=2026.11.20", requirements)
 
     # {
     #   責務: [test_build_and_ci_pip_avoid_windows_truststore: build/CIのpipがWindows truststoreを併用しないことを検証する]

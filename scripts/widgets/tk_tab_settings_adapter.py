@@ -33,7 +33,6 @@ STABLE_SETTINGS_IDS = {
     "ZipperTab": "archive.zip",
     "YouTubeDownloaderTab": "video.youtube_download",
     "VideoReencoderTab": "video.reencode",
-    "StaticSpecTab": "developer.static_spec",
     "DocstringAuditTab": "developer.docstring_audit",
     "DependencyStatusTab": "developer.dependency_status",
     "OllamaPromptTab": "prompt.ollama",

@@ -206,11 +206,6 @@ classDiagram
         +__init__()
         +segment()
     }
-    class StaticSpecGenerator {
-        +generate()
-        +_function_line()
-        +generate_files()
-    }
     class TagCategorySplitter {
         +split_tags()
         +classify()
@@ -587,18 +582,6 @@ classDiagram
         +_poll_status()
     }
     ttk.Frame <|-- StartWebUITab
-    class StaticSpecTab {
-        +__init__()
-        +_build()
-        +_choose()
-        +_refresh()
-        +settings()
-        +save_preset()
-        +load_preset()
-        +start()
-        +run()
-    }
-    ttk.Frame <|-- StaticSpecTab
     class TagDeleterTab {
         +__init__()
         +_build()
@@ -1078,10 +1061,6 @@ classDiagram
     class SequenceRunResult {
     }
     class StartWebUISettings {
-        +from_preset()
-        +to_preset()
-    }
-    class StaticSpecSettings {
         +from_preset()
         +to_preset()
     }

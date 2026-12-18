@@ -1112,3 +1112,20 @@
         scripts/backend/generation_backend_registry.py
         tests/test_backend_launch_spec.py
         doc/ver.md
+
+# 131. 静的仕様書生成タブを削除（Code Atlasへ移管）
+    静的仕様書生成（PythonのAST解析によるMarkdown仕様書出力）は本projectの責務ではないため、タブと専用コード・設定を削除した。ソース解析と仕様書生成は Kadoka Code Atlas へ移管する（移管先: tomiya7688/tomiya_code_atlas Issue #167）。
+    削除したファイル
+        scripts/backend/static_spec_generator.py
+        scripts/tabs/static_spec.py
+        src/comfyui_support_tools/shared/contracts/static_spec_settings.py
+    変更したファイル
+        scripts/app.py
+        scripts/tab_catalog.py
+        scripts/widgets/tk_tab_settings_adapter.py
+        tests/test_settings_document.py
+        tests/test_tab_settings_contracts.py
+        doc/gui/settings_contract.md
+        doc/en/settings_contract.md
+        doc/generated/class_diagram.mmd
+        doc/ver.md

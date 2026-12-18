@@ -6,7 +6,6 @@ from comfyui_support_tools.shared.contracts.check_braces_settings import CheckBr
 from comfyui_support_tools.shared.contracts.duplicate_line_delete_settings import (
     DuplicateLineDeleteSettings,
 )
-from comfyui_support_tools.shared.contracts.static_spec_settings import StaticSpecSettings
 from comfyui_support_tools.shared.contracts.tag_splitter_settings import TagSplitterSettings
 from comfyui_support_tools.shared.contracts.text_merger_settings import TextMergerSettings
 
@@ -16,16 +15,6 @@ from comfyui_support_tools.shared.contracts.text_merger_settings import TextMerg
 #   フィールド: [なし: 各testで値を作る]
 # }
 class TabSettingsContractTests(unittest.TestCase):
-    # {
-    #   責務: [test_static_spec_keys_are_unchanged: 静的仕様書タブの保存キーが従来と同じことを検証する]
-    #   処理: [to_presetの結果を従来のsave_presetのdictと比較する]
-    #   引数: [self: テストcase]
-    #   戻り値: []
-    # }
-    def test_static_spec_keys_are_unchanged(self):
-        settings = StaticSpecSettings(target="t", output="o", recursive=False)
-        self.assertEqual(settings.to_preset(), {"target": "t", "output": "o", "recursive": False})
-
     # {
     #   責務: [test_text_merger_keys_are_unchanged: タグ結合タブの保存キーが従来と同じことを検証する]
     #   処理: [to_presetの結果を従来のsave_presetのdictと比較する]
@@ -55,8 +44,8 @@ class TabSettingsContractTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_missing_keys_fall_back_to_current(self):
-        current = StaticSpecSettings(target="cur", output="out", recursive=False)
-        restored = StaticSpecSettings.from_preset({}, current)
+        current = TagSplitterSettings(input_dir="cur", output_dir="out", recursive=False)
+        restored = TagSplitterSettings.from_preset({}, current)
         self.assertEqual(restored, current)
 
     # {

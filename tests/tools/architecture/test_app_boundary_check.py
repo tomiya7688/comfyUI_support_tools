@@ -1,3 +1,5 @@
+import contextlib
+import io
 from pathlib import Path
 import sys
 import tempfile
@@ -16,18 +18,23 @@ class AppBoundaryCheckTests(unittest.TestCase):
 
     def test_detects_sys_executable_script_launch(self):
         source = "import subprocess, sys\nsubprocess.Popen([sys.executable, 'other.py'])\n"
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/tabs/example.py", source)]
+        rules = [
+            item.rule for item in app_boundary_check.scan_source("scripts/tabs/example.py", source)
+        ]
         self.assertIn("ARCH002", rules)
         self.assertIn("ARCH004", rules)
 
     def test_detects_path_python(self):
-        source = "import shutil, subprocess\nshutil.which('python')\nsubprocess.run(['py', 'tool.py'])\n"
+        source = (
+            "import shutil, subprocess\nshutil.which('python')\nsubprocess.run(['py', 'tool.py'])\n"
+        )
         rules = [item.rule for item in app_boundary_check.scan_source("scripts/example.py", source)]
         self.assertEqual(rules.count("ARCH003"), 2)
 
     def test_allows_packaged_exe_and_http_client(self):
         source = "import subprocess\nimport requests\nsubprocess.Popen(['OtherService.exe', '--port', '8188'])\nrequests.get('http://127.0.0.1:8188/health')\n"
         self.assertEqual(app_boundary_check.scan_source("scripts/example.py", source), [])
+
 
 # {
 #   責務: [AppBoundaryTaintTests: venv や実行環境の Python のパスを追う規則（ARCH005）の検証をまとめる]
@@ -49,7 +56,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "script = path / 'launch.py'\n"
             "subprocess.Popen([str(python), str(script)])\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -65,7 +75,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "python = Path(root) / 'Scripts/python.exe'\n"
             "subprocess.run([str(python), 'tool.py'])\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -83,7 +96,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "cmd = build_launch_command(str(python_path), str(launch_py), flags)\n"
             "subprocess.Popen(cmd)\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -111,7 +127,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
     # }
     def test_detects_inline_python_path_argument(self):
         source = "import subprocess\nsubprocess.Popen([str(venv_python(root)), 'other.py'])\n"
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -145,7 +164,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "cmd = [str(python), 'other.py']\n"
             "subprocess.Popen(cmd)\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -156,11 +178,12 @@ class AppBoundaryTaintTests(unittest.TestCase):
     # }
     def test_nested_source_in_container_is_detected(self):
         source = (
-            "import subprocess\n"
-            "cmd = [str(venv_python(root)), 'other.py']\n"
-            "subprocess.Popen(cmd)\n"
+            "import subprocess\ncmd = [str(venv_python(root)), 'other.py']\nsubprocess.Popen(cmd)\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -177,7 +200,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "    python = packaged_executable('Touka')\n"
             "subprocess.Popen([str(python), 'other.py'])\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -192,7 +218,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "python = Path(root) / 'bin' / 'python'\n"
             "subprocess.Popen([str(python), 'other.py'])\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -207,7 +236,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "python = f'{root}/bin/python'\n"
             "subprocess.Popen([python, 'other.py'])\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -218,7 +250,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
     # }
     def test_same_line_assignment_then_launch_is_detected(self):
         source = "import subprocess\npython = venv_python(root); subprocess.Popen([str(python), 'other.py'])\n"
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -234,7 +269,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "command = [str(executable), 'run.py']\n"
             "subprocess.Popen(command)\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -263,7 +301,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "python = Path(root) / 'python.exe'\n"
             "subprocess.run([str(python), 'tool.py'])\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -278,7 +319,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "python = Path(root) / r'Scripts\\python.exe'\n"
             "subprocess.Popen([str(python), 'other.py'])\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -289,7 +333,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
     # }
     def test_literal_interpreter_path_in_launch_is_detected(self):
         source = "import subprocess\nsubprocess.Popen(['/opt/other/venv/bin/python', 'other.py'])\n"
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
 
     # {
@@ -322,7 +369,10 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "subprocess.Popen([str(windowed), 'other.py'])\n"
             "subprocess.Popen([str(versioned), 'other.py'])\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005", "ARCH005"])
 
     # {
@@ -352,8 +402,84 @@ class AppBoundaryTaintTests(unittest.TestCase):
             "executable = python.resolve()\n"
             "subprocess.Popen([str(executable), 'other.py'])\n"
         )
-        rules = [item.rule for item in app_boundary_check.scan_source("scripts/backend/example.py", source)]
+        rules = [
+            item.rule
+            for item in app_boundary_check.scan_source("scripts/backend/example.py", source)
+        ]
         self.assertEqual(rules, ["ARCH005"])
+
+
+# {
+#   責務: [AppBoundaryGateTests: 境界チェックの入口 main() を一時ツリーで実行し、#129 の現行パターンで gate が失敗し、修正後のパターンで通ることを検証する]
+#   フィールド: []
+# }
+class AppBoundaryGateTests(unittest.TestCase):
+    # #129 の現行パターン（venv の Python と launch スクリプトを build_launch_command で組み立てて Popen する）
+    CURRENT_PATTERN = (
+        "import subprocess\n"
+        "from ..runtime_python import venv_python\n"
+        "\n"
+        "class EmbeddedStart:\n"
+        "    def start(self):\n"
+        "        python_path = venv_python(RUNTIME_DIR / 'venv')\n"
+        "        launch_py = RUNTIME_DIR / self.launch_spec.launch_script_name\n"
+        "        cmd = build_launch_command(str(python_path), str(launch_py), flags)\n"
+        "        with self._lifecycle_lock:\n"
+        "            proc = subprocess.Popen(cmd, cwd=str(RUNTIME_DIR))\n"
+    )
+    # #129 修正後の想定パターン（パッケージ済みの実行ファイルを起動する）
+    PACKAGED_PATTERN = (
+        "import subprocess\n"
+        "from ..subapp_runtime import packaged_executable\n"
+        "\n"
+        "class EmbeddedStart:\n"
+        "    def start(self):\n"
+        "        exe = packaged_executable('Touka')\n"
+        "        with self._lifecycle_lock:\n"
+        "            proc = subprocess.Popen([str(exe), '--port', '8188'])\n"
+    )
+
+    # {
+    #   責務: [_run_gate: 一時ツリーに起動ファイルを置き、空の baseline で main() を実行して終了コードと出力を返す]
+    #   処理: [1: 一時ディレクトリに scripts/backend/embedded_start_webui.py と空の baseline を書く, 2: main() を標準出力を捕捉して実行する, 3: 終了コードと出力を返す]
+    #   引数: [source: 起動ファイルの本文]
+    #   戻り値: [tuple[int, str]: main() の終了コードと標準出力]
+    # }
+    def _run_gate(self, source):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "scripts" / "backend" / "embedded_start_webui.py"
+            target.parent.mkdir(parents=True)
+            target.write_text(source, encoding="utf-8")
+            baseline = root / "empty_baseline.json"
+            baseline.write_text('{"allow": []}\n', encoding="utf-8")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = app_boundary_check.main(["--root", str(root), "--baseline", str(baseline)])
+            return code, output.getvalue()
+
+    # {
+    #   責務: [test_gate_fails_on_current_embedded_start_pattern: #129 の現行パターンを空の baseline で検出し、gate が失敗することを検証する]
+    #   処理: [現行パターンのファイルで _run_gate を実行し、終了コードが 1、出力に該当ファイルの ARCH005 があることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_gate_fails_on_current_embedded_start_pattern(self):
+        code, output = self._run_gate(self.CURRENT_PATTERN)
+        self.assertEqual(code, 1)
+        self.assertIn("[ARCH005] scripts/backend/embedded_start_webui.py:", output)
+        self.assertIn("FAIL: scripts/backend/embedded_start_webui.py ARCH005", output)
+
+    # {
+    #   責務: [test_gate_passes_on_packaged_executable_pattern: パッケージ済みの実行ファイル起動では、空の baseline でも gate が通ることを検証する]
+    #   処理: [修正後パターンのファイルで _run_gate を実行し、終了コードが 0 で PASS が出ることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_gate_passes_on_packaged_executable_pattern(self):
+        code, output = self._run_gate(self.PACKAGED_PATTERN)
+        self.assertEqual(code, 0)
+        self.assertIn("PASS: app boundary check", output)
 
 
 if __name__ == "__main__":

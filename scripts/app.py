@@ -31,7 +31,6 @@ from .tabs.zipper import ZipperTab
 from .tabs.youtube_downloader import YouTubeDownloaderTab
 from .tabs.video_reencoder import VideoReencoderTab
 from .tabs.character_registry import CharacterRegistryTab
-from .tabs.docstring_audit import DocstringAuditTab
 from .tabs.dependency_status import DependencyStatusTab
 from .tabs.ollama_prompt import OllamaPromptTab
 from .tabs.touka_enhancer import ToukaEnhancerTab
@@ -152,7 +151,6 @@ class TabbedToolsApp(tk.Tk):
             ("Zipper", ZipperTab),
             ("YouTube Downloader", YouTubeDownloaderTab),
             ("Video Reencoder", VideoReencoderTab),
-            ("Docstring検査", DocstringAuditTab),
             ("依存状態", DependencyStatusTab),
             ("Ollama Prompt", OllamaPromptTab),
             ("半透明素材強調", ToukaEnhancerTab),

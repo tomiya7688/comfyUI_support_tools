@@ -547,6 +547,7 @@
         doc/ver.md
 
 # 73. Docstring検査タブ
+    ※ Issue #262 により本プロジェクトから削除した。機能の責務は Kadoka Code Atlas（Code Atlas #168）へ移管した。
     公開モジュール・クラス・関数・メソッドのdocstring不足をASTで検査し、行番号付きMarkdownレポートへ出力するタブを追加した。対象ソースは変更しない
     変更したファイル
         scripts/backend/docstring_auditor.py

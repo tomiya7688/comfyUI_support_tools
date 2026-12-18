@@ -27,7 +27,7 @@ Each tab keeps its GUI state (Tk variables) apart from the settings passed to pr
 
 ## Status
 
-- Tabs with a processing settings contract: duplicate line delete, tag delete, zipper, tag replacer, tag splitter, tag to prompt, wildcard checker, brace checker, YouTube downloader, WebP conversion, Ollama prompt, FFmpeg repair, screenshot from movie, movie to text, text merger, flat file copy, video re-encoder, docstring audit, random line picker, body prompt, folder tagger, Touka enhancer (settings, validation and command assembly), random image, random image (img2img), prompt generate, start WebUI.
+- Tabs with a processing settings contract: duplicate line delete, tag delete, zipper, tag replacer, tag splitter, tag to prompt, wildcard checker, brace checker, YouTube downloader, WebP conversion, Ollama prompt, FFmpeg repair, screenshot from movie, movie to text, text merger, flat file copy, video re-encoder, random line picker, body prompt, folder tagger, Touka enhancer (settings, validation and command assembly), random image, random image (img2img), prompt generate, start WebUI.
 - Start WebUI has a launch settings contract; argument parsing and command assembly live in `scripts/backend/start_webui_launch.py`. Process start and stop remain in the backend as before.
 - The Touka enhancer auto object detection moved its ROI and object preset decisions to `touka_auto_object.py`. OpenCV reading and detection stay in the tab.
 - The Touka enhancer preview range calculations (initial values, confirmed values, representative window, score, ROI pixel box) moved to `touka_preview_range.py`. Video reading, Tk dialogs and display stay in the tab.

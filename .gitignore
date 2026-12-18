@@ -37,6 +37,5 @@ __pycache__/
 /build/
 /dist/
 
-# Generated Codex working data
-.codex/tasks/
-.codex/repo_map.json
+# Generated Codex working data (Context Optimizer outputs and config; never committed)
+.codex/

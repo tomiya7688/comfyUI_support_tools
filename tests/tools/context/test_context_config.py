@@ -1,10 +1,13 @@
 import contextlib
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 MODULE_DIR = Path(__file__).parents[3] / "tools" / "context"
 sys.path.insert(0, str(MODULE_DIR))
@@ -118,6 +121,63 @@ class ContextConfigTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     resolve_output_path(root, bad)
+
+    # {
+    #   責務: [.codex/ 配下のシンボリックリンクやジャンクション経由の外部出力が拒否されることを検査する]
+    #   処理: [1: 外部ディレクトリを作る, 2: .codex 内へリンクまたはジャンクションを作る, 3: 経由パスと .codex 自体のリンクを解決して ValueError を確認する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_output_path_rejects_link_escape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            external = Path(tmp) / "external"
+            (root / ".codex").mkdir(parents=True)
+            external.mkdir()
+            link = root / ".codex" / "link"
+            self.make_dir_link(link, external)
+            with self.assertRaises(ValueError):
+                resolve_output_path(root, "link/out.json")
+            # .codex 自体が外部を指す場合も拒否する。
+            codex_root = Path(tmp) / "repo2"
+            codex_root.mkdir()
+            self.make_dir_link(codex_root / ".codex", external)
+            with self.assertRaises(ValueError):
+                resolve_output_path(codex_root, "out.json")
+
+    # {
+    #   責務: [ディレクトリのシンボリックリンクまたはジャンクションを作る]
+    #   処理: [1: os.symlink を試す, 2: 失敗したら Windows の mklink /J を試す, 3: どちらも失敗したらテストを skip する]
+    #   引数: [link: 作成するリンクのPath, target: リンク先のディレクトリPath]
+    #   戻り値: []
+    # }
+    def make_dir_link(self, link: Path, target: Path) -> None:
+        try:
+            os.symlink(target, link, target_is_directory=True)
+            return
+        except OSError:
+            pass
+        if sys.platform == "win32":
+            result = subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+                capture_output=True,
+                check=False,
+            )
+            if result.returncode == 0:
+                return
+        self.skipTest("ディレクトリのリンクを作成できないため検査を省略します")
+
+    # {
+    #   責務: [設定ファイルの存在確認で OSError が出ても設定エラーとして扱うことを検査する]
+    #   処理: [1: Path.exists を PermissionError にする, 2: load_config が ValueError になることを確認する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_permission_error_on_exists_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(Path, "exists", side_effect=PermissionError("denied")):
+                with self.assertRaises(ValueError):
+                    load_config(Path(tmp))
 
     # {
     #   責務: [有効な設定の表示が終了コード0になることを検査する]

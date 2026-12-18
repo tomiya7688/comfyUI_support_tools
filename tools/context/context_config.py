@@ -38,9 +38,9 @@ class ContextConfig:
 # }
 def load_config(root: Path) -> ContextConfig:
     path = root / CODEX_DIR_NAME / CONFIG_FILE_NAME
-    if not path.exists():
-        return ContextConfig()
     try:
+        if not path.exists():
+            return ContextConfig()
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"設定ファイルを読めません: {path}: {exc}") from exc
@@ -65,10 +65,10 @@ def load_config(root: Path) -> ContextConfig:
 
 # {
 #   責務: [resolve_output_path: 生成物の出力先を .codex/ 配下の安全なパスに限定する]
-#   処理: [1: 相対パスとして検証する, 2: 絶対パスと .. を拒否する, 3: .codex/ 配下のPathを組み立てる]
+#   処理: [1: 相対パスとして検証する, 2: 絶対パスと .. を拒否する, 3: .codex/ 配下のPathを組み立てる, 4: 実パスへ解決し .codex/ の実パス配下であることを確認する]
 #   引数: [root: リポジトリのルートPath, relative: .codex/ からの相対パス文字列]
-#   戻り値: [path: .codex/ 配下の絶対Path]
-#   エラー: [ValueError: 空・絶対パス・バックスラッシュ・.. を含むパス]
+#   戻り値: [path: .codex/ 配下の絶対Path（シンボリックリンク・ジャンクションを含まない解決前のPath）]
+#   エラー: [ValueError: 空・絶対パス・バックスラッシュ・.. を含むパス、または実パスが .codex/ の外へ出る場合]
 #   副作用: [なし（ディレクトリは作らない）]
 # }
 def resolve_output_path(root: Path, relative: str) -> Path:
@@ -77,7 +77,16 @@ def resolve_output_path(root: Path, relative: str) -> Path:
     posix = PurePosixPath(relative)
     if posix.is_absolute() or ".." in posix.parts or relative.startswith("/"):
         raise ValueError(f"出力先は .codex/ 配下の相対パスにしてください: {relative!r}")
-    return root / CODEX_DIR_NAME / Path(*posix.parts)
+    codex_dir = root / CODEX_DIR_NAME
+    path = codex_dir / Path(*posix.parts)
+    # 実パス比較の基準。.codex 自体がリンクでルート外を指す場合も拒否するため、ルート直下の .codex の実パスと比べる。
+    expected_codex = root.resolve() / CODEX_DIR_NAME
+    if codex_dir.resolve() != expected_codex:
+        raise ValueError(f".codex がリポジトリ外へのリンクになっています: {codex_dir}")
+    # 中間のリンクやジャンクションも解決した実パスで、.codex 配下かを判定する。
+    if not path.resolve().is_relative_to(expected_codex):
+        raise ValueError(f"出力先がリンク経由で .codex/ の外に出ています: {relative!r}")
+    return path
 
 
 # {

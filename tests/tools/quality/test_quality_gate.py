@@ -131,6 +131,28 @@ def run_tool():
         self.assertFalse(any(item.rule == "QUA300" for item in processing))
         self.assertFalse(any(item.rule == "QUA300" for item in outside_range))
 
+    # {
+    # 責務: [ test_ignores_non_network_httpx_call_in_ui_layer: 通信しないhttpx呼出しをQUA300の対象外にする ]
+    # 処理: [ 1: httpx.URLを含むsourceを作る, 2: UI層の追加行でscanする, 3: QUA300がないことを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_ignores_non_network_httpx_call_in_ui_layer(self) -> None:
+        source = self._run_tool_source('httpx.URL("https://example.invalid")')
+        findings = quality_gate.scan_source("scripts/tabs/fake_tab.py", source, ((1, 8),))
+        self.assertFalse(any(item.rule == "QUA300" for item in findings))
+
+    # {
+    # 責務: [ test_detects_external_call_in_ui_layer_with_mixed_path_spelling: 表記ゆれのUI層パスでもQUA300を検出する ]
+    # 処理: [ 1: 区切りと大文字小文字を変えたパスでscanする, 2: 追加行の外部処理呼出しを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_detects_external_call_in_ui_layer_with_mixed_path_spelling(self) -> None:
+        source = self._run_tool_source('subprocess.run(["echo", "ok"], check=False)')
+        findings = quality_gate.scan_source("Scripts\\tabs\\fake_tab.py", source, ((1, 8),))
+        self.assertTrue(any(item.rule == "QUA300" for item in findings))
+
 
 if __name__ == "__main__":
     unittest.main()

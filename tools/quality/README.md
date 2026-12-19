@@ -29,7 +29,7 @@ PRではbase branchとの差分Pythonファイルを検査します。
 
 ### QUA300: UI層への外部処理追加の検出（EXT003）
 
-`scripts/tabs/` 配下の `.py` で、今回追加された行に外部処理の呼出し（`subprocess.run` / `Popen` / `call` / `check_call` / `check_output`、`os.system`、`requests.get/post/put/delete`、`urllib.request.urlopen`、`httpx.*`、`os.remove` / `unlink`、`shutil.rmtree` / `move`、`os.rename`）を追加すると、重大度 E で検出します。UI層にはこれらを書かず、Processing層またはAdapter層へ移してください。既存の違反は追加行ではないため検出しません。`from subprocess import run` のような別名の取り込みは検出できません。
+`scripts/tabs/` 配下の `.py`（パスは区切り（`\` と `/`）と大文字小文字を正規化して判定）で、今回追加された行に外部処理の呼出し（`subprocess.run` / `Popen` / `call` / `check_call` / `check_output`、`os.system`、`requests.get/post/put/delete`、`urllib.request.urlopen`、`httpx.get/post/put/patch/delete/request/stream/send`（`httpx.URL` など通信しない呼出しは対象外）、`os.remove` / `unlink`、`shutil.rmtree` / `move`、`os.rename`）を追加すると、重大度 E で検出します。UI層にはこれらを書かず、Processing層またはAdapter層へ移してください。既存の違反は追加行ではないため検出しません。`from subprocess import run` のような別名の取り込みは検出できません。
 
 ## English
 

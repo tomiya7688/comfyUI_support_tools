@@ -15,6 +15,10 @@ STRICT_NEW_RULES = "E4,E7,E9,F,I,B,UP"
 HUNK_RE = re.compile(r"^@@ -\\d+(?:,\\d+)? \\+(\\d+)(?:,(\\d+))? @@")
 # UI層（scripts/tabs/ 配下）として扱う相対パスの接頭辞（QUA300）
 UI_LAYER_PREFIX = "scripts/tabs/"
+# httpx のHTTP操作関数名（httpx.URL 等の通信しない呼出しは含めない）（QUA300）
+HTTPX_HTTP_METHODS = frozenset(
+    {"get", "post", "put", "patch", "delete", "request", "stream", "send"}
+)
 # UI層に新規追加すると禁止する外部処理の呼出し名（QUA300）
 EXTERNAL_SIDE_EFFECT_CALLS = frozenset(
     {
@@ -35,9 +39,8 @@ EXTERNAL_SIDE_EFFECT_CALLS = frozenset(
         "shutil.move",
         "os.rename",
     }
+    | {f"httpx.{method}" for method in HTTPX_HTTP_METHODS}
 )
-# 外部処理として扱うhttpx系呼出し名の接頭辞（QUA300）
-EXTERNAL_SIDE_EFFECT_PREFIXES = ("httpx.",)
 
 
 # {
@@ -268,23 +271,24 @@ def _call_name(node: ast.AST) -> str:
 
 # {
 # 責務: [ _is_ui_layer_path: 対象fileがUI層(scripts/tabs/配下の.py)か判定する ]
-# 処理: [ 1: 区切りを/に統一する, 2: 接頭辞と拡張子を確認する ]
+# 処理: [ 1: 区切りを/に統一し小文字化する, 2: 接頭辞と拡張子を確認する ]
 # 引数: [ path: file path ]
 # 戻り値: [ is_ui: UI層fileならtrue ]
 # }
 def _is_ui_layer_path(path: str) -> bool:
-    normalized = path.replace("\\", "/")
+    # Windowsの大文字小文字・区切りの表記ゆれを吸収するため正規化してから比較する
+    normalized = path.replace("\\", "/").lower()
     return normalized.startswith(UI_LAYER_PREFIX) and normalized.endswith(".py")
 
 
 # {
 # 責務: [ _is_external_side_effect_call: 呼出し名が外部処理(実行・通信・ファイル変更)か判定する ]
-# 処理: [ 1: 固定の呼出し名と接頭辞を照合する ]
+# 処理: [ 1: 固定の呼出し名（httpxはHTTP操作関数のみ）と照合する ]
 # 引数: [ called: dotted呼出し名 ]
 # 戻り値: [ is_external: 外部処理ならtrue ]
 # }
 def _is_external_side_effect_call(called: str) -> bool:
-    return called in EXTERNAL_SIDE_EFFECT_CALLS or called.startswith(EXTERNAL_SIDE_EFFECT_PREFIXES)
+    return called in EXTERNAL_SIDE_EFFECT_CALLS
 
 
 # {

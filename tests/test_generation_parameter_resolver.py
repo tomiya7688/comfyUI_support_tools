@@ -1,7 +1,9 @@
 import random
 import unittest
 
-from src.comfyui_support_tools.shared.contracts.resolved_generation_parameters import ResolvedGenerationParameters
+from src.comfyui_support_tools.shared.contracts.resolved_generation_parameters import (
+    ResolvedGenerationParameters,
+)
 from scripts.backend.generation_parameter_resolver import GenerationParameterResolver
 from scripts.backend.generation_parameter_specs import ParameterSpec, default_parameter_registry
 
@@ -9,28 +11,37 @@ from scripts.backend.generation_parameter_specs import ParameterSpec, default_pa
 class GenerationParameterResolverTests(unittest.TestCase):
     def test_resolves_fixed_values_without_changing_legacy_defaults(self):
         resolver = GenerationParameterResolver(random.Random(1))
-        result = resolver.resolve({
-            "cfg": {"mode": "fixed", "value": 7},
-            "steps": {"mode": "fixed", "value": 25},
-            "resolution": {"mode": "fixed", "value": {"width": 960, "height": 1280}},
-            "sampler": {"mode": "fixed", "value": " Euler a "},
-        })
+        result = resolver.resolve(
+            {
+                "cfg": {"mode": "fixed", "value": 7},
+                "steps": {"mode": "fixed", "value": 25},
+                "resolution": {"mode": "fixed", "value": {"width": 960, "height": 1280}},
+                "sampler": {"mode": "fixed", "value": " Euler a "},
+            }
+        )
         self.assertIsInstance(result, ResolvedGenerationParameters)
-        self.assertEqual(result.to_dict(), {
-            "cfg": 7.0,
-            "steps": 25,
-            "resolution": {"width": 960, "height": 1280},
-            "sampler": "Euler a",
-        })
+        self.assertEqual(
+            result.to_dict(),
+            {
+                "cfg": 7.0,
+                "steps": 25,
+                "resolution": {"width": 960, "height": 1280},
+                "sampler": "Euler a",
+            },
+        )
 
     def test_resolves_ranges_and_candidates_once_per_call(self):
         resolver = GenerationParameterResolver(random.Random(4))
         config = {
             "cfg": {"mode": "range", "min": 4.0, "max": 9.0},
             "steps": {"mode": "range", "min": 10, "max": 20},
-            "resolution": {"mode": "candidate", "values": [
-                {"width": 512, "height": 768}, {"width": 768, "height": 1024},
-            ]},
+            "resolution": {
+                "mode": "candidate",
+                "values": [
+                    {"width": 512, "height": 768},
+                    {"width": 768, "height": 1024},
+                ],
+            },
             "sampler": {"mode": "candidate", "values": ["Euler a", "DPM++ 2M Karras"]},
         }
         results = [resolver.resolve(config) for _ in range(12)]
@@ -48,14 +59,21 @@ class GenerationParameterResolverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "between 0.0 and 50.0"):
             resolver.resolve(self._configuration(cfg={"mode": "range", "min": -1, "max": 8}))
         with self.assertRaisesRegex(ValueError, "non-empty text"):
-            resolver.resolve(self._configuration(sampler={"mode": "candidate", "values": ["Euler a", " "]}))
+            resolver.resolve(
+                self._configuration(sampler={"mode": "candidate", "values": ["Euler a", " "]})
+            )
 
     def test_rejects_invalid_dimensions_and_unsupported_sampler_range(self):
         resolver = GenerationParameterResolver(random.Random(3))
         with self.assertRaisesRegex(ValueError, "multiple of 8"):
-            resolver.resolve(self._configuration(resolution={
-                "mode": "fixed", "value": {"width": 65, "height": 512},
-            }))
+            resolver.resolve(
+                self._configuration(
+                    resolution={
+                        "mode": "fixed",
+                        "value": {"width": 65, "height": 512},
+                    }
+                )
+            )
         with self.assertRaisesRegex(ValueError, "sampler mode"):
             resolver.resolve(self._configuration(sampler={"mode": "range", "min": 1, "max": 2}))
 
@@ -115,8 +133,12 @@ class GenerationParameterResolverTests(unittest.TestCase):
             ParameterSpec("seed", "integer", 0, 999, strategies=("fixed", "range")),
         )
         configuration = self._configuration(seed={"mode": "range", "min": 0, "max": 999})
-        first = GenerationParameterResolver(random.Random(9), registry=registry).resolve_parameters(configuration)
-        second = GenerationParameterResolver(random.Random(9), registry=registry).resolve_parameters(configuration)
+        first = GenerationParameterResolver(random.Random(9), registry=registry).resolve_parameters(
+            configuration
+        )
+        second = GenerationParameterResolver(
+            random.Random(9), registry=registry
+        ).resolve_parameters(configuration)
         self.assertEqual(first.to_dict(), second.to_dict())
 
     # {
@@ -129,7 +151,9 @@ class GenerationParameterResolverTests(unittest.TestCase):
     # }
     def test_backend_specific_parameter_is_resolved_only_for_its_backend(self):
         registry = default_parameter_registry().extended(
-            ParameterSpec("hires_scale", "number", 1.0, 4.0, default=1.5, optional=True, backend="a1111"),
+            ParameterSpec(
+                "hires_scale", "number", 1.0, 4.0, default=1.5, optional=True, backend="a1111"
+            ),
         )
         resolver = GenerationParameterResolver(random.Random(7), registry=registry)
         configuration = self._configuration()

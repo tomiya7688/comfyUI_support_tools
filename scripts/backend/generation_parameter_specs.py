@@ -62,8 +62,12 @@ class ParameterSpec:
         if self.value_type not in VALUE_TYPES:
             raise ValueError(f"{self.name} value_type must be one of: {', '.join(VALUE_TYPES)}")
         if not self.strategies or any(item not in STRATEGY_NAMES for item in self.strategies):
-            raise ValueError(f"{self.name} strategies must be chosen from: {', '.join(STRATEGY_NAMES)}")
-        if self.value_type in ("number", "integer") and (self.minimum is None or self.maximum is None):
+            raise ValueError(
+                f"{self.name} strategies must be chosen from: {', '.join(STRATEGY_NAMES)}"
+            )
+        if self.value_type in ("number", "integer") and (
+            self.minimum is None or self.maximum is None
+        ):
             raise ValueError(f"{self.name} requires minimum and maximum")
 
     # {
@@ -99,6 +103,13 @@ class ParameterSpec:
 #   ]
 # }
 class ParameterRegistry:
+    # {
+    #   責務: [__init__: 初期specを順に登録したRegistryを作る]
+    #   処理: [1: specを先頭から1件ずつ登録する / 2: 重複があればValueErrorで拒否する]
+    #   引数: [self: 作成中のRegistry, specs: 初期登録するspec列]
+    #   戻り値: [None: 初期化のみ行う]
+    #   エラー: [ValueError: 同じキーのspecが含まれる場合]
+    # }
     def __init__(self, specs: Iterable[ParameterSpec] = ()) -> None:
         self._specs: dict[str, ParameterSpec] = {}
         for spec in specs:
@@ -142,15 +153,18 @@ class ParameterRegistry:
 # {
 #   責務: [default_parameter_registry: 既存のcfg / steps / resolution / samplerの共通Registryを作る]
 #   処理: [1: 既存の宣言どおりの4項目を登録したRegistryを作る]
+#   引数: [なし: 固定の既定specを使う]
 #   戻り値: [ParameterRegistry: 共通の既定Registry]
 # }
 def default_parameter_registry() -> ParameterRegistry:
-    return ParameterRegistry([
-        ParameterSpec("cfg", "number", 0.0, 50.0),
-        ParameterSpec("steps", "integer", 1, 150),
-        ParameterSpec("resolution", "resolution", strategies=("fixed", "candidate")),
-        ParameterSpec("sampler", "text", strategies=("fixed", "candidate")),
-    ])
+    return ParameterRegistry(
+        [
+            ParameterSpec("cfg", "number", 0.0, 50.0),
+            ParameterSpec("steps", "integer", 1, 150),
+            ParameterSpec("resolution", "resolution", strategies=("fixed", "candidate")),
+            ParameterSpec("sampler", "text", strategies=("fixed", "candidate")),
+        ]
+    )
 
 
 # {
@@ -185,7 +199,10 @@ def candidate_values(config: Mapping[str, Any], name: str) -> Sequence[Any]:
 def validate_resolution(value: Any) -> dict[str, int]:
     if not isinstance(value, Mapping):
         raise ValueError("resolution value must contain width and height")
-    return {"width": _dimension(value.get("width"), "width"), "height": _dimension(value.get("height"), "height")}
+    return {
+        "width": _dimension(value.get("width"), "width"),
+        "height": _dimension(value.get("height"), "height"),
+    }
 
 
 # {
@@ -196,7 +213,12 @@ def validate_resolution(value: Any) -> dict[str, int]:
 #   エラー: [ValueError: 寸法が不正な場合]
 # }
 def _dimension(value: Any, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or not 64 <= value <= 4096 or value % 8:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not 64 <= value <= 4096
+        or value % 8
+    ):
         raise ValueError(f"{name} must be a multiple of 8 between 64 and 4096")
     return value
 
@@ -289,7 +311,10 @@ def _validate_integer_options(spec: ParameterSpec, config: Mapping[str, Any]) ->
         for value in options:
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ValueError(f"{spec.name} range endpoints must be integers")
-        if not spec.minimum <= options[0] <= spec.maximum or not spec.minimum <= options[1] <= spec.maximum:
+        if (
+            not spec.minimum <= options[0] <= spec.maximum
+            or not spec.minimum <= options[1] <= spec.maximum
+        ):
             raise ValueError(
                 f"{spec.name} range endpoints must be between {spec.minimum} and {spec.maximum}"
             )
@@ -297,7 +322,11 @@ def _validate_integer_options(spec: ParameterSpec, config: Mapping[str, Any]) ->
             raise ValueError(f"{spec.name} range minimum exceeds maximum")
     if config.get("mode") == "candidate":
         for value in candidate_values(config, spec.name):
-            if isinstance(value, bool) or not isinstance(value, int) or not spec.minimum <= value <= spec.maximum:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not spec.minimum <= value <= spec.maximum
+            ):
                 raise ValueError(
                     f"{spec.name} candidates must be integers between {spec.minimum} and {spec.maximum}"
                 )

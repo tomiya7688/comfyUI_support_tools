@@ -36,7 +36,9 @@ class GenerationParameterResolver:
     #   ]
     #   戻り値: [None: 初期化のみ行う]
     # }
-    def __init__(self, random_source: Any | None = None, registry: ParameterRegistry | None = None) -> None:
+    def __init__(
+        self, random_source: Any | None = None, registry: ParameterRegistry | None = None
+    ) -> None:
         self._random = random_source or random.SystemRandom()
         self._registry = registry or default_parameter_registry()
 
@@ -119,7 +121,11 @@ class GenerationParameterResolver:
     def _finalize(spec: ParameterSpec, value: Any) -> object:
         name = spec.name
         if spec.value_type == "number":
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
                 raise ValueError(f"{name} must resolve to a finite number")
             if not spec.minimum <= value <= spec.maximum:
                 raise ValueError(f"{name} must be between {spec.minimum} and {spec.maximum}")

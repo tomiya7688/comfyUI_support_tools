@@ -21,6 +21,7 @@ _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 # {
 #   責務: [ModelAcquisitionError: モデル取得の失敗（不一致・取得失敗・登録内容の不正）を表す]
+#   フィールド: [message: 失敗理由のメッセージ（RuntimeErrorの引数をそのまま保持する）]
 # }
 class ModelAcquisitionError(RuntimeError):
     pass

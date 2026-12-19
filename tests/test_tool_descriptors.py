@@ -93,8 +93,12 @@ class ToolDescriptorRenameTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_renamed_tool_keeps_explicit_settings_id(self):
-        original = ToolDescriptor("FolderTaggerTab", "Folder Tagger", "Prompt・Tag", "tagger.folder")
-        renamed = ToolDescriptor("FolderTagTool", "フォルダ タグ付け", "Prompt・Tag", "tagger.folder")
+        original = ToolDescriptor(
+            "FolderTaggerTab", "Folder Tagger", "Prompt・Tag", "tagger.folder"
+        )
+        renamed = ToolDescriptor(
+            "FolderTagTool", "フォルダ タグ付け", "Prompt・Tag", "tagger.folder"
+        )
         self.assertEqual(original.effective_settings_id(), renamed.effective_settings_id())
 
     # {

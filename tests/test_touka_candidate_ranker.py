@@ -113,7 +113,11 @@ class ToukaCandidateRankerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rank_candidates([], [])
         with self.assertRaises(ValueError):
-            rank_candidates([{"candidate_id": "a", "score": 1.0}], [HeuristicBaselineEvaluator()], weights={"heuristic_baseline": 0.0})
+            rank_candidates(
+                [{"candidate_id": "a", "score": 1.0}],
+                [HeuristicBaselineEvaluator()],
+                weights={"heuristic_baseline": 0.0},
+            )
 
     # {
     #   責務: [test_top1_and_top_k_metrics: 1位一致と上位K件の包含を検証する]
@@ -159,11 +163,15 @@ class ToukaCandidateRankerTests(unittest.TestCase):
         new_order = rank_candidates(candidates, [FixedGroundTruthEvaluator(truth)])
         baseline_metrics = {
             "top1": top1_accuracy([item.candidate_id for item in baseline_order], ["good"]),
-            "pairwise": pairwise_ranking_accuracy({item.candidate_id: item.total for item in baseline_order}, truth),
+            "pairwise": pairwise_ranking_accuracy(
+                {item.candidate_id: item.total for item in baseline_order}, truth
+            ),
         }
         new_metrics = {
             "top1": top1_accuracy([item.candidate_id for item in new_order], ["good"]),
-            "pairwise": pairwise_ranking_accuracy({item.candidate_id: item.total for item in new_order}, truth),
+            "pairwise": pairwise_ranking_accuracy(
+                {item.candidate_id: item.total for item in new_order}, truth
+            ),
         }
         self.assertTrue(should_adopt_ranker(baseline_metrics, new_metrics, keys))
         self.assertFalse(should_adopt_ranker(new_metrics, baseline_metrics, keys))

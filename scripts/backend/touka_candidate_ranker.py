@@ -7,8 +7,9 @@ Tkinterやファイル入出力には依存しない。
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Mapping, Protocol, Sequence
+from typing import Protocol
 
 # 既存の候補スコア式（touka_batch.py の candidate score）をbaselineとして示す名前と版
 HEURISTIC_BASELINE_NAME = "heuristic_baseline"
@@ -201,7 +202,9 @@ def top_k_inclusion(ranked_ids: Sequence[str], good_ids: Sequence[str], k: int) 
 #   ]
 #   戻り値: [float: 一致率。比較できるペアが無ければ0.0]
 # }
-def pairwise_ranking_accuracy(predicted: Mapping[str, float], ground_truth: Mapping[str, float]) -> float:
+def pairwise_ranking_accuracy(
+    predicted: Mapping[str, float], ground_truth: Mapping[str, float]
+) -> float:
     shared = [candidate_id for candidate_id in ground_truth if candidate_id in predicted]
     agreed = 0.0
     pairs = 0

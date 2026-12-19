@@ -65,6 +65,72 @@ def work():
         self.assertEqual(len(audit), 1)
         self.assertEqual(audit[0].severity, "A")
 
+    # {
+    # 責務: [ _run_tool_source: 外部処理呼出しを含むfixture sourceを返す ]
+    # 処理: [ 1: 指定の呼出し行を埋め込む, 2: sourceを返す ]
+    # 引数: [ call: 呼出し行 ]
+    # 戻り値: [ source: fixture source ]
+    # }
+    def _run_tool_source(self, call: str) -> str:
+        return f"""# {{
+# 責務: [ run_tool: 外部処理を呼ぶ ]
+# 処理: [ 1: 外部処理を呼ぶ ]
+# 引数: []
+# 戻り値: []
+# }}
+def run_tool():
+    {call}
+"""
+
+    # {
+    # 責務: [ test_rejects_external_call_added_to_ui_layer: UI層の新規追加行の外部処理呼出しをerrorにする ]
+    # 処理: [ 1: scripts/tabs/fake_tab.pyのsourceを作る, 2: 追加行範囲でscanする, 3: QUA300のErrorを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_rejects_external_call_added_to_ui_layer(self) -> None:
+        source = self._run_tool_source('subprocess.run(["echo", "ok"], check=False)')
+        findings = quality_gate.scan_source("scripts/tabs/fake_tab.py", source, ((1, 8),))
+        hits = [item for item in findings if item.rule == "QUA300"]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].severity, "E")
+
+    # {
+    # 責務: [ test_detects_each_listed_external_call: 列挙した外部処理呼出しをすべて検出する ]
+    # 処理: [ 1: 呼出しごとにsourceを作る, 2: UI層の追加行でscanする, 3: 各呼出しのQUA300を確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_detects_each_listed_external_call(self) -> None:
+        calls = [
+            'requests.get("https://example.invalid")',
+            'urllib.request.urlopen("https://example.invalid")',
+            'httpx.post("https://example.invalid")',
+            'os.remove("data.txt")',
+            'shutil.rmtree("cache")',
+            'os.system("echo ok")',
+        ]
+        for call in calls:
+            with self.subTest(call=call):
+                source = self._run_tool_source(call)
+                findings = quality_gate.scan_source("scripts/tabs/fake_tab.py", source, ((1, 8),))
+                self.assertTrue(any(item.rule == "QUA300" for item in findings))
+
+    # {
+    # 責務: [ test_allows_external_call_outside_ui_layer_or_added_lines: UI層外と追加行外の同一呼出しを除外する ]
+    # 処理: [ 1: processing層のsourceでscanする, 2: UI層でも追加行外としてscanする, 3: QUA300がないことを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_allows_external_call_outside_ui_layer_or_added_lines(self) -> None:
+        source = self._run_tool_source('subprocess.run(["echo", "ok"], check=False)')
+        processing = quality_gate.scan_source(
+            "scripts/processing/fake_processing.py", source, ((1, 8),)
+        )
+        outside_range = quality_gate.scan_source("scripts/tabs/fake_tab.py", source, ())
+        self.assertFalse(any(item.rule == "QUA300" for item in processing))
+        self.assertFalse(any(item.rule == "QUA300" for item in outside_range))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,10 @@ PRではbase branchとの差分Pythonファイルを検査します。
 
 1000行超や120行超functionは自動禁止ではありません。責務境界を確認する監査トリガーです。
 
+### QUA300: UI層への外部処理追加の検出（EXT003）
+
+`scripts/tabs/` 配下の `.py` で、今回追加された行に外部処理の呼出し（`subprocess.run` / `Popen` / `call` / `check_call` / `check_output`、`os.system`、`requests.get/post/put/delete`、`urllib.request.urlopen`、`httpx.*`、`os.remove` / `unlink`、`shutil.rmtree` / `move`、`os.rename`）を追加すると、重大度 E で検出します。UI層にはこれらを書かず、Processing層またはAdapter層へ移してください。既存の違反は追加行ではないため検出しません。`from subprocess import run` のような別名の取り込みは検出できません。
+
 ## English
 
 This directory contains the incremental quality gate used to **stop new or modified code from making quality worse without declaring all legacy code invalid at once**.
@@ -51,3 +55,5 @@ Main checks:
 - audit notices for very large functions and classes
 
 Files over 1000 lines and functions over 120 lines are not automatically forbidden. They trigger an explicit responsibility-boundary review.
+
+QUA300 (EXT003): adding an external call (subprocess, shell, HTTP, or file removal/move) on an added line of a `scripts/tabs/*.py` file is an error. Move such work to the Processing or Adapter layer. Existing lines are not checked, and aliased imports such as `from subprocess import run` are not detected.

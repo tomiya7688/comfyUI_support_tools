@@ -192,12 +192,18 @@ def _detect_operation(clause: str) -> BodyRetouchOperation | None:
 #   引数: [group: 部位グループ名, operation: 操作]
 #   戻り値: [tuple[BodyRetouchTarget | None, str]: 対象部位と理由。対応しない場合は対象部位がNone]
 # }
-def _resolve_target(group: str, operation: BodyRetouchOperation) -> tuple[BodyRetouchTarget | None, str]:
+def _resolve_target(
+    group: str, operation: BodyRetouchOperation
+) -> tuple[BodyRetouchTarget | None, str]:
     if group in ("leg", "arm"):
         if operation in (BodyRetouchOperation.LENGTHEN, BodyRetouchOperation.SHORTEN):
-            return (BodyRetouchTarget.LEG_LENGTH if group == "leg" else BodyRetouchTarget.ARM_LENGTH), ""
+            return (
+                BodyRetouchTarget.LEG_LENGTH if group == "leg" else BodyRetouchTarget.ARM_LENGTH
+            ), ""
         if operation in (BodyRetouchOperation.INCREASE, BodyRetouchOperation.DECREASE):
-            return (BodyRetouchTarget.LEG_WIDTH if group == "leg" else BodyRetouchTarget.ARM_WIDTH), ""
+            return (
+                BodyRetouchTarget.LEG_WIDTH if group == "leg" else BodyRetouchTarget.ARM_WIDTH
+            ), ""
         return None, "脚・腕は長さまたは太さの指定が必要です"
 
     if group == "hand":

@@ -39,10 +39,18 @@ class BodyRetouchIntentParserTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_height_and_shoulder_examples(self):
-        self.assert_single_intent("背を高く", BodyRetouchTarget.HEIGHT, BodyRetouchOperation.INCREASE)
-        self.assert_single_intent("背を低く", BodyRetouchTarget.HEIGHT, BodyRetouchOperation.DECREASE)
-        self.assert_single_intent("肩幅を広く", BodyRetouchTarget.SHOULDER_WIDTH, BodyRetouchOperation.INCREASE)
-        self.assert_single_intent("肩幅を狭く", BodyRetouchTarget.SHOULDER_WIDTH, BodyRetouchOperation.DECREASE)
+        self.assert_single_intent(
+            "背を高く", BodyRetouchTarget.HEIGHT, BodyRetouchOperation.INCREASE
+        )
+        self.assert_single_intent(
+            "背を低く", BodyRetouchTarget.HEIGHT, BodyRetouchOperation.DECREASE
+        )
+        self.assert_single_intent(
+            "肩幅を広く", BodyRetouchTarget.SHOULDER_WIDTH, BodyRetouchOperation.INCREASE
+        )
+        self.assert_single_intent(
+            "肩幅を狭く", BodyRetouchTarget.SHOULDER_WIDTH, BodyRetouchOperation.DECREASE
+        )
 
     # {
     #   責務: [test_frame_chest_and_waist_examples: 骨格・胸・ウエストの日本語例を対応付けることを検証する]
@@ -51,11 +59,21 @@ class BodyRetouchIntentParserTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_frame_chest_and_waist_examples(self):
-        self.assert_single_intent("骨格を大きく", BodyRetouchTarget.BODY_FRAME, BodyRetouchOperation.INCREASE)
-        self.assert_single_intent("骨格を小さく", BodyRetouchTarget.BODY_FRAME, BodyRetouchOperation.DECREASE)
-        self.assert_single_intent("胸を大きく", BodyRetouchTarget.CHEST_VOLUME, BodyRetouchOperation.INCREASE)
-        self.assert_single_intent("胸を小さく", BodyRetouchTarget.CHEST_VOLUME, BodyRetouchOperation.DECREASE)
-        self.assert_single_intent("ウエストを細く", BodyRetouchTarget.WAIST_WIDTH, BodyRetouchOperation.DECREASE)
+        self.assert_single_intent(
+            "骨格を大きく", BodyRetouchTarget.BODY_FRAME, BodyRetouchOperation.INCREASE
+        )
+        self.assert_single_intent(
+            "骨格を小さく", BodyRetouchTarget.BODY_FRAME, BodyRetouchOperation.DECREASE
+        )
+        self.assert_single_intent(
+            "胸を大きく", BodyRetouchTarget.CHEST_VOLUME, BodyRetouchOperation.INCREASE
+        )
+        self.assert_single_intent(
+            "胸を小さく", BodyRetouchTarget.CHEST_VOLUME, BodyRetouchOperation.DECREASE
+        )
+        self.assert_single_intent(
+            "ウエストを細く", BodyRetouchTarget.WAIST_WIDTH, BodyRetouchOperation.DECREASE
+        )
 
     # {
     #   責務: [test_leg_and_arm_length_or_width: 脚と腕は操作により長さか太さの対象へ分かれることを検証する]
@@ -64,12 +82,24 @@ class BodyRetouchIntentParserTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_leg_and_arm_length_or_width(self):
-        self.assert_single_intent("足を長く", BodyRetouchTarget.LEG_LENGTH, BodyRetouchOperation.LENGTHEN)
-        self.assert_single_intent("足を短く", BodyRetouchTarget.LEG_LENGTH, BodyRetouchOperation.SHORTEN)
-        self.assert_single_intent("足を太く", BodyRetouchTarget.LEG_WIDTH, BodyRetouchOperation.INCREASE)
-        self.assert_single_intent("足を細く", BodyRetouchTarget.LEG_WIDTH, BodyRetouchOperation.DECREASE)
-        self.assert_single_intent("腕を長く", BodyRetouchTarget.ARM_LENGTH, BodyRetouchOperation.LENGTHEN)
-        self.assert_single_intent("腕を細く", BodyRetouchTarget.ARM_WIDTH, BodyRetouchOperation.DECREASE)
+        self.assert_single_intent(
+            "足を長く", BodyRetouchTarget.LEG_LENGTH, BodyRetouchOperation.LENGTHEN
+        )
+        self.assert_single_intent(
+            "足を短く", BodyRetouchTarget.LEG_LENGTH, BodyRetouchOperation.SHORTEN
+        )
+        self.assert_single_intent(
+            "足を太く", BodyRetouchTarget.LEG_WIDTH, BodyRetouchOperation.INCREASE
+        )
+        self.assert_single_intent(
+            "足を細く", BodyRetouchTarget.LEG_WIDTH, BodyRetouchOperation.DECREASE
+        )
+        self.assert_single_intent(
+            "腕を長く", BodyRetouchTarget.ARM_LENGTH, BodyRetouchOperation.LENGTHEN
+        )
+        self.assert_single_intent(
+            "腕を細く", BodyRetouchTarget.ARM_WIDTH, BodyRetouchOperation.DECREASE
+        )
 
     # {
     #   責務: [test_hand_repair_examples: 手の修復指示が修復操作の手として解析されることを検証する]
@@ -78,8 +108,12 @@ class BodyRetouchIntentParserTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_hand_repair_examples(self):
-        self.assert_single_intent("手を書き直す", BodyRetouchTarget.HAND, BodyRetouchOperation.REPAIR)
-        self.assert_single_intent("手を自然に修復する", BodyRetouchTarget.HAND, BodyRetouchOperation.REPAIR)
+        self.assert_single_intent(
+            "手を書き直す", BodyRetouchTarget.HAND, BodyRetouchOperation.REPAIR
+        )
+        self.assert_single_intent(
+            "手を自然に修復する", BodyRetouchTarget.HAND, BodyRetouchOperation.REPAIR
+        )
 
     # {
     #   責務: [test_strength_defaults_to_subtle: 強さの指定が無い場合は控えめになり、指定語で段階が変わることを検証する]

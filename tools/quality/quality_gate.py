@@ -12,7 +12,7 @@ from pathlib import Path
 
 EXCLUDED_PREFIXES = ("external/", "licenses/", "doc/generated/")
 STRICT_NEW_RULES = "E4,E7,E9,F,I,B,UP"
-HUNK_RE = re.compile(r"^@@ -\\d+(?:,\\d+)? \\+(\\d+)(?:,(\\d+))? @@")
+HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 # UI層（scripts/tabs/ 配下）として扱う相対パスの接頭辞（QUA300）
 UI_LAYER_PREFIX = "scripts/tabs/"
 # httpx のHTTP操作関数名（httpx.URL 等の通信しない呼出しは含めない）（QUA300）

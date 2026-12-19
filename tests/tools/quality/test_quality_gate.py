@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from tools.quality import quality_gate
 
@@ -152,6 +155,69 @@ def run_tool():
         source = self._run_tool_source('subprocess.run(["echo", "ok"], check=False)')
         findings = quality_gate.scan_source("Scripts\\tabs\\fake_tab.py", source, ((1, 8),))
         self.assertTrue(any(item.rule == "QUA300" for item in findings))
+
+    # {
+    # 責務: [ test_hunk_re_matches_git_hunk_header: gitのhunkヘッダを正規表現が解析できることを確認する ]
+    # 処理: [ 1: 増減ありのhunkヘッダを解析する, 2: 行数省略のhunkヘッダを解析する, 3: 開始行と行数を確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_hunk_re_matches_git_hunk_header(self) -> None:
+        match = quality_gate.HUNK_RE.match("@@ -1,2 +5,3 @@ def work():")
+        self.assertIsNotNone(match)
+        assert match is not None
+        self.assertEqual(match.group(1), "5")
+        self.assertEqual(match.group(2), "3")
+
+        match = quality_gate.HUNK_RE.match("@@ -0,0 +1 @@")
+        self.assertIsNotNone(match)
+        assert match is not None
+        self.assertEqual(match.group(1), "1")
+        self.assertIsNone(match.group(2))
+
+    # {
+    # 責務: [ test_added_line_ranges_reads_real_git_diff: 実gitの差分から追加行rangeを取得できることを確認する ]
+    # 処理: [ 1: 一時gitリポジトリを作る, 2: 3行のfileをcommitする, 3: 1行置換と末尾追加をする, 4: 追加行rangeを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_added_line_ranges_reads_real_git_diff(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "sample.py"
+
+            # {
+            # 責務: [ git: 一時リポジトリでgitコマンドを実行する ]
+            # 処理: [ 1: 一時ディレクトリをcwdにしてgitを実行する, 2: 失敗時は例外にする ]
+            # 引数: [ args: gitへ渡す引数 ]
+            # 戻り値: []
+            # }
+            def git(*args: str) -> None:
+                subprocess.run(
+                    ["git", *args],
+                    cwd=root,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+
+            git("init", "-q")
+            git("config", "user.name", "quality-gate-test")
+            git("config", "user.email", "quality-gate-test@example.invalid")
+            target.write_text("a\nb\nc\n", encoding="utf-8")
+            git("add", "sample.py")
+            git("commit", "-q", "-m", "base")
+
+            # 2行目を置換し、末尾へ4行目を追加する
+            target.write_text("a\nB\nc\nd\n", encoding="utf-8")
+            ranges = quality_gate._added_line_ranges(
+                root,
+                "sample.py",
+                "HEAD",
+                is_new=False,
+                line_count=4,
+            )
+            self.assertEqual(ranges, ((2, 2), (4, 4)))
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@
       "path": "scripts/backend/embedded_start_webui.py",
       "rule": "ARCH005",
       "max_count": 1,
-      "reason": "#129: venv の Python で launch スクリプトを起動している既存の違反。修正は #129 で行う"
+      "reason": "#129 / #446 の既知負債: venv の Python（venv_python）で launch スクリプトを起動している既存の違反。解消は #129 の launcher の packaged executable 化で行い、#446 の検出規則では新規違反と区別して記録する"
     },
     {
       "path": "scripts/backend/pixai_tagger_server.py",

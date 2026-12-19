@@ -77,7 +77,9 @@ class VmdFormatTests(unittest.TestCase):
         self.assertEqual(decoded.bone_frames[0].position, (0.0, 1.5, -2.0))
         self.assertEqual(decoded.bone_frames[1].frame, 30)
         # float32で保存するため、丸め誤差を許容して比較する。
-        for actual, expected in zip(decoded.bone_frames[1].rotation, (0.1, 0.2, 0.3, 0.9)):
+        for actual, expected in zip(
+            decoded.bone_frames[1].rotation, (0.1, 0.2, 0.3, 0.9), strict=True
+        ):
             self.assertAlmostEqual(actual, expected, places=6)
         self.assertEqual(decoded.bone_frames[1].interpolation, LINEAR_INTERPOLATION)
         self.assertEqual(decoded.morph_frames[0].name, "まばたき")

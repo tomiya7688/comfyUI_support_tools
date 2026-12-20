@@ -8,7 +8,7 @@ These tests enforce that packaged applications/services communicate through APIs
 - ARCH002: a runtime tab uses `sys.executable`.
 - ARCH003: a PATH Python (`python`, `py`, and so on) is discovered or launched.
 - ARCH004: `sys.executable` launches another app or script.
-- ARCH005: a venv or runtime Python path (from `venv_python(...)` or a `python.exe` path expression) is passed to a launch call (`subprocess.*` or a function whose name indicates launching). Tracking is per function, in statement order; a reassignment inside an `if` or nested block never clears the taint. It follows assignments, lists or tuples, and wrapper calls such as `str(...)`; it does not follow the return value of other functions, and does not cross modules.
+- ARCH005: a venv or runtime Python path (from `venv_python(...)` or a `python.exe` path expression) is passed to a launch call (`subprocess.*` or a function whose name indicates launching). Tracking is per function, in statement order; a reassignment inside an `if` or nested block never clears the taint. It follows assignments, lists or tuples, and wrapper calls such as `str(...)`. The return value of a helper that receives the path is followed when the helper's name does not indicate launching (for example `build_cmd(...)`); a helper whose name does indicate launching (for example `build_launch_command(...)`) is itself flagged instead. It does not cross modules.
 - ARCH006: `sys.path` / `site.addsitedir` adds another environment's venv or site-packages path (a literal string containing a `venv`, `.venv`, or `site-packages` segment). Adding the app's own root (for example `Path(__file__)`) is allowed.
 
 Existing violations that are not fixed yet are recorded in `tools/architecture/app_boundary_baseline.json` with a reason. Adding a new one fails the gate.
@@ -47,7 +47,7 @@ ARCH005 is a static, name-based approximation that runs per scope. The following
 - ARCH002: 実行用のタブが `sys.executable` を使う。
 - ARCH003: PATH の Python（`python`・`py` など）を探す、または起動する。
 - ARCH004: `sys.executable` で別のアプリやスクリプトを起動する。
-- ARCH005: venv または実行環境の Python のパス（`venv_python(...)` や `python.exe` のパスの式から得たもの）を、起動の呼び出し（`subprocess.*`、または起動を表す名前の関数）に渡す。関数ごとに、文の順に代入を追跡します。条件分岐や入れ子の中の代入は、危険を外しません。代入・リストやタプル・`str(...)` などの包む呼び出しを通ります。他の関数の戻り値は追跡せず、モジュールをまたぐ追跡もしません。
+- ARCH005: venv または実行環境の Python のパス（`venv_python(...)` や `python.exe` のパスの式から得たもの）を、起動の呼び出し（`subprocess.*`、または起動を表す名前の関数）に渡す。関数ごとに、文の順に代入を追跡します。条件分岐や入れ子の中の代入は、危険を外しません。代入・リストやタプル・`str(...)` などの包む呼び出しを通ります。危険なパスを受け取った組み立て関数の戻り値も、名前が起動を表さない（例: `build_cmd(...)`）場合は追跡します。起動を表す名前の関数（例: `build_launch_command(...)`）は、その呼び出し自体を違反にします。モジュールをまたぐ追跡はしません。
 - ARCH006: `sys.path`・`site.addsitedir` に、別環境の venv や site-packages のパス（`venv`・`.venv`・`site-packages` の区切り付きの語を含む文字列）を追加する。自アプリの場所（`Path(__file__)` など）を追加するのは許可する。
 
 まだ解消していない既存の違反は、理由を付けて `tools/architecture/app_boundary_baseline.json` に記録します。新しい違反を追加すると、ゲートが失敗します。

@@ -137,17 +137,19 @@ classDiagram
     class GenerationParameterResolver {
         +__init__()
         +resolve()
-        +_resolve_number()
-        +_resolve_integer()
-        +_resolve_resolution()
-        +_validate_resolution_value()
-        +_dimension()
-        +_resolve_sampler()
-        +_validate_numeric_options()
-        +_validate_integer_options()
-        +_validate_numeric_candidates()
-        +_candidate_values()
-        +_resolve_scalar()
+        +resolve_parameters()
+        +_finalize()
+    }
+    class ParameterSpec {
+        +__post_init__()
+        +key()
+        +with_default()
+    }
+    class ParameterRegistry {
+        +__init__()
+        +_add()
+        +specs()
+        +extended()
     }
     class GenerationProfileInputs {
     }
@@ -1021,6 +1023,10 @@ classDiagram
         +to_preset()
     }
     class ResolvedGenerationParameters {
+        +to_dict()
+    }
+    class ResolvedParameterSet {
+        +get()
         +to_dict()
     }
     class ResolvedPrompt {

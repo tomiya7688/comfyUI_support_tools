@@ -19,6 +19,10 @@ from src.comfyui_support_tools.shared.contracts.resolved_generation_parameters i
     ResolvedGenerationParameters,
     ResolvedParameterSet,
 )
+from src.comfyui_support_tools.shared.resolved_parameter_set import (
+    ParameterValue,
+    ResolvedParameterSet as SharedResolvedParameterSet,
+)
 
 
 class GenerationParameterResolver:
@@ -63,6 +67,30 @@ class GenerationParameterResolver:
             resolution["height"],
             values["sampler"],
         )
+
+    # {
+    #   責務: [resolve_set: Registry全体の確定値を種類・由来つきの ResolvedParameterSet にする]
+    #   処理: [
+    #     1: resolve_parameters で全specの確定値を得る
+    #     2: 設定キーに値があれば由来を configuration、無ければ default にする
+    #     3: resolution の width / height を [width, height] の組へ変換する
+    #     4: specの value_type を種類名にして ParameterValue を作り組にまとめる
+    #   ]
+    #   引数: [self: resolver, configuration: GUI非依存の候補設定]
+    #   戻り値: [SharedResolvedParameterSet: 名前順の値・種類・由来を持つ組（to_dictで保存可能）]
+    #   エラー: [ValueError: 設定の形式や値が不正な場合、または値が保存可能な形でない場合]
+    # }
+    def resolve_set(self, configuration: Mapping[str, Any]) -> SharedResolvedParameterSet:
+        resolved = self.resolve_parameters(configuration)
+        specs_by_key = {spec.key: spec for spec in self._registry.specs()}
+        items: dict[str, ParameterValue] = {}
+        for key, value in resolved.values.items():
+            spec = specs_by_key[key]
+            if spec.value_type == "resolution":
+                value = (value["width"], value["height"])
+            source = "configuration" if configuration.get(key) is not None else "default"
+            items[key] = ParameterValue(value=value, kind=spec.value_type, source=source)
+        return SharedResolvedParameterSet(items=items)
 
     # {
     #   責務: [resolve_parameters: Registry内の全specを解決し、key/valueの確定値を作る]

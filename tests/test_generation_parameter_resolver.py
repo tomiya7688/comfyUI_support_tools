@@ -1,35 +1,47 @@
 import random
 import unittest
 
-from src.comfyui_support_tools.shared.contracts.resolved_generation_parameters import ResolvedGenerationParameters
+from src.comfyui_support_tools.shared.contracts.resolved_generation_parameters import (
+    ResolvedGenerationParameters,
+)
 from scripts.backend.generation_parameter_resolver import GenerationParameterResolver
+from scripts.backend.generation_parameter_specs import ParameterSpec, default_parameter_registry
 
 
 class GenerationParameterResolverTests(unittest.TestCase):
     def test_resolves_fixed_values_without_changing_legacy_defaults(self):
         resolver = GenerationParameterResolver(random.Random(1))
-        result = resolver.resolve({
-            "cfg": {"mode": "fixed", "value": 7},
-            "steps": {"mode": "fixed", "value": 25},
-            "resolution": {"mode": "fixed", "value": {"width": 960, "height": 1280}},
-            "sampler": {"mode": "fixed", "value": " Euler a "},
-        })
+        result = resolver.resolve(
+            {
+                "cfg": {"mode": "fixed", "value": 7},
+                "steps": {"mode": "fixed", "value": 25},
+                "resolution": {"mode": "fixed", "value": {"width": 960, "height": 1280}},
+                "sampler": {"mode": "fixed", "value": " Euler a "},
+            }
+        )
         self.assertIsInstance(result, ResolvedGenerationParameters)
-        self.assertEqual(result.to_dict(), {
-            "cfg": 7.0,
-            "steps": 25,
-            "resolution": {"width": 960, "height": 1280},
-            "sampler": "Euler a",
-        })
+        self.assertEqual(
+            result.to_dict(),
+            {
+                "cfg": 7.0,
+                "steps": 25,
+                "resolution": {"width": 960, "height": 1280},
+                "sampler": "Euler a",
+            },
+        )
 
     def test_resolves_ranges_and_candidates_once_per_call(self):
         resolver = GenerationParameterResolver(random.Random(4))
         config = {
             "cfg": {"mode": "range", "min": 4.0, "max": 9.0},
             "steps": {"mode": "range", "min": 10, "max": 20},
-            "resolution": {"mode": "candidate", "values": [
-                {"width": 512, "height": 768}, {"width": 768, "height": 1024},
-            ]},
+            "resolution": {
+                "mode": "candidate",
+                "values": [
+                    {"width": 512, "height": 768},
+                    {"width": 768, "height": 1024},
+                ],
+            },
             "sampler": {"mode": "candidate", "values": ["Euler a", "DPM++ 2M Karras"]},
         }
         results = [resolver.resolve(config) for _ in range(12)]
@@ -47,16 +59,123 @@ class GenerationParameterResolverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "between 0.0 and 50.0"):
             resolver.resolve(self._configuration(cfg={"mode": "range", "min": -1, "max": 8}))
         with self.assertRaisesRegex(ValueError, "non-empty text"):
-            resolver.resolve(self._configuration(sampler={"mode": "candidate", "values": ["Euler a", " "]}))
+            resolver.resolve(
+                self._configuration(sampler={"mode": "candidate", "values": ["Euler a", " "]})
+            )
 
     def test_rejects_invalid_dimensions_and_unsupported_sampler_range(self):
         resolver = GenerationParameterResolver(random.Random(3))
         with self.assertRaisesRegex(ValueError, "multiple of 8"):
-            resolver.resolve(self._configuration(resolution={
-                "mode": "fixed", "value": {"width": 65, "height": 512},
-            }))
+            resolver.resolve(
+                self._configuration(
+                    resolution={
+                        "mode": "fixed",
+                        "value": {"width": 65, "height": 512},
+                    }
+                )
+            )
         with self.assertRaisesRegex(ValueError, "sampler mode"):
             resolver.resolve(self._configuration(sampler={"mode": "range", "min": 1, "max": 2}))
+
+    # {
+    #   責務: [test_custom_parameter_is_added_through_registry_without_resolver_changes: 追加parameterをRegistryへ載せても resolver本体が変わらないことを確認する]
+    #   処理: [
+    #     1: foo_strengthを解決し、typed resultへ列が増えないことを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証のみ行い値を返さない]
+    # }
+    def test_custom_parameter_is_added_through_registry_without_resolver_changes(self):
+        foo = ParameterSpec("foo_strength", "number", 0.0, 1.0, default=0.5, optional=True)
+        registry = default_parameter_registry().extended(foo)
+        resolver = GenerationParameterResolver(random.Random(5), registry=registry)
+        configuration = self._configuration()
+        parameters = resolver.resolve_parameters(configuration)
+        self.assertEqual(parameters.get("foo_strength"), 0.5)
+        self.assertEqual(parameters.value_types["foo_strength"], "number")
+        typed = resolver.resolve(configuration)
+        self.assertNotIn("foo_strength", typed.to_dict())
+        self.assertEqual(typed.cfg, 7.0)
+
+    # {
+    #   責務: [test_seed_and_scheduler_fixtures_resolve_from_registry: seedとschedulerをRegistry追加だけで解決できることを確認する]
+    #   処理: [
+    #     1: range / candidateの結果が範囲内で型情報つきになることを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証のみ行い値を返さない]
+    # }
+    def test_seed_and_scheduler_fixtures_resolve_from_registry(self):
+        registry = default_parameter_registry().extended(
+            ParameterSpec("seed", "integer", 0, 2**32 - 1, strategies=("fixed", "range")),
+            ParameterSpec("scheduler", "text", strategies=("fixed", "candidate")),
+        )
+        resolver = GenerationParameterResolver(random.Random(6), registry=registry)
+        configuration = self._configuration(
+            seed={"mode": "range", "min": 10, "max": 20},
+            scheduler={"mode": "candidate", "values": ["karras", "normal"]},
+        )
+        results = [resolver.resolve_parameters(configuration) for _ in range(10)]
+        self.assertTrue(all(10 <= item.get("seed") <= 20 for item in results))
+        self.assertTrue(all(item.get("scheduler") in {"karras", "normal"} for item in results))
+        self.assertEqual(results[0].to_dict()["value_types"]["seed"], "integer")
+
+    # {
+    #   責務: [test_deterministic_seed_reproduces_resolved_set: 同じ乱数seedで解決結果が再現することを確認する]
+    #   処理: [
+    #     1: 同じ設定を2回解決して結果が一致することを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証のみ行い値を返さない]
+    # }
+    def test_deterministic_seed_reproduces_resolved_set(self):
+        registry = default_parameter_registry().extended(
+            ParameterSpec("seed", "integer", 0, 999, strategies=("fixed", "range")),
+        )
+        configuration = self._configuration(seed={"mode": "range", "min": 0, "max": 999})
+        first = GenerationParameterResolver(random.Random(9), registry=registry).resolve_parameters(
+            configuration
+        )
+        second = GenerationParameterResolver(
+            random.Random(9), registry=registry
+        ).resolve_parameters(configuration)
+        self.assertEqual(first.to_dict(), second.to_dict())
+
+    # {
+    #   責務: [test_backend_specific_parameter_is_resolved_only_for_its_backend: backend固有parameterが指定backendでだけ解決されることを確認する]
+    #   処理: [
+    #     1: backend未指定では除外され、指定時だけ識別子付きキーで解決されることを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証のみ行い値を返さない]
+    # }
+    def test_backend_specific_parameter_is_resolved_only_for_its_backend(self):
+        registry = default_parameter_registry().extended(
+            ParameterSpec(
+                "hires_scale", "number", 1.0, 4.0, default=1.5, optional=True, backend="a1111"
+            ),
+        )
+        resolver = GenerationParameterResolver(random.Random(7), registry=registry)
+        configuration = self._configuration()
+        self.assertNotIn("a1111.hires_scale", resolver.resolve_parameters(configuration).values)
+        resolved = resolver.resolve_parameters(configuration, backend="a1111")
+        self.assertEqual(resolved.get("a1111.hires_scale"), 1.5)
+
+    # {
+    #   責務: [test_registry_rejects_duplicate_keys_and_invalid_specs: Registryと ParameterSpec の不正な宣言を拒否することを確認する]
+    #   処理: [
+    #     1: 重複キー・不正な型・範囲欠落がValueErrorになることを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証のみ行い値を返さない]
+    # }
+    def test_registry_rejects_duplicate_keys_and_invalid_specs(self):
+        with self.assertRaisesRegex(ValueError, "duplicate parameter key"):
+            default_parameter_registry().extended(ParameterSpec("cfg", "number", 0.0, 1.0))
+        with self.assertRaisesRegex(ValueError, "value_type must be one of"):
+            ParameterSpec("bad", "boolean")
+        with self.assertRaisesRegex(ValueError, "requires minimum and maximum"):
+            ParameterSpec("bad", "number")
 
     @staticmethod
     def _configuration(**overrides):

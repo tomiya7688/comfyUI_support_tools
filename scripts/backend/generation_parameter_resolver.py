@@ -4,169 +4,140 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
+
+from .generation_parameter_specs import (
+    ParameterRegistry,
+    ParameterSpec,
+    default_parameter_registry,
+    select_scalar,
+    validate_options,
+    validate_resolution,
+)
 from src.comfyui_support_tools.shared.contracts.resolved_generation_parameters import (
     ResolvedGenerationParameters,
+    ResolvedParameterSet,
 )
 
 
 class GenerationParameterResolver:
-    """Validate and resolve fixed, ranged, and candidate generation settings."""
-
-    def __init__(self, random_source: Any | None = None) -> None:
-        self._random = random_source or random.SystemRandom()
+    """Resolve Registry-declared generation settings into typed values."""
 
     # {
-    #   責務: [resolve: 設定候補を検証し, 1枚分の確定済み型付き生成値を作る]
-    #   処理: [CFG, step数, 解像度, samplerを抽選または固定値で解決する]
+    #   責務: [__init__: 乱数源とパラメータRegistryを受け取り、resolverを準備する]
+    #   処理: [
+    #     1: 乱数源が無ければSystemRandomを使う
+    #     2: Registryが無ければ共通の既定Registryを使う
+    #   ]
+    #   引数: [
+    #     random_source: random.Random互換の乱数源（省略可）,
+    #     registry: 解決対象のParameterRegistry（省略可）
+    #   ]
+    #   戻り値: [None: 初期化のみ行う]
+    # }
+    def __init__(
+        self, random_source: Any | None = None, registry: ParameterRegistry | None = None
+    ) -> None:
+        self._random = random_source or random.SystemRandom()
+        self._registry = registry or default_parameter_registry()
+
+    # {
+    #   責務: [resolve: 共通4項目を確定し、型付きの ResolvedGenerationParameters を作る]
+    #   処理: [
+    #     1: configurationがmappingか確認する
+    #     2: Registry全体を解決して ResolvedParameterSet を得る
+    #     3: 共通4項目だけを型付きの結果へ詰める
+    #   ]
     #   引数: [self: resolver, configuration: GUI非依存の候補設定]
     #   戻り値: [ResolvedGenerationParameters: バックエンドへ渡す確定値]
+    #   エラー: [ValueError: 設定の形式や値が不正な場合]
     # }
     def resolve(self, configuration: Mapping[str, Any]) -> ResolvedGenerationParameters:
-        if not isinstance(configuration, Mapping):
-            raise ValueError("generation parameter configuration must be an object")
-        cfg = self._resolve_number(configuration.get("cfg"), "cfg", 0.0, 50.0)
-        steps = self._resolve_integer(configuration.get("steps"), "steps", 1, 150)
-        resolution = self._resolve_resolution(configuration.get("resolution"))
-        sampler = self._resolve_sampler(configuration.get("sampler"))
+        values = self.resolve_parameters(configuration).values
+        resolution = values["resolution"]
         return ResolvedGenerationParameters(
-            cfg,
-            steps,
+            values["cfg"],
+            values["steps"],
             resolution["width"],
             resolution["height"],
-            sampler,
+            values["sampler"],
         )
 
-    def _resolve_number(self, spec: Any, name: str, minimum: float, maximum: float) -> float:
-        self._validate_numeric_options(spec, name, minimum, maximum)
-        value = self._resolve_scalar(spec, name, allow_range=True, allow_candidates=True)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-            raise ValueError(f"{name} must resolve to a finite number")
-        if not minimum <= value <= maximum:
-            raise ValueError(f"{name} must be between {minimum} and {maximum}")
-        return float(value)
-
-    def _resolve_integer(self, spec: Any, name: str, minimum: int, maximum: int) -> int:
-        self._validate_integer_options(spec, name, minimum, maximum)
-        value = self._resolve_scalar(spec, name, allow_range=True, allow_candidates=True)
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise ValueError(f"{name} must resolve to an integer")
-        if not minimum <= value <= maximum:
-            raise ValueError(f"{name} must be between {minimum} and {maximum}")
-        return value
-
-    def _resolve_resolution(self, spec: Any) -> dict[str, int]:
-        if isinstance(spec, Mapping) and spec.get("mode") == "candidate":
-            for candidate in self._candidate_values(spec, "resolution"):
-                self._validate_resolution_value(candidate)
-        value = self._resolve_scalar(spec, "resolution", allow_range=False, allow_candidates=True)
-        return self._validate_resolution_value(value)
-
-    def _validate_resolution_value(self, value: Any) -> dict[str, int]:
-        if not isinstance(value, Mapping):
-            raise ValueError("resolution value must contain width and height")
-        width = self._dimension(value.get("width"), "width")
-        height = self._dimension(value.get("height"), "height")
-        return {"width": width, "height": height}
-
-    @staticmethod
-    def _dimension(value: Any, name: str) -> int:
-        if isinstance(value, bool) or not isinstance(value, int) or not 64 <= value <= 4096 or value % 8:
-            raise ValueError(f"{name} must be a multiple of 8 between 64 and 4096")
-        return value
-
-    def _resolve_sampler(self, spec: Any) -> str:
-        if isinstance(spec, Mapping) and spec.get("mode") == "candidate":
-            for candidate in self._candidate_values(spec, "sampler"):
-                if not isinstance(candidate, str) or not candidate.strip():
-                    raise ValueError("sampler candidates must contain non-empty text")
-        value = self._resolve_scalar(spec, "sampler", allow_range=False, allow_candidates=True)
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError("sampler must resolve to non-empty text")
-        return value.strip()
-
-    def _validate_numeric_options(self, spec: Any, name: str, minimum: float, maximum: float) -> None:
-        if not isinstance(spec, Mapping):
-            return
-        if spec.get("mode") == "range":
-            options = (spec.get("min"), spec.get("max"))
-            self._validate_numeric_candidates(options, name, minimum, maximum)
-            if options[0] > options[1]:
-                raise ValueError(f"{name} range minimum exceeds maximum")
-        if spec.get("mode") == "candidate":
-            for value in self._candidate_values(spec, name):
-                self._validate_numeric_candidates((value,), name, minimum, maximum)
-
-    def _validate_integer_options(self, spec: Any, name: str, minimum: int, maximum: int) -> None:
-        if not isinstance(spec, Mapping):
-            return
-        if spec.get("mode") == "range":
-            options = (spec.get("min"), spec.get("max"))
-            for value in options:
-                if isinstance(value, bool) or not isinstance(value, int):
-                    raise ValueError(f"{name} range endpoints must be integers")
-            if not minimum <= options[0] <= maximum or not minimum <= options[1] <= maximum:
-                raise ValueError(f"{name} range endpoints must be between {minimum} and {maximum}")
-            if options[0] > options[1]:
-                raise ValueError(f"{name} range minimum exceeds maximum")
-        if spec.get("mode") == "candidate":
-            for value in self._candidate_values(spec, name):
-                if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
-                    raise ValueError(f"{name} candidates must be integers between {minimum} and {maximum}")
-
-    @staticmethod
-    def _validate_numeric_candidates(values, name: str, minimum: float, maximum: float) -> None:
-        for value in values:
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise ValueError(f"{name} range values must be finite numbers")
-            try:
-                finite = math.isfinite(value)
-            except OverflowError:
-                finite = False
-            if not finite or not minimum <= value <= maximum:
-                raise ValueError(f"{name} values must be finite numbers between {minimum} and {maximum}")
-
-    @staticmethod
-    def _candidate_values(spec: Mapping[str, Any], name: str) -> Sequence[Any]:
-        values = spec.get("values")
-        if isinstance(values, (str, bytes)) or not isinstance(values, Sequence) or not values:
-            raise ValueError(f"{name} candidates must be a non-empty list")
-        return values
-
-    def _resolve_scalar(
+    # {
+    #   責務: [resolve_parameters: Registry内の全specを解決し、key/valueの確定値を作る]
+    #   処理: [
+    #     1: configurationがmappingか確認する
+    #     2: Registryの登録順に各specを処理する
+    #     3: backend固有specは指定backendと一致する場合だけ解決する
+    #     4: 設定が無い場合は既定値を使い、既定値も無ければ省略可否で扱う
+    #     5: 検証と strategy選択を行い、型に合わせて確定値にする
+    #   ]
+    #   引数: [
+    #     self: resolver,
+    #     configuration: 設定のmapping,
+    #     backend: 解決対象のbackend識別子（共通のみなら None）
+    #   ]
+    #   戻り値: [ResolvedParameterSet: キーごとの確定値と型情報]
+    #   エラー: [ValueError: 設定の形式や値が不正な場合]
+    # }
+    def resolve_parameters(
         self,
-        spec: Any,
-        name: str,
-        *,
-        allow_range: bool,
-        allow_candidates: bool,
-    ) -> Any:
-        if not isinstance(spec, Mapping):
-            raise ValueError(f"{name} configuration must be an object")
-        mode = spec.get("mode")
-        if mode == "fixed":
-            return spec.get("value")
-        if mode == "range" and allow_range:
-            lower = spec.get("min")
-            upper = spec.get("max")
-            if isinstance(lower, bool) or isinstance(upper, bool):
-                raise ValueError(f"{name} range endpoints are invalid")
-            if isinstance(lower, int) and isinstance(upper, int):
-                if lower > upper:
-                    raise ValueError(f"{name} range minimum exceeds maximum")
-                return self._random.randint(lower, upper)
-            if not all(isinstance(item, (int, float)) and math.isfinite(item) for item in (lower, upper)):
-                raise ValueError(f"{name} range endpoints must be finite numbers")
-            if lower > upper:
-                raise ValueError(f"{name} range minimum exceeds maximum")
-            return self._random.uniform(float(lower), float(upper))
-        if mode == "candidate" and allow_candidates:
-            values = self._candidate_values(spec, name)
-            return self._random.choice(values)
-        allowed = ["fixed"]
-        if allow_range:
-            allowed.append("range")
-        if allow_candidates:
-            allowed.append("candidate")
-        raise ValueError(f"{name} mode must be one of: {', '.join(allowed)}")
+        configuration: Mapping[str, Any],
+        backend: str | None = None,
+    ) -> ResolvedParameterSet:
+        if not isinstance(configuration, Mapping):
+            raise ValueError("generation parameter configuration must be an object")
+        values: dict[str, object] = {}
+        value_types: dict[str, str] = {}
+        for spec in self._registry.specs():
+            if spec.backend is not None and spec.backend != backend:
+                continue
+            raw = configuration.get(spec.key)
+            if raw is None:
+                if spec.default is not None:
+                    raw = {"mode": "fixed", "value": spec.default}
+                elif spec.optional:
+                    continue
+            validate_options(spec, raw)
+            value = select_scalar(spec, raw, self._random)
+            values[spec.key] = self._finalize(spec, value)
+            value_types[spec.key] = spec.value_type
+        return ResolvedParameterSet(values, value_types)
+
+    # {
+    #   責務: [_finalize: strategyが選んだ値を型に合わせて検証し、確定値にする]
+    #   処理: [
+    #     1: number は有限な数値で範囲内か確認し float にする
+    #     2: integer は整数で範囲内か確認する
+    #     3: text は空でない文字列にして前後の空白を除く
+    #     4: resolution は width / height を検証する
+    #   ]
+    #   引数: [spec: 対象のspec, value: strategyが選んだ未検証の値]
+    #   戻り値: [object: 型に合わせて確定した値]
+    #   エラー: [ValueError: 型や範囲が合わない場合]
+    # }
+    @staticmethod
+    def _finalize(spec: ParameterSpec, value: Any) -> object:
+        name = spec.name
+        if spec.value_type == "number":
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"{name} must resolve to a finite number")
+            if not spec.minimum <= value <= spec.maximum:
+                raise ValueError(f"{name} must be between {spec.minimum} and {spec.maximum}")
+            return float(value)
+        if spec.value_type == "integer":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must resolve to an integer")
+            if not spec.minimum <= value <= spec.maximum:
+                raise ValueError(f"{name} must be between {spec.minimum} and {spec.maximum}")
+            return value
+        if spec.value_type == "text":
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must resolve to non-empty text")
+            return value.strip()
+        return validate_resolution(value)

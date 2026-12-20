@@ -171,6 +171,12 @@ classDiagram
     }
     class ImageToImageRequest {
     }
+    class ModelAcquisitionError {
+    }
+    RuntimeError <|-- ModelAcquisitionError
+    class ModelAcquisitionEntry {
+        +__post_init__()
+    }
     class TrainingInputs {
     }
     class DataCheck {

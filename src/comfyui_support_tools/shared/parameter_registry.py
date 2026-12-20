@@ -114,7 +114,7 @@ class ParameterRegistry:
     #   責務: [resolve_all: 全仕様を設定mappingから解決し確定パラメータの組を作る]
     #   処理: [
     #     1: 各仕様をresolveで確定値にする
-    #     2: 設定mappingに名前があれば由来をconfiguration、無ければdefaultにする
+    #     2: specのacceptsが真（設定値が有効に採用された）なら由来をconfiguration、それ以外はdefaultにする
     #     3: 値・種類・由来をParameterValueにまとめて組にする
     #   ]
     #   引数: [self: 対象の登録簿, configuration: 設定mapping]
@@ -124,7 +124,7 @@ class ParameterRegistry:
     def resolve_all(self, configuration: Mapping[str, Any]) -> ResolvedParameterSet:
         items: dict[str, ParameterValue] = {}
         for spec in self.specs:
-            source = "configuration" if spec.name in configuration else "default"
+            source = "configuration" if spec.accepts(configuration) else "default"
             items[spec.name] = ParameterValue(
                 value=spec.resolve(configuration),
                 kind=_kind_of(spec),

@@ -91,6 +91,23 @@ class ParameterRegistryTests(unittest.TestCase):
         self.assertEqual(configured.get("steps").source, "default")
 
     # {
+    #   責務: [test_resolve_all_out_of_range_configuration_uses_default: 範囲外の設定値が既定値へ退避したときの由来がdefaultになることを検証する]
+    #   処理: [
+    #     1: 範囲[1,30]・既定値7のcfgに範囲外の99を設定して解決する
+    #     2: 値が既定値7になり由来がdefaultになることを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証結果はassertで示す]
+    # }
+    def test_resolve_all_out_of_range_configuration_uses_default(self) -> None:
+        registry = ParameterRegistry().register(
+            NumericRangeSpec(name="cfg", minimum=1, maximum=30, default=7)
+        )
+        resolved = registry.resolve_all({"cfg": 99})
+        self.assertEqual(resolved.get("cfg").value, 7)
+        self.assertEqual(resolved.get("cfg").source, "default")
+
+    # {
     #   責務: [test_binding_selects_subset: バインディングが使用名だけの部分登録簿を作ることを検証する]
     #   処理: [1: steps・samplerだけを使うバインディングで結び付ける / 2: 部分登録簿の名前が一致することを確認する]
     #   引数: [self: テストケース]

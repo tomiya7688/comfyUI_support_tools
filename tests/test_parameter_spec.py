@@ -201,6 +201,21 @@ class ParameterSpecTests(unittest.TestCase):
             ChoiceSpec(name="mode", choices=("fast", "quality"), default="slow")
 
     # {
+    #   責務: [test_candidate_accepts_unhashable_candidates: list等の hash 不可能な候補を構築でき、重複は ValueError になることを検証する]
+    #   処理: [
+    #     1: 異なるlist候補で構築できることを確認する
+    #     2: 同じlist候補の重複で ValueError になることを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証結果はassertで示す]
+    # }
+    def test_candidate_accepts_unhashable_candidates(self):
+        spec = CandidateSpec("x", ([1], [2]))
+        self.assertEqual(spec.candidates, ([1], [2]))
+        with self.assertRaises(ValueError):
+            CandidateSpec("x", ([1], [1]))
+
+    # {
     #   責務: [test_specs_are_immutable: specs are immutable を確認する]
     #   処理: [1: テスト対象の仕様を構築する / 2: resolveまたはvalidate_valueを実行する / 3: 期待する結果を検証する]
     #   引数: [self: unittestのテストケース]

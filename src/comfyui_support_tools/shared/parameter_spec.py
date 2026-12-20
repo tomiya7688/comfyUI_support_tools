@@ -77,6 +77,26 @@ def _pick_or_raise(
 
 
 # {
+#   責務: [_accepts_configured: 設定値が有り（None以外）かつ有効判定に合格するかを判定する]
+#   処理: [
+#     1: 設定値を取り出し、無い場合と None の場合は偽を返す
+#     2: 設定値が有効判定に合格するかを返す
+#   ]
+#   引数: [configuration: 設定mapping, name: 取り出すキー, is_valid: 値が有効かを判定する関数]
+#   戻り値: [bool: 設定値が採用されうる（有効）ならTrue]
+# }
+def _accepts_configured(
+    configuration: Mapping[str, Any],
+    name: str,
+    is_valid: Callable[[object], bool],
+) -> bool:
+    configured = _lookup_configured(configuration, name)
+    if configured is _MISSING or configured is None:
+        return False
+    return is_valid(configured)
+
+
+# {
 #   責務: [_is_real_number: 値がboolを除く実数（int / float）かを判定する]
 #   処理: [1: boolを除外する / 2: int または float なら真を返す]
 #   引数: [value: 判定する値]
@@ -130,6 +150,16 @@ class ParameterSpec(ABC):
     def validate_value(self, value: object) -> None:
         raise NotImplementedError
 
+    # {
+    #   責務: [accepts: 設定mappingの値がこの仕様で採用されるか（既定値への退避ではなく設定由来か）を判定する]
+    #   処理: [実装クラスの判定規則へ委譲する（設定値が有り、None以外で、有効判定に合格する場合だけ真）]
+    #   引数: [self: parameter spec, configuration: 設定mapping]
+    #   戻り値: [bool: 設定値が採用される場合はTrue、既定値になる場合はFalse]
+    # }
+    @abstractmethod
+    def accepts(self, configuration: Mapping[str, Any]) -> bool:
+        raise NotImplementedError
+
 
 # {
 #   責務: [FixedSpec: 設定に関係なく常に同じ値を返す固定パラメータを表す]
@@ -148,6 +178,15 @@ class FixedSpec(ParameterSpec):
     # }
     def resolve(self, configuration: Mapping[str, Any]) -> Any:
         return self.value
+
+    # {
+    #   責務: [accepts: 固定値は設定由来ではないため常に採用されないと判定する]
+    #   処理: [1: 設定mappingは参照せず偽を返す]
+    #   引数: [self: fixed spec, configuration: 設定mapping（未使用）]
+    #   戻り値: [bool: 常にFalse]
+    # }
+    def accepts(self, configuration: Mapping[str, Any]) -> bool:
+        return False
 
     # {
     #   責務: [validate_value: 値が固定値と一致するかを検証する]
@@ -218,6 +257,15 @@ class NumericRangeSpec(ParameterSpec, Generic[NumberT]):
         return _pick_or_default(configuration, self.name, self._is_valid, self.default)
 
     # {
+    #   責務: [accepts: 設定値が型と範囲の両方に合い採用されるかを判定する]
+    #   処理: [1: 設定値が有り None 以外かつ有効なら真を返す / 2: それ以外は偽を返す]
+    #   引数: [self: range spec, configuration: 設定mapping]
+    #   戻り値: [bool: 設定値が採用される場合はTrue]
+    # }
+    def accepts(self, configuration: Mapping[str, Any]) -> bool:
+        return _accepts_configured(configuration, self.name, self._is_valid)
+
+    # {
     #   責務: [validate_value: 値が型と範囲の両方に合うかを検証する]
     #   処理: [1: 有効なら何もしない / 2: 無効なら ValueError にする]
     #   引数: [self: range spec, value: 検証する値]
@@ -271,8 +319,10 @@ class CandidateSpec(ParameterSpec):
     def __post_init__(self) -> None:
         if len(self.candidates) == 0:
             raise ValueError(f"{self.name} candidates must not be empty")
-        if len(set(self.candidates)) != len(self.candidates):
-            raise ValueError(f"{self.name} candidates must not contain duplicates")
+        # 候補が hash 不可能な値（list 等）でも扱えるよう、set ではなく線形比較で重複を調べる
+        for index, candidate in enumerate(self.candidates):
+            if any(candidate == earlier for earlier in self.candidates[:index]):
+                raise ValueError(f"{self.name} candidates must not contain duplicates")
 
     # {
     #   責務: [_is_candidate: 値が候補のいずれかと型も含めて一致するかを判定する]
@@ -299,6 +349,15 @@ class CandidateSpec(ParameterSpec):
             self._is_candidate,
             f"{self.name} must be one of {self.candidates!r}",
         )
+
+    # {
+    #   責務: [accepts: 設定値が候補のいずれかと一致し採用されるかを判定する]
+    #   処理: [1: 設定値が有り None 以外かつ候補に一致すれば真を返す / 2: それ以外は偽を返す]
+    #   引数: [self: candidate spec, configuration: 設定mapping]
+    #   戻り値: [bool: 設定値が採用される場合はTrue]
+    # }
+    def accepts(self, configuration: Mapping[str, Any]) -> bool:
+        return _accepts_configured(configuration, self.name, self._is_candidate)
 
     # {
     #   責務: [validate_value: 値が候補に含まれるかを検証する]
@@ -356,6 +415,15 @@ class ChoiceSpec(ParameterSpec):
     # }
     def resolve(self, configuration: Mapping[str, Any]) -> str:
         return _pick_or_default(configuration, self.name, self._is_choice, self.default)
+
+    # {
+    #   責務: [accepts: 設定値が文字列の選択肢に含まれ採用されるかを判定する]
+    #   処理: [1: 設定値が有り None 以外かつ選択肢に含まれれば真を返す / 2: それ以外は偽を返す]
+    #   引数: [self: choice spec, configuration: 設定mapping]
+    #   戻り値: [bool: 設定値が採用される場合はTrue]
+    # }
+    def accepts(self, configuration: Mapping[str, Any]) -> bool:
+        return _accepts_configured(configuration, self.name, self._is_choice)
 
     # {
     #   責務: [validate_value: 値が文字列の選択肢に含まれるかを検証する]

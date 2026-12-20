@@ -236,6 +236,17 @@ classDiagram
     }
     class TextToImageRequest {
     }
+    class CandidateScore {
+    }
+    class RankedCandidate {
+    }
+    class CandidateEvaluator {
+        +evaluate()
+    }
+    Protocol <|-- CandidateEvaluator
+    class HeuristicBaselineEvaluator {
+        +evaluate()
+    }
     class ToukaDatasetPresetBuilder {
         +image_count()
         +values()
@@ -271,6 +282,9 @@ classDiagram
     class WdTagger {
         +__init__()
         +general_tags()
+    }
+    class ToolDescriptor {
+        +effective_settings_id()
     }
     class AIImageClusterTab {
         +__init__()
@@ -906,6 +920,22 @@ classDiagram
     class BodyPromptSettings {
         +from_preset()
         +to_preset()
+    }
+    class BodyRetouchTarget {
+    }
+    str <|-- BodyRetouchTarget
+    Enum <|-- BodyRetouchTarget
+    class BodyRetouchOperation {
+    }
+    str <|-- BodyRetouchOperation
+    Enum <|-- BodyRetouchOperation
+    class BodyRetouchStrength {
+    }
+    str <|-- BodyRetouchStrength
+    Enum <|-- BodyRetouchStrength
+    class BodyRetouchIntent {
+    }
+    class BodyRetouchParseResult {
     }
     class CharacterOutfitProfile {
         +__post_init__()

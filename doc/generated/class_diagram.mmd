@@ -915,6 +915,22 @@ classDiagram
         +from_preset()
         +to_preset()
     }
+    class BodyRetouchTarget {
+    }
+    str <|-- BodyRetouchTarget
+    Enum <|-- BodyRetouchTarget
+    class BodyRetouchOperation {
+    }
+    str <|-- BodyRetouchOperation
+    Enum <|-- BodyRetouchOperation
+    class BodyRetouchStrength {
+    }
+    str <|-- BodyRetouchStrength
+    Enum <|-- BodyRetouchStrength
+    class BodyRetouchIntent {
+    }
+    class BodyRetouchParseResult {
+    }
     class CharacterOutfitProfile {
         +__post_init__()
     }

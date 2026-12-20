@@ -2,8 +2,9 @@
 
 import unittest
 from dataclasses import FrozenInstanceError, fields, replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
+from src.comfyui_support_tools.shared.contracts.character_id import is_valid_character_id
 from src.comfyui_support_tools.shared.contracts.mascot_profile import (
     MAX_PALETTE_COLORS,
     MascotAccessory,
@@ -17,7 +18,6 @@ from src.comfyui_support_tools.shared.contracts.mascot_profile import (
     PaletteColor,
     create_mascot_id,
 )
-from src.comfyui_support_tools.shared.contracts.character_id import is_valid_character_id
 
 SHA_A = "sha256-" + "a" * 64
 SHA_B = "sha256-" + "b" * 64
@@ -147,7 +147,10 @@ class MascotProfileContractTest(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             replace(_profile(), palette=colors)
-        self.assertEqual(len(replace(_profile(), palette=colors[:MAX_PALETTE_COLORS]).palette), MAX_PALETTE_COLORS)
+        self.assertEqual(
+            len(replace(_profile(), palette=colors[:MAX_PALETTE_COLORS]).palette),
+            MAX_PALETTE_COLORS,
+        )
 
     # {
     #   責務: [test_rejects_duplicate_variant_ids: 重複するvariant IDを拒否することを確認する]

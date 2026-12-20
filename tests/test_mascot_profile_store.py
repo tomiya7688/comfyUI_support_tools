@@ -144,7 +144,12 @@ class MascotProfileStoreTest(unittest.TestCase):
     # }
     def test_missing_timestamp_is_rejected(self) -> None:
         self.root.mkdir(parents=True)
-        broken = {"schema_version": 1, "mascot_id": MASCOT_ID, "display_name": "x", "provenance": {}}
+        broken = {
+            "schema_version": 1,
+            "mascot_id": MASCOT_ID,
+            "display_name": "x",
+            "provenance": {},
+        }
         (self.root / f"{MASCOT_ID}.json").write_text(json.dumps(broken), encoding="utf-8")
         with self.assertRaises(ValueError):
             MascotProfileStore(self.root).load(MASCOT_ID)

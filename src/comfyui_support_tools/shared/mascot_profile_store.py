@@ -238,9 +238,7 @@ def _variant_data(variant: MascotVariant) -> dict[str, Any]:
         "season": variant.season,
         "pose": variant.pose,
         "material": None if variant.material is None else _material_data(variant.material),
-        "expression": None
-        if variant.expression is None
-        else _expression_data(variant.expression),
+        "expression": None if variant.expression is None else _expression_data(variant.expression),
     }
 
 
@@ -261,7 +259,9 @@ def _variant_from_data(value: Any) -> MascotVariant:
         palette=_palette_from_data(data, "palette"),
         season=_optional_string(data, "season"),
         pose=_optional_string(data, "pose"),
-        material=None if material is None else _material_from_data(_require_object(material, "material")),
+        material=None
+        if material is None
+        else _material_from_data(_require_object(material, "material")),
         expression=None
         if expression is None
         else _expression_from_data(_require_object(expression, "expression")),
@@ -365,7 +365,8 @@ def _profile_from_data(value: Any) -> MascotProfile:
         material=_material_from_data(_require_object(material, "material")),
         expression=_expression_from_data(_require_object(expression, "expression")),
         accessories=tuple(
-            _accessory_from_data(item) for item in _require_list(data.get("accessories", []), "accessories")
+            _accessory_from_data(item)
+            for item in _require_list(data.get("accessories", []), "accessories")
         ),
         variants=tuple(
             _variant_from_data(item) for item in _require_list(data.get("variants", []), "variants")

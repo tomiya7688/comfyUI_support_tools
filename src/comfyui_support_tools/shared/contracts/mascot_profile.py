@@ -76,6 +76,7 @@ def _validate_choice(value: object, allowed: frozenset[str], field_name: str) ->
 
 # {
 #   責務: [MascotKind: マスコットの大分類を列挙する]
+#   フィールド: [GHOST: ghost, ANIMAL: animal, OBJECT: object, CREATURE: creature, OTHER: other の文字列値]
 #   処理: [人物以外の種別（ghost/animal/object/creature/other）を値として保持する]
 # }
 class MascotKind(Enum):
@@ -363,8 +364,7 @@ class MascotProfile:
             raise ValueError("variant_idが重複しています")
         validate_text_tuple("negative_terms", self.negative_terms)
         if not isinstance(self.reference_image_ids, tuple) or any(
-            not isinstance(image_id, str)
-            or _REFERENCE_IMAGE_ID_PATTERN.fullmatch(image_id) is None
+            not isinstance(image_id, str) or _REFERENCE_IMAGE_ID_PATTERN.fullmatch(image_id) is None
             for image_id in self.reference_image_ids
         ):
             raise ValueError("reference_image_idsはsha256-<64桁>形式のtupleで指定してください")

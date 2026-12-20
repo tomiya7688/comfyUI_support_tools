@@ -30,6 +30,9 @@ _TARGET_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("腕", "arm"),
 )
 
+# 対応していない複合部位。「背」「足」「手」の部分一致で誤変換されるため、単独キーワードより先に判定して未解決にする。
+_UNSUPPORTED_PART_KEYWORDS: tuple[str, ...] = ("背中", "足首", "手首")
+
 # 部位グループ（肩幅など長さ/太さの区別がないもの）から対象部位への固定対応。
 _FIXED_TARGETS: dict[str, BodyRetouchTarget] = {
     "height": BodyRetouchTarget.HEIGHT,
@@ -126,11 +129,15 @@ def _split_clauses(text: str) -> list[str]:
 
 # {
 #   責務: [_parse_clause: 1つの節から編集意図を抽出する]
-#   処理: [1: 部位グループを集める, 2: 操作を集める, 3: 部位と操作が1つに定まるか確認する, 4: 対象部位へ解決する, 5: 強さを抽出する]
+#   処理: [1: 未対応の複合部位があれば未解決にする, 2: 部位グループを集める, 3: 操作を集める, 4: 部位と操作が1つに定まるか確認する, 5: 対象部位へ解決する, 6: 強さを抽出する]
 #   引数: [clause: 1つの節]
 #   戻り値: [tuple[BodyRetouchIntent | None, str]: 意図と注意文。解釈できない場合は意図がNone]
 # }
 def _parse_clause(clause: str) -> tuple[BodyRetouchIntent | None, str]:
+    unsupported_parts = _find_unsupported_parts(clause)
+    if unsupported_parts:
+        return None, f"対応していない部位のため解釈できません({unsupported_parts[0]}): {clause}"
+
     groups = _collect_target_groups(clause)
     if not groups:
         return None, f"部位を特定できません: {clause}"
@@ -153,6 +160,16 @@ def _parse_clause(clause: str) -> tuple[BodyRetouchIntent | None, str]:
         source_clause=clause,
     )
     return intent, ""
+
+
+# {
+#   責務: [_find_unsupported_parts: 節に含まれる未対応の複合部位を集める]
+#   処理: [1: 未対応の複合部位キーワードを順に確認する, 2: 節に含まれるものを定義順に返す]
+#   引数: [clause: 1つの節]
+#   戻り値: [list[str]: 含まれる未対応部位の語。無ければ空リスト]
+# }
+def _find_unsupported_parts(clause: str) -> list[str]:
+    return [keyword for keyword in _UNSUPPORTED_PART_KEYWORDS if keyword in clause]
 
 
 # {

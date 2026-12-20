@@ -224,6 +224,34 @@ class BodyRetouchIntentParserTests(unittest.TestCase):
         self.assertTrue(height_result.needs_confirmation)
 
     # {
+    #   責務: [test_unsupported_compound_parts_are_unresolved: 背中・足首・手首が背・足・手の部分一致で誤変換されず未解決になることを検証する]
+    #   処理: [1: 背中を広くを解析する, 2: 足首を細くを解析する, 3: 手首を自然に修復するを解析する, 4: 各指示が意図なしの未解決になることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_unsupported_compound_parts_are_unresolved(self):
+        for text in ("背中を広く", "足首を細く", "手首を自然に修復する"):
+            with self.subTest(text=text):
+                result = parse_body_retouch_instruction(text)
+                self.assertEqual(result.intents, ())
+                self.assertEqual(result.unresolved_clauses, (text,))
+                self.assertTrue(result.needs_confirmation)
+
+    # {
+    #   責務: [test_unsupported_compound_part_does_not_block_other_clauses: 未対応部位の節だけが未解決になり、他の節は解析されることを検証する]
+    #   処理: [1: 背中を広く、胸を大きくを解析する, 2: 胸の意図だけが残り背中の節が未解決になることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_unsupported_compound_part_does_not_block_other_clauses(self):
+        result = parse_body_retouch_instruction("背中を広く、胸を大きく")
+        self.assertEqual(
+            [intent.target for intent in result.intents], [BodyRetouchTarget.CHEST_VOLUME]
+        )
+        self.assertEqual(result.unresolved_clauses, ("背中を広く",))
+        self.assertTrue(result.needs_confirmation)
+
+    # {
     #   責務: [test_empty_instruction_needs_confirmation: 空の指示は確認が必要な空結果として返ることを検証する]
     #   処理: [1: 空文字と空白のみを解析する, 2: 確認要否と注意文を確認する]
     #   引数: [self: テストcase]

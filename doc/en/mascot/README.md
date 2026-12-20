@@ -105,6 +105,21 @@ The following inputs are rejected with `ValueError`:
 
 Body, outfit, innerwear, and age have no meaning for a mascot, so the schema does not include them. The test `test_profile_has_no_person_specific_fields` checks that no field name contains these words.
 
+## Stage 3: Run Manifest recording
+
+`mascot_settings_for_manifest(mascot_id, variant_id, prompt_result)` (`shared/mascot_run_record.py`) is a pure function that returns the dictionary put into `RunManifest.settings` (`contracts/run_manifest.py`). It does not mutate its inputs.
+
+| Key | Content |
+| --- | --- |
+| `mascot_id` | Mascot ID (an empty or whitespace-only value raises `ValueError`) |
+| `variant_id` | Variant ID (when not given, it stays `None`) |
+| `mascot_prompt` | The expanded prompt (`prompt`) |
+| `mascot_negative_prompt` | The negative prompt (`negative_prompt`) |
+| `mascot_expansion` | List of adopted items. Keeps adoption order and holds `field`, `text`, and `source` |
+
+- The returned dictionary contains only JSON-serializable values. It has no person-oriented keys.
+- Wiring into the generation pipeline (the call site that records this) is not done in this unit. It needs the Generation Parameter Resolver (#442).
+
 ## Unverified items
 
 - Real generation and display are not verified. Generation runs in a GPU environment, and it is not checked in the cloud.

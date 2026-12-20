@@ -371,15 +371,18 @@ def expression_tainted(node: ast.AST, state: frozenset[str]) -> bool:
 
 
 # {
-#   責務: [_value_tainted: 代入の右辺の値が危険かを判定する（パスを作らない関数の戻り値は、危険な引数があっても危険としない）]
-#   処理: [1: パスを作らない呼び出しなら、venv_python の呼び出しだけを危険とする, 2: それ以外は expression_tainted の規則で調べる]
+#   責務: [_value_tainted: 代入の右辺の値が危険かを判定する（危険な引数を受け取った組み立て関数の戻り値も、起動の引数へ渡されれば危険とする）]
+#   処理: [1: パスを作らない呼び出しなら、venv_python の呼び出しか、起動ではない呼び出しで危険な引数を受け取った戻り値を危険とする, 2: それ以外は expression_tainted の規則で調べる]
 #   引数: [value: 右辺の式, state: その時点で危険な名前の集合]
 #   戻り値: [bool: 危険な値なら真]
-#   補足: [危険な引数を受け取った関数の戻り値まで追うと、同じ起動を二重に数えるため。その関数へ危険な値を渡す起動は、呼び出し側で ARCH005 になる]
+#   補足: [起動を表す呼び出し（build_launch_command など）は、その呼び出し自体を ARCH005 にするので、戻り値は二重に数えない。戻り値の危険は、起動の引数へ渡された時に ARCH005 にする]
 # }
 def _value_tainted(value: ast.AST, state: frozenset[str]) -> bool:
     if isinstance(value, ast.Call) and _name(value.func).split(".")[-1] not in PATH_PRODUCING_CALLS:
-        return is_venv_python_source(value)
+        if is_venv_python_source(value):
+            return True
+        # 組み立て関数（build_cmd など起動を表さない名前）が危険な実行ファイルを受け取り、その戻り値を起動へ渡す経路を追う
+        return not is_launch_call(value) and expression_tainted(value, state)
     if isinstance(value, COMPREHENSION_NODES):
         return _comprehension_taint(value, state)
     return expression_tainted(value, state)

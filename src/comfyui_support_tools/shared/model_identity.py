@@ -8,6 +8,13 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+from .model_family_registry import (
+    EvidenceStrength,
+    FamilyEvidence,
+    ModelEvidenceInput,
+    ModelFamilyDetectorRegistry,
+    resolve_family_evidence,
+)
 from .tensor_model_signals import tensor_family_signals
 
 
@@ -27,12 +34,25 @@ class ModelKind(str, Enum):
     UNKNOWN = "unknown"
 
 
+# {
+#   責務: [
+#     ModelClassification: 判定した家族・種別と、その理由・証拠の由来を保持する
+#   ]
+#   フィールド: [
+#     family: 判定した家族（不明ならUNKNOWN）
+#     kind: 判定したモデル種別
+#     family_reason: 家族判定の説明文
+#     kind_reason: 種別判定の説明文
+#     family_evidence: 家族判定に使われた各detectorの証拠（由来の一覧）
+#   ]
+# }
 @dataclass(frozen=True)
 class ModelClassification:
     family: ModelFamily
     kind: ModelKind
     family_reason: str
     kind_reason: str
+    family_evidence: tuple[FamilyEvidence, ...] = ()
 
 
 _FAMILY_PATTERNS = {
@@ -69,42 +89,189 @@ def _family_candidates(value: str) -> set[ModelFamily]:
     return {family for family, pattern in _FAMILY_PATTERNS.items() if pattern.search(value)}
 
 
-def _metadata_signals(metadata: Mapping[str, str] | None) -> list[tuple[ModelFamily, str]]:
-    if not metadata:
-        return []
-    signals = []
-    for key, value in metadata.items():
-        if isinstance(key, str) and isinstance(value, str) and key.casefold() in _FAMILY_METADATA_KEYS:
-            signals.extend((family, f"metadata {key}={value!r}") for family in _family_candidates(value))
-    return signals
+# {
+#   責務: [
+#     _MetadataFamilyDetector: safetensors metadataの家族表記から証拠を作る
+#   ]
+#   フィールド: [
+#     detector_id: 固定値 metadata
+#     applicable_kinds: None（全種別に適用）
+#   ]
+#   処理: [
+#     1: 家族判定に使うmetadata keyだけを見る
+#     2: 値に含まれる家族表記を証拠にする
+#   ]
+# }
+class _MetadataFamilyDetector:
+    """metadataの家族表記を読むdetector。"""
+
+    detector_id = "metadata"
+    applicable_kinds = None
+
+    # {
+    #   責務: [
+    #     detect: metadataの家族表記を証拠一覧へ変換する
+    #   ]
+    #   処理: [
+    #     1: metadataが無ければ空を返す
+    #     2: 対象keyの文字列値から家族候補を抽出する
+    #   ]
+    #   引数: [
+    #     evidence: 判定対象の証拠（metadataを使う）
+    #   ]
+    #   戻り値: [
+    #     signals: metadata由来の家族証拠（STRONGではなくMEDIUM）
+    #   ]
+    # }
+    def detect(self, evidence: ModelEvidenceInput) -> list[FamilyEvidence]:
+        """metadataの家族表記から証拠を作る。"""
+        metadata = evidence.metadata
+        if not metadata:
+            return []
+        signals = []
+        for key, value in metadata.items():
+            is_family_key = isinstance(key, str) and isinstance(value, str)
+            if is_family_key and key.casefold() in _FAMILY_METADATA_KEYS:
+                source = f"metadata {key}={value!r}"
+                signals.extend(
+                    FamilyEvidence(family.value, EvidenceStrength.MEDIUM, self.detector_id, source)
+                    for family in _family_candidates(value)
+                )
+        return signals
 
 
-def _path_signals(model_path: str | Path) -> list[tuple[ModelFamily, str]]:
-    return [
-        (family, f"path component {part!r}")
-        for part in _path_parts(model_path)
-        for family in _family_candidates(part)
-    ]
+# {
+#   責務: [
+#     _PathFamilyDetector: モデルパスの各要素から家族の証拠を作る
+#   ]
+#   フィールド: [
+#     detector_id: 固定値 path
+#     applicable_kinds: None（全種別に適用）
+#   ]
+#   処理: [
+#     1: パスを区切った各要素を取り出す
+#     2: 家族表記を含む要素を証拠にする
+#   ]
+# }
+class _PathFamilyDetector:
+    """モデルパスの家族表記を読むdetector。"""
+
+    detector_id = "path"
+    applicable_kinds = None
+
+    # {
+    #   責務: [
+    #     detect: パス要素の家族表記を証拠一覧へ変換する
+    #   ]
+    #   処理: [
+    #     1: パスを要素ごとに分ける
+    #     2: 各要素から家族候補を抽出する
+    #   ]
+    #   引数: [
+    #     evidence: 判定対象の証拠（model_pathを使う）
+    #   ]
+    #   戻り値: [
+    #     signals: パス由来の家族証拠（WEAK）
+    #   ]
+    # }
+    def detect(self, evidence: ModelEvidenceInput) -> list[FamilyEvidence]:
+        """パス要素の家族表記から証拠を作る。"""
+        return [
+            FamilyEvidence(
+                family.value, EvidenceStrength.WEAK, self.detector_id, f"path component {part!r}"
+            )
+            for part in _path_parts(evidence.model_path)
+            for family in _family_candidates(part)
+        ]
 
 
-def _infer_family(
-    model_path: str | Path,
-    metadata: Mapping[str, str] | None,
-    tensor_shapes: Mapping[str, Sequence[int]] | None,
-) -> tuple[ModelFamily, str]:
-    signals = _metadata_signals(metadata) + _path_signals(model_path)
-    signals.extend((ModelFamily(family), reason) for family, reason in tensor_family_signals(tensor_shapes))
-    families = {family for family, _ in signals}
-    if len(families) > 1:
-        details = ", ".join(f"{family.value} from {source}" for family, source in signals)
-        return ModelFamily.UNKNOWN, f"Conflicting family signals: {details}."
-    if not signals:
-        return ModelFamily.UNKNOWN, "No recognized family marker in the model path, metadata, or tensor layout."
-    if families == {ModelFamily.UNKNOWN}:
-        return ModelFamily.UNKNOWN, " ".join(reason for _, reason in signals)
-    family = signals[0][0]
-    sources = ", ".join(dict.fromkeys(source.rstrip(".") for _, source in signals))
-    return family, f"Inferred {family.value} from {sources}."
+# {
+#   責務: [
+#     _TensorFamilyDetector: tensor名とshapeから家族の証拠を作る
+#   ]
+#   フィールド: [
+#     detector_id: 固定値 tensor
+#     applicable_kinds: None（全種別に適用）
+#   ]
+#   処理: [
+#     1: tensor_model_signalsで家族候補を求める
+#     2: 候補をSTRONGの証拠へ変換する
+#   ]
+# }
+class _TensorFamilyDetector:
+    """tensor layoutを読むdetector。"""
+
+    detector_id = "tensor"
+    applicable_kinds = None
+
+    # {
+    #   責務: [
+    #     detect: tensor layoutの家族候補を証拠一覧へ変換する
+    #   ]
+    #   処理: [
+    #     1: tensor_family_signalsで家族候補と理由を得る
+    #     2: 各候補をSTRONGの証拠にする
+    #   ]
+    #   引数: [
+    #     evidence: 判定対象の証拠（tensor_shapesを使う）
+    #   ]
+    #   戻り値: [
+    #     signals: tensor由来の家族証拠
+    #   ]
+    # }
+    def detect(self, evidence: ModelEvidenceInput) -> list[FamilyEvidence]:
+        """tensor layoutから証拠を作る。"""
+        return [
+            FamilyEvidence(family, EvidenceStrength.STRONG, self.detector_id, reason)
+            for family, reason in tensor_family_signals(evidence.tensor_shapes)
+        ]
+
+
+# {
+#   責務: [
+#     build_default_family_detector_registry: 標準の3detectorを登録したregistryを新規に作る
+#   ]
+#   処理: [
+#     1: metadata、path、tensorの順にdetectorを登録する
+#   ]
+#   引数: []
+#   戻り値: [
+#     registry: 標準detectorを持つ新しいregistry
+#   ]
+# }
+def build_default_family_detector_registry() -> ModelFamilyDetectorRegistry:
+    """標準detectorを登録済みの新しいregistryを返す。"""
+    return ModelFamilyDetectorRegistry(
+        (_MetadataFamilyDetector(), _PathFamilyDetector(), _TensorFamilyDetector())
+    )
+
+
+# {
+#   責務: [
+#     _family_from_signals: detector証拠を家族判定へ変換し、未対応の家族をunknownへ落とす
+#   ]
+#   処理: [
+#     1: 証拠を競合解決する
+#     2: 解決結果がModelFamilyに無い値ならunknownにし、理由を補う
+#   ]
+#   引数: [
+#     signals: 家族証拠の列
+#   ]
+#   戻り値: [
+#     family: 判定された家族
+#     reason: 判定理由
+#   ]
+# }
+def _family_from_signals(signals: Sequence[FamilyEvidence]) -> tuple[ModelFamily, str]:
+    """家族証拠からModelFamilyと説明文を得る。"""
+    family_value, reason = resolve_family_evidence(signals)
+    supported = {family.value for family in ModelFamily}
+    if family_value in supported:
+        return ModelFamily(family_value), reason
+    return ModelFamily.UNKNOWN, (
+        f"Detected family {family_value!r} is not a supported ModelFamily; "
+        f"treated as unknown. {reason}"
+    )
 
 
 def _infer_kind(model_path: str | Path, declared_kind: ModelKind | str | None) -> tuple[ModelKind, str]:
@@ -130,14 +297,40 @@ def _infer_kind(model_path: str | Path, declared_kind: ModelKind | str | None) -
     return ModelKind.UNKNOWN, "No declared kind or recognized model directory name."
 
 
+# {
+#   責務: [
+#     classify_model: モデルの家族と種別を、証拠と理由つきで判定する
+#   ]
+#   処理: [
+#     1: 宣言値・ディレクトリ名からモデル種別を決める
+#     2: 種別に適用されるdetectorで家族の証拠を集める
+#     3: 証拠を競合解決して家族を決める
+#     4: 家族・種別・理由・証拠の由来をまとめて返す
+#   ]
+#   引数: [
+#     model_path: モデルのパス
+#     metadata: safetensors metadata（任意）
+#     tensor_shapes: tensor名とshapeの対応（任意）
+#     declared_kind: 宣言されたモデル種別（任意）
+#     detector_registry: 使用するdetector registry（Noneなら標準detector）
+#   ]
+#   戻り値: [
+#     classification: 家族・種別・理由・証拠の由来
+#   ]
+# }
 def classify_model(
     model_path: str | Path,
     *,
     metadata: Mapping[str, str] | None = None,
     tensor_shapes: Mapping[str, Sequence[int]] | None = None,
     declared_kind: ModelKind | str | None = None,
+    detector_registry: ModelFamilyDetectorRegistry | None = None,
 ) -> ModelClassification:
     """Infer a model family and kind, preserving uncertainty in the result."""
-    family, family_reason = _infer_family(model_path, metadata, tensor_shapes)
     kind, kind_reason = _infer_kind(model_path, declared_kind)
-    return ModelClassification(family, kind, family_reason, kind_reason)
+    if detector_registry is None:
+        detector_registry = build_default_family_detector_registry()
+    evidence = ModelEvidenceInput(str(model_path), metadata, tensor_shapes, kind.value)
+    signals = detector_registry.collect(evidence)
+    family, family_reason = _family_from_signals(signals)
+    return ModelClassification(family, kind, family_reason, kind_reason, tuple(signals))

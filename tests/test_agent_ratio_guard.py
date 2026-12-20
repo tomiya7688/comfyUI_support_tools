@@ -255,6 +255,46 @@ class AgentRatioGuardTest(unittest.TestCase):
 
     # {
     #   責務: [
+    #     test_full_sonnet_model_id_denied_with_zero_calls: 完全なモデルID の sonnet を 0件の transcript で拒否することを確かめる
+    #   ]
+    #   処理: [
+    #     1: 0件の transcript を書く
+    #     2: model が claude-sonnet-5-5 の呼び出しを判定する
+    #     3: 拒否理由が RATIO_REASON であることを確かめる
+    #   ]
+    #   引数: []
+    #   戻り値: [
+    #     none: なし
+    #   ]
+    # }
+    def test_full_sonnet_model_id_denied_with_zero_calls(self):
+        # 完全なモデルID でも sonnet として扱い、最初の呼び出しは拒否する
+        path = write_transcript(self.folder, 0, 0)
+        reason = HOOK.check_agent(self.sonnet_data(path), {"model": "claude-sonnet-5-5"})
+        self.assertEqual(reason, HOOK.RATIO_REASON)
+
+    # {
+    #   責務: [
+    #     test_full_haiku_model_id_allowed_with_zero_calls: 完全なモデルID の haiku を 0件の transcript で許可することを確かめる
+    #   ]
+    #   処理: [
+    #     1: 0件の transcript を書く
+    #     2: model が claude-haiku-5-5 の呼び出しを判定する
+    #     3: 拒否理由が None であることを確かめる
+    #   ]
+    #   引数: []
+    #   戻り値: [
+    #     none: なし
+    #   ]
+    # }
+    def test_full_haiku_model_id_allowed_with_zero_calls(self):
+        # haiku の完全なモデルID は割合の制限を受けず通す
+        path = write_transcript(self.folder, 0, 0)
+        reason = HOOK.check_agent(self.sonnet_data(path), {"model": "claude-haiku-5-5"})
+        self.assertIsNone(reason)
+
+    # {
+    #   責務: [
     #     test_sonnet_denied_when_transcript_path_missing: transcript_path が無い sonnet を拒否することを確かめる
     #   ]
     #   処理: [

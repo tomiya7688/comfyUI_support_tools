@@ -257,8 +257,8 @@ def find_definition(name, cwd):
 #     is_sonnet_call: サブエージェントの呼び出しが sonnet かを判定する
 #   ]
 #   処理: [
-#     1: model が sonnet なら真とする
-#     2: subagent_type が implementer-sonnet なら真とする
+#     1: model が文字列で sonnet を含む（大文字小文字を区別しない）なら真とする（完全なモデルID も含む）
+#     2: subagent_type が文字列で sonnet を含む（大文字小文字を区別しない）なら真とする
 #   ]
 #   引数: [
 #     tool_input: ツールの入力
@@ -268,10 +268,12 @@ def find_definition(name, cwd):
 #   ]
 # }
 def is_sonnet_call(tool_input):
-    return (
-        tool_input.get("model") == SONNET_MODEL
-        or tool_input.get("subagent_type") == SONNET_AGENT_TYPE
-    )
+    model = tool_input.get("model")
+    name = tool_input.get("subagent_type")
+    # 文字列でない値は sonnet とみなさない（型違いの入力で例外にしない）
+    model_hit = isinstance(model, str) and SONNET_MODEL in model.lower()
+    name_hit = isinstance(name, str) and SONNET_MODEL in name.lower()
+    return model_hit or name_hit or name == SONNET_AGENT_TYPE
 
 
 # {

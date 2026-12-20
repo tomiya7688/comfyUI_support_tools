@@ -42,7 +42,7 @@ RATIO_UNVERIFIED_REASON = (
 EDIT_REASON = (
     "[delegate_impl] 主担当はソースコードを直接編集できません。"
     'Agent ツールで subagent_type="implementer"(haiku、基本)。このプロジェクトで非常に複雑な作業だけ "implementer-sonnet" を使います。'
-    '対象ファイル・変更内容・検証コマンドを渡して書かせてください。opus は使いません。'
+    "対象ファイル・変更内容・検証コマンドを渡して書かせてください。opus は使いません。"
     "Bash などで回り込んで書かないでください。"
     '呼び出し例: Agent(subagent_type="implementer", model="haiku", description="…", prompt="対象ファイル: … / 変更内容: … / 検証コマンド: …")'
 )
@@ -268,7 +268,10 @@ def find_definition(name, cwd):
 #   ]
 # }
 def is_sonnet_call(tool_input):
-    return tool_input.get("model") == SONNET_MODEL or tool_input.get("subagent_type") == SONNET_AGENT_TYPE
+    return (
+        tool_input.get("model") == SONNET_MODEL
+        or tool_input.get("subagent_type") == SONNET_AGENT_TYPE
+    )
 
 
 # {

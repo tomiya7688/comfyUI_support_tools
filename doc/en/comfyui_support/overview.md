@@ -7,8 +7,8 @@ The Japanese version is canonical. If the two differ, the Japanese version takes
 ## Summary
 
 - Purpose: Build a shared support layer that reads ComfyUI workflows safely, checks them before execution, and runs them reproducibly, strengthening the ComfyUI-support side of this project.
-- Status: Proposal (not approved, not implemented)
-- Last reviewed: 2026-12-01
+- Status: Proposal (not approved). The parameter-definition foundation for #442 (ParameterSpec / Registry / Resolved Set / Run Manifest recording) is implemented; UI and preset binding, making seed and scheduler core parameters, and changing the `resolve()` output are not implemented
+- Last reviewed: 2026-12-20
 - Parent page: [Documentation index](../../README.md)
 - Child documents: [Practical workflow presets](presets.md), [Automatic environment setup](environment_setup.md), [Distribution presets](distribution_presets.md)
 - Related: [Model catalog](../../model_catalog.md), [Sequence CLI](../../sequence_cli.md), [UPD standard](../../architecture/upd_standard.md)
@@ -137,6 +137,46 @@ Arrows mean "calls". The Workflow Library and Run Manifest are stored as files.
 | Keep adding per-model branches to `ComfyUIClient` | No | Each addition needs a core change, against #442 and #443 |
 | Convert every workflow to a custom high-level DSL | No | Keeping up with ComfyUI updates is too costly |
 | Keep workflows as they are and declare only the input mapping in a sidecar | Yes | Additions need no code change and ComfyUI workflows are used as is |
+
+### Parameter definitions (ParameterSpec / Registry / Resolved Set / recording in the Run Manifest)
+
+Summary: Generation parameters are handled in this order: specification (ParameterSpec), registry (ParameterRegistry), binding to a backend (BackendBinding), resolved value set (ResolvedParameterSet), and recording in the Run Manifest. The implementation lives under `src/comfyui_support_tools/shared/` and does not depend on the GUI, ComfyUI, or A1111 backends.
+
+#### ParameterSpec resolution strategies
+
+| Strategy | Type | How configured values are handled | Default / failure |
+| --- | --- | --- | --- |
+| Fixed | `FixedSpec` | Ignores the configuration and always returns the fixed value | The fixed value itself |
+| Numeric range | `NumericRangeSpec` | Adopts an int or float within the range | An invalid or out-of-range value falls back to the default (the default must be within the range) |
+| Integer range | `IntegerRangeSpec` | Adopts only an integer within the range; rejects bool and float | Same as numeric range |
+| Candidate | `CandidateSpec` | Adopts only a value that matches a candidate including its type | No default; a value outside the candidates or a missing value raises `ValueError` |
+| Choice | `ChoiceSpec` | Adopts a string contained in the choices | An invalid or missing value falls back to the default (the default must be one of the choices) |
+
+#### ParameterRegistry and BackendBinding
+
+- `ParameterRegistry` is an immutable collection of `ParameterSpec` objects with unique names. `register` returns a new registry and leaves the original unchanged. `resolve_all` resolves every spec and builds a `ResolvedParameterSet`.
+- The kind is determined by the spec type. An integer range gives `integer`, a numeric range gives `number`, a candidate or choice gives `choice`, and a fixed value gives `integer`, `number`, or `choice` depending on its value type.
+- `BackendBinding` declares the parameter names a backend uses (`parameter_names`) and its capabilities (`capabilities`). `bind` builds a partial registry that contains only those names.
+- **Namespace rule**: backend-specific parameter names start with `namespace + "."` (for example, `vendor.`). Shared names that need no namespace are declared in `core_names` and do not get this prefix. A name that is not registered, or a non-core name outside the namespace, raises `ValueError`.
+- At present, the code does not fix a single list of core names shared by all backends. Each `BackendBinding` declares its own core names.
+
+#### ResolvedParameterSet
+
+- Each entry is a `ParameterValue` with `value`, `kind`, and `source`. `value` must be JSON-compatible, and tuples are converted to lists when saved.
+- `source` is one of `default` (no configuration was given and the default was used), `configuration` (the configured value was used), or `migrated` (migrated from a legacy #8 setting).
+- `to_dict` returns the form `{name: {"value", "kind", "source"}}`. `from_dict` accepts only that form and rejects extra keys.
+- **Migration of legacy #8 settings** (`from_legacy_settings`): `cfg` (number), `steps` (integer), `resolution` (a `WxH` string or two integers, kind `resolution`), and `sampler` (choice) are migrated after their types are validated. Other keys are accepted only as strings, with kind `string`. All entries have `source` set to `migrated`.
+
+#### Recording in the Run Manifest
+
+- `to_manifest_settings(parameters)` returns a new dict that places the `to_dict` form, sorted by name, under `settings["resolved_parameters"]`. The input is not modified.
+- `from_manifest_settings(settings)` validates that key and restores a `ResolvedParameterSet`. If the key is missing or its value is not a mapping, it raises `ValueError`.
+
+#### Not implemented yet
+
+- Binding to the UI (the GUI settings contract) and to the preset schema (the `bindings` of a workflow sidecar) is not implemented.
+- `seed` and `scheduler` are not yet registered as official core parameters.
+- The output of the existing `resolve()` is unchanged. Only the new `resolve_set()` was added, and the public output of existing code stays as before.
 
 ## Flow
 

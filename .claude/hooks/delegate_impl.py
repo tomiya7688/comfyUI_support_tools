@@ -1,6 +1,7 @@
 """PreToolUse フック: 実装はサブエージェントに任せる方針を強制する。
   1) 主担当(agent_id なし)がソースコードを Edit / Write / NotebookEdit するのを拒否する
   2) Agent / Task の呼び出しで、使うモデルが決まらないものを拒否する
+  3) sonnet のサブエージェントは、全サブエージェント呼び出しの3%以下に抑える（transcript で数えて判定）
 拒否は permissionDecision "deny" の JSON を返す。通す時と例外・不正な入力は、何も出力せず終了コード0。
 """
 
@@ -27,6 +28,16 @@ SOURCE_EXTENSIONS = tuple(
 GENERIC_TYPES = (None, "", "general-purpose", "claude")
 # 端末固有の作業用フォルダは配布版では持たない
 SCRATCH_DIR = None
+
+# sonnet の利用上限（全サブエージェント呼び出しに対する割合、%）
+SONNET_MAX_PERCENT = 3
+SONNET_MODEL = "sonnet"
+SONNET_AGENT_TYPE = "implementer-sonnet"
+RATIO_REASON = "[delegate_impl] sonnet は全サブエージェントの3%以下です。haiku（implementer）で実装してください。"
+RATIO_UNVERIFIED_REASON = (
+    "[delegate_impl] sonnet の利用率を確認できないため拒否します（transcript_path が無い、または読めません）。"
+    "haiku（implementer）で実装してください。"
+)
 
 EDIT_REASON = (
     "[delegate_impl] 主担当はソースコードを直接編集できません。"
@@ -243,6 +254,104 @@ def find_definition(name, cwd):
 
 # {
 #   責務: [
+#     is_sonnet_call: サブエージェントの呼び出しが sonnet かを判定する
+#   ]
+#   処理: [
+#     1: model が sonnet なら真とする
+#     2: subagent_type が implementer-sonnet なら真とする
+#   ]
+#   引数: [
+#     tool_input: ツールの入力
+#   ]
+#   戻り値: [
+#     sonnet: sonnet の呼び出しなら True
+#   ]
+# }
+def is_sonnet_call(tool_input):
+    return tool_input.get("model") == SONNET_MODEL or tool_input.get("subagent_type") == SONNET_AGENT_TYPE
+
+
+# {
+#   責務: [
+#     count_agent_calls: transcript の Agent/Task 呼び出しを数え、sonnet の数を返す
+#   ]
+#   処理: [
+#     1: JSONL を1行ずつ読み、解析できない行は飛ばす
+#     2: assistant の tool_use のうち Agent/Task を id で重複なく集める
+#     3: 現在の呼び出しの id と一致するものは、直前の呼び出しとして数えない
+#     4: 集めた呼び出しの総数と sonnet の数を返す
+#   ]
+#   引数: [
+#     path: transcript（JSONL）のパス
+#     current_id: 判定中の呼び出しの tool_use_id。transcript に既に載っていれば除外する。無ければ None
+#   ]
+#   戻り値: [
+#     counts: (総数, sonnet の数) の組
+#   ]
+# }
+def count_agent_calls(path, current_id=None):
+    seen = {}
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for index, line in enumerate(handle):
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            message = entry.get("message") if isinstance(entry, dict) else None
+            content = message.get("content") if isinstance(message, dict) else None
+            if not isinstance(content, list):
+                continue
+            for position, block in enumerate(content):
+                if not isinstance(block, dict) or block.get("type") != "tool_use":
+                    continue
+                if block.get("name") not in AGENT_TOOLS:
+                    continue
+                # 判定中の呼び出しは、PreToolUse 時点で transcript に既に載っていることがあるため除く
+                if current_id and block.get("id") == current_id:
+                    continue
+                # id が無い呼び出しは行と位置で区別し、重複させない
+                key = block.get("id") or ("noid", index, position)
+                block_input = block.get("input")
+                seen[key] = is_sonnet_call(block_input if isinstance(block_input, dict) else {})
+    return len(seen), sum(1 for is_sonnet in seen.values() if is_sonnet)
+
+
+# {
+#   責務: [
+#     check_sonnet_ratio: sonnet の呼び出しを、3%以下の上限に照らして判定する
+#   ]
+#   処理: [
+#     1: transcript_path を読めなければ、割合を確認できないとして拒否する
+#     2: tool_use_id が文字列なら、判定中の呼び出しを transcript から除いて数える
+#     3: 直前までの総数と sonnet の数を数える
+#     4: (sonnet+1)*100 <= 3*(総数+1) なら通し、超えれば拒否する
+#     5: 判定中の例外も拒否にする（sonnet は失敗時に通さない）
+#   ]
+#   引数: [
+#     data: フックの入力全体（transcript_path と、任意で tool_use_id を含む）
+#   ]
+#   戻り値: [
+#     reason: 拒否する場合は理由、通す場合は None
+#   ]
+# }
+def check_sonnet_ratio(data):
+    try:
+        path = data.get("transcript_path")
+        if not path or not isinstance(path, str):
+            return RATIO_UNVERIFIED_REASON
+        current_id = data.get("tool_use_id")
+        if not isinstance(current_id, str):
+            current_id = None
+        total, sonnet = count_agent_calls(path, current_id)
+    except Exception:
+        return RATIO_UNVERIFIED_REASON
+    if (sonnet + 1) * 100 <= SONNET_MAX_PERCENT * (total + 1):
+        return None
+    return RATIO_REASON
+
+
+# {
+#   責務: [
 #     check_agent: 規則2(サブエージェントのモデル指定)を判定する
 #   ]
 #   処理: [
@@ -259,6 +368,9 @@ def find_definition(name, cwd):
 #   ]
 # }
 def check_agent(data, tool_input):
+    # sonnet は割合の上限を先に判定する（model 指定があっても通さない）
+    if is_sonnet_call(tool_input):
+        return check_sonnet_ratio(data)
     if tool_input.get("model"):
         return None
     name = tool_input.get("subagent_type")

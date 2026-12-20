@@ -105,6 +105,21 @@ Issue #529 の Required 1 段階目「データモデルと Store」と、2 段�
 
 体型・衣装・インナー・年齢は、マスコットには意味がないため、スキーマに持たせません。テスト `test_profile_has_no_person_specific_fields` で、フィールド名にこれらの語が含まれないことを確認します。
 
+## 段階3: Run Manifest への記録
+
+`mascot_settings_for_manifest(mascot_id, variant_id, prompt_result)`（`shared/mascot_run_record.py`）は、マスコット生成の設定を `RunManifest.settings`（`contracts/run_manifest.py`）へ入れる辞書を返す純粋関数です。入力は変更しません。
+
+| キー | 内容 |
+| --- | --- |
+| `mascot_id` | マスコットID（空または空白のみは `ValueError`） |
+| `variant_id` | 差分ID（未指定は `None` のまま残す） |
+| `mascot_prompt` | 展開したプロンプト（`prompt`） |
+| `mascot_negative_prompt` | ネガティブプロンプト（`negative_prompt`） |
+| `mascot_expansion` | 採用項目の一覧。採用順を保ち、`field`・`text`・`source` を持つ |
+
+- 返す辞書はJSONに変換できる値だけで構成します。人物向けのキーは含みません。
+- 生成パイプラインへの組み込み（呼び出し側での記録）は、この単位では行いません。組み込みには #442 の Generation Parameter Resolver が必要です。
+
 ## 未確認事項
 
 - 実機での生成・表示は未確認です（生成は GPU 環境で行います。クラウドでは確認しません）。

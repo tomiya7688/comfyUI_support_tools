@@ -162,6 +162,31 @@ class ResolvedParameterSetTests(unittest.TestCase):
         with self.assertRaises(dataclasses.FrozenInstanceError):
             parameters.get("cfg").value = 9.0
 
+    # {
+    #   責務: [test_duplicate_names_in_pairs_rejected: 組の列で名前が重複する入力を拒否することを検証する]
+    #   処理: [1: 同名の2組を列で渡して組を作る / 2: ValueErrorになることを確認する]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証結果はassertで示す]
+    # }
+    def test_duplicate_names_in_pairs_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            ResolvedParameterSet(
+                items=[
+                    ("cfg", ParameterValue(7.0, "number", "default")),
+                    ("cfg", ParameterValue(8.0, "number", "default")),
+                ]
+            )
+
+    # {
+    #   責務: [test_legacy_resolution_trailing_newline_rejected: 末尾改行つきのresolutionを拒否することを検証する]
+    #   処理: [1: 末尾に改行を含む"512x512\n"をlegacy変換する / 2: ValueErrorになることを確認する]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証結果はassertで示す]
+    # }
+    def test_legacy_resolution_trailing_newline_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            from_legacy_settings({"resolution": "512x512\n"})
+
 
 if __name__ == "__main__":
     unittest.main()

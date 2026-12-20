@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-_RESOLUTION_PATTERN = re.compile(r"^([0-9]+)x([0-9]+)$")
+_RESOLUTION_PATTERN = re.compile(r"^([0-9]+)x([0-9]+)\Z")
 _SCALAR_TYPES = (str, bool, int, float, type(None))
 
 
@@ -94,10 +94,10 @@ class ResolvedParameterSet:
 
     # {
     #   責務: [__post_init__: mappingまたは組の列を名前順の不変なタプルへ正規化する]
-    #   処理: [1: mappingなら組の列へ変換する / 2: 名前と値の型を検証する / 3: 名前順に並べてタプルへ置き換える]
+    #   処理: [1: mappingなら組の列へ変換する / 2: 名前と値の型を検証する / 3: 組の列では名前の重複を拒否する / 4: 名前順に並べてタプルへ置き換える]
     #   引数: [self: 生成直後のResolvedParameterSet]
     #   戻り値: [None: 正規化結果を自身のitemsへ格納する]
-    #   エラー: [ValueError: 名前が文字列でない、または値がParameterValueでない場合]
+    #   エラー: [ValueError: 名前が文字列でない、値がParameterValueでない、または名前が重複する場合]
     # }
     def __post_init__(self) -> None:
         pairs = list(self.items.items()) if isinstance(self.items, Mapping) else list(self.items)
@@ -106,6 +106,11 @@ class ResolvedParameterSet:
                 raise ValueError("パラメータ名は文字列である必要があります")
             if not isinstance(parameter, ParameterValue):
                 raise ValueError(f"ParameterValueではありません: {name}")
+        seen: set[str] = set()
+        for name, _ in pairs:
+            if name in seen:
+                raise ValueError(f"パラメータ名が重複しています: {name}")
+            seen.add(name)
         object.__setattr__(self, "items", tuple(sorted(pairs, key=lambda pair: pair[0])))
 
     # {

@@ -93,7 +93,8 @@ class MascotProfileStoreTest(unittest.TestCase):
         store = MascotProfileStore(self.root)
         profile = _full_profile()
         saved_path = store.save(profile)
-        self.assertEqual(saved_path, self.root.resolve() / f"{MASCOT_ID}.json")
+        # Windows では一時ディレクトリが 8.3 短い名前で返るため、両辺を resolve して同じ実体のパスに揃える。
+        self.assertEqual(Path(saved_path).resolve(), self.root.resolve() / f"{MASCOT_ID}.json")
         self.assertEqual(store.load(MASCOT_ID), profile)
 
     # {

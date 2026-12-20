@@ -10,6 +10,10 @@ Allowed communication is through explicit process boundaries and APIs (for examp
 
 The rules (ARCH000–ARCH006) and their known limits are listed in `tests/tools/architecture/README.md`. ARCH006 blocks `sys.path` / `site.addsitedir` additions of another environment's venv or site-packages. ARCH003 also covers PATH Python in `os.system`, `os.popen`, and `shell=True` command strings.
 
+ARCH005 (#446) also follows a `venv_python(...)` result or a `Scripts/python.exe` path through variables, split path assignments, and helper calls whose name does not indicate launching (for example `build_cmd(...)`). Results of `packaged_executable(...)` are allowed. Known violations (for example #129 `embedded_start_webui.py`) are recorded in the baseline with a reason (#129 / #446).
+
+ARCH005 (#446) は、`venv_python(...)` の結果や `Scripts/python.exe` のパスを、変数・分けた代入・起動を表さない名前の組み立て関数の戻り値を通して追跡します。`packaged_executable(...)` の結果は許可します。既知の違反（例: #129 の `embedded_start_webui.py`）は、理由（#129 / #446）を付けて baseline に記録します。
+
 Run:
 
 ```bash

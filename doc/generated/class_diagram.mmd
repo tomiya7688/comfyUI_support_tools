@@ -230,6 +230,17 @@ classDiagram
     }
     class TextToImageRequest {
     }
+    class CandidateScore {
+    }
+    class RankedCandidate {
+    }
+    class CandidateEvaluator {
+        +evaluate()
+    }
+    Protocol <|-- CandidateEvaluator
+    class HeuristicBaselineEvaluator {
+        +evaluate()
+    }
     class ToukaDatasetPresetBuilder {
         +image_count()
         +values()

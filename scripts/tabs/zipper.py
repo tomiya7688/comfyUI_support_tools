@@ -16,6 +16,11 @@ except Exception:
     psutil = None
     _HAS_PSUTIL = False
 
+# {
+# 責務: [ ZipperTab: フォルダを分割圧縮するタブを管理する ]
+# フィールド: [ input_dir: 入力フォルダ, output_dir: 出力フォルダ, seven_zip: 7-Zipの実行ファイル, split_size: 分割サイズ, max_cpu_percent: CPU使用上限（%）, priority_mode: 優先度設定, preset_store: プリセット保存先 ]
+# 処理: [ 1: 画面部品を配置する, 2: 7-Zipでファイルを分割圧縮する, 3: CPU使用数と優先度を制限する ]
+# }
 class ZipperTab(ttk.Frame):
     DEFAULT_INPUT_DIR = USER_PATHS["zipper_input_dir"]
     DEFAULT_OUTPUT_DIR = USER_PATHS["zipper_output_dir"]
@@ -24,6 +29,12 @@ class ZipperTab(ttk.Frame):
     DEFAULT_MAX_CPU_PERCENT = 10
     DEFAULT_PRIORITY_MODE = "below_normal"
 
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力値の変数を作る, 3: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.input_dir = tk.StringVar(value=self.DEFAULT_INPUT_DIR)
@@ -36,6 +47,12 @@ class ZipperTab(ttk.Frame):
         self.preset_name = tk.StringVar()
         self._build()
 
+    # {
+    # 責務: [ _build: タブの画面部品を配置する ]
+    # 処理: [ 1: 入出力フォルダの欄を置く, 2: 7-Zipパスと分割サイズの欄を置く, 3: CPU上限と優先度の欄を置く, 4: 実行ボタンを置く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _build(self):
         # 入力フォルダ
         LabeledPathRow(self, "入力フォルダ", self.input_dir, mode="dir").pack(fill="x", pady=4)
@@ -70,6 +87,12 @@ class ZipperTab(ttk.Frame):
         self.logbox.pack(fill="both", expand=True)
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
@@ -101,6 +124,12 @@ class ZipperTab(ttk.Frame):
             priority_mode=self.priority_mode.get(),
         )
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する, 4: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
@@ -110,6 +139,12 @@ class ZipperTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             s = ZipperSettings.from_preset(self.preset_store.load(self.preset_name.get()), self._tolerant_settings())
@@ -123,14 +158,33 @@ class ZipperTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ choose_seven_zip: 7-Zipの実行ファイルを選択する ]
+    # 処理: [ 1: ファイル選択ダイアログを開く, 2: 選択されたら欄へ設定する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def choose_seven_zip(self):
         path = filedialog.askopenfilename(filetypes=[("7z.exe", "7z.exe"), ("All files", "*.*")])
         if path:
             self.seven_zip.set(path)
 
+    # {
+    # 責務: [ run_thread: 圧縮処理を別スレッドで開始する ]
+    # 処理: [ 1: 処理をdaemonスレッドへ渡す, 2: スレッドを開始する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def run_thread(self):
         threading.Thread(target=self.start, daemon=True).start()
 
+    # {
+    # 責務: [ start: 入力を検証して、フォルダごとの圧縮を実行する ]
+    # 処理: [ 1: 設定を読み込む, 2: 入出力と7-Zipパスを検証する, 3: 分割サイズを解釈する, 4: 圧縮処理を呼び出す, 5: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 出力フォルダに分割圧縮ファイルを作成する ]
+    # }
     def start(self):
         s = self.settings()
         src = s.input_dir.strip()
@@ -158,6 +212,13 @@ class ZipperTab(ttk.Frame):
         self.compress_files(src, dst, seven_zip_path, split_size_val, max_cpu, priority)
         self.logbox.log("圧縮処理が終了しました")
 
+    # {
+    # 責務: [ compress_files: 入力フォルダ内のファイルを1件ずつ7-Zipで圧縮する ]
+    # 処理: [ 1: 出力フォルダを作る, 2: ファイル一覧を順に処理する, 3: ファイル名を安全な形へ変換する, 4: 7-Zipを実行して終了を待つ ]
+    # 引数: [ input_dir: 入力フォルダ, output_dir: 出力フォルダ, seven_zip: 7-Zipの実行ファイル, split_size: 分割サイズ, max_cpu_percent: CPU使用上限（%）, priority_mode: 優先度設定 ]
+    # 戻り値: [ ok: 全件の圧縮が成功したらtrue ]
+    # 副作用: [ 出力フォルダに圧縮ファイルを作成する ]
+    # }
     def compress_files(self, input_dir, output_dir, seven_zip, split_size, max_cpu_percent, priority_mode):
         os.makedirs(output_dir, exist_ok=True)
         for filename in os.listdir(input_dir):
@@ -219,12 +280,24 @@ class ZipperTab(ttk.Frame):
             else:
                 self.logbox.log(f"❌ 圧縮失敗: {filename} (code={return_code})")
 
+    # {
+    # 責務: [ compute_threads_from_percent: CPU使用率の指定から使用スレッド数を求める ]
+    # 処理: [ 1: 論理CPU数を取得する, 2: 指定率を掛けて四捨五入する, 3: 最低1を保証する ]
+    # 引数: [ percent: CPU使用率（%） ]
+    # 戻り値: [ threads: 使用スレッド数 ]
+    # }
     @staticmethod
     def compute_threads_from_percent(percent):
         cpu_count = os.cpu_count() or 1
         threads = max(1, round(cpu_count * percent / 100.0))
         return threads
 
+    # {
+    # 責務: [ sanitize_filename: ファイル名から禁止文字と絵文字を除いて安全な名前にする ]
+    # 処理: [ 1: 禁止文字をアンダースコアへ置換する, 2: 絵文字をアンダースコアへ置換する, 3: 空になれば代替名を返す ]
+    # 引数: [ name: 元のファイル名 ]
+    # 戻り値: [ name: 安全なファイル名 ]
+    # }
     @staticmethod
     def sanitize_filename(name):
         # Windows 対応: 禁止文字をアンダースコアに置換
@@ -246,6 +319,13 @@ class ZipperTab(ttk.Frame):
         name = emoji_pattern.sub('_', name)
         return name or '_'
 
+    # {
+    # 責務: [ set_affinity_for_pid: 指定プロセスのCPUアフィニティを設定する ]
+    # 処理: [ 1: プロセスを取得する, 2: 使用可能なコア番号を設定する, 3: 失敗時は警告を出す ]
+    # 引数: [ pid: 対象プロセスID, allowed_cores: 使用を許可するコア番号の一覧 ]
+    # 戻り値: [  ]
+    # エラー: [ Exception: 設定に失敗した場合、警告を表示して継続する ]
+    # }
     @staticmethod
     def set_affinity_for_pid(pid, allowed_cores):
         try:

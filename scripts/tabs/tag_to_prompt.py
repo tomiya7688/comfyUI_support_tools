@@ -9,9 +9,20 @@ from ..backend.tag_prompt_formatter import compose_prompt, normalize_tags
 from comfyui_support_tools.shared.contracts.tag_to_prompt_settings import TagToPromptSettings
 
 
+# {
+# 責務: [ TagToPromptTab: タグ列をプロンプトへ整形して出力するタブを管理する ]
+# フィールド: [ input_file: tagファイルのパス, output_file: 出力ファイルのパス, prefix: 先頭に追加する文字列, suffix: 末尾に追加する文字列, source: タグ入力欄, result: 結果表示欄 ]
+# 処理: [ 1: 画面部品を配置する, 2: tagファイルを読み込む, 3: タグを正規化してプロンプトを組み立てる, 4: 結果を保存またはコピーする ]
+# }
 class TagToPromptTab(ttk.Frame):
     """タグ列を重複のない生成プロンプトへ整形する。"""
 
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力値の変数を作る, 3: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.input_file = tk.StringVar()
@@ -22,6 +33,12 @@ class TagToPromptTab(ttk.Frame):
         self.preset_name = tk.StringVar()
         self._build()
 
+    # {
+    # 責務: [ _build: タブの画面部品を配置する ]
+    # 処理: [ 1: ファイル欄と追加文字列の欄を置く, 2: タグ入力欄と結果欄を置く, 3: 操作ボタンを置く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _build(self):
         LabeledPathRow(self, "tagファイル（任意）", self.input_file, mode="file", filetypes=[("Text files", "*.txt"), ("All files", "*.*")]).pack(fill="x", pady=3)
         LabeledPathRow(self, "出力ファイル", self.output_file, mode="save", filetypes=[("Text files", "*.txt"), ("All files", "*.*")]).pack(fill="x", pady=3)
@@ -48,10 +65,22 @@ class TagToPromptTab(ttk.Frame):
         self.logbox = LogBox(self); self.logbox.pack(fill="both", expand=True, pady=(4, 0))
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ _text: テキスト部品の全文を取得する ]
+    # 処理: [ 1: 末尾の改行を除いて全文を読む ]
+    # 引数: [ widget: テキスト部品 ]
+    # 戻り値: [ text: 全文 ]
+    # }
     @staticmethod
     def _text(widget):
         return widget.get("1.0", "end-1c")
 
+    # {
+    # 責務: [ _set_text: テキスト部品の全文を置き換える ]
+    # 処理: [ 1: 既存の内容を消す, 2: 新しい値を入れる ]
+    # 引数: [ widget: テキスト部品, value: 設定する文字列 ]
+    # 戻り値: [  ]
+    # }
     @staticmethod
     def _set_text(widget, value):
         widget.delete("1.0", "end")
@@ -66,6 +95,13 @@ class TagToPromptTab(ttk.Frame):
     def settings(self):
         return TagToPromptSettings(input_file=self.input_file.get(), output_file=self.output_file.get(), prefix=self.prefix.get(), suffix=self.suffix.get(), source=self._text(self.source))
 
+    # {
+    # 責務: [ read_file: tagファイルの内容をタグ入力欄へ読み込む ]
+    # 処理: [ 1: ファイルの存在を確認する, 2: UTF-8で読み込む, 3: タグ入力欄へ設定する, 4: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ タグ入力欄の内容を置き換える ]
+    # }
     def read_file(self):
         path = Path(self.input_file.get().strip())
         if not path.is_file():
@@ -77,6 +113,13 @@ class TagToPromptTab(ttk.Frame):
         except OSError as error:
             self.logbox.log(f"読込エラー: {error}")
 
+    # {
+    # 責務: [ process: タグ入力からプロンプトを組み立て、結果と出力ファイルへ出す ]
+    # 処理: [ 1: タグを正規化する, 2: 追加文字列を加えてプロンプトを組み立てる, 3: 結果欄へ表示する, 4: 出力ファイルへ書き出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 出力ファイルを作成または上書きする ]
+    # }
     def process(self):
         s = self.settings()
         tags = normalize_tags(s.source)
@@ -93,6 +136,12 @@ class TagToPromptTab(ttk.Frame):
         except OSError as error:
             self.logbox.log(f"保存エラー: {error}")
 
+    # {
+    # 責務: [ copy_result: 結果欄の内容をクリップボードへコピーする ]
+    # 処理: [ 1: 結果欄の内容を取得する, 2: 空なら警告をログへ出す, 3: クリップボードへ設定する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def copy_result(self):
         value = self._text(self.result)
         if not value:
@@ -101,9 +150,21 @@ class TagToPromptTab(ttk.Frame):
         self.clipboard_clear(); self.clipboard_append(value)
         self.logbox.log("結果をクリップボードへコピーしました")
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
@@ -111,6 +172,12 @@ class TagToPromptTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             s = TagToPromptSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())

@@ -29,6 +29,11 @@ def settings_from_preset(preset_values, current):
     values["use_tagger"] = preset_values.get("use_tagger", True)
     return FeatureSettings(FEATURE_ID, values)
 
+# {
+# 責務: [ RandomImg2ImgTab: ランダム選択したプロンプトからimg2imgを実行するタブを管理する ]
+# フィールド: [ stop_event: 停止要求のイベント, model_choices: モデル候補, tagger_presets: タガー既定値, preset_store: プリセット保存先, model_classification_text: モデル系統の表示文 ]
+# 処理: [ 1: 画面部品を配置する, 2: モデル候補を更新する, 3: プロンプトを組み立ててimg2imgを実行する, 4: 実行を停止する ]
+# }
 class RandomImg2ImgTab(ttk.Frame):
     DEFAULT_INPUT_DIR = USER_PATHS["random_img2img_input_dir"]
 
@@ -110,13 +115,31 @@ class RandomImg2ImgTab(ttk.Frame):
     def settings(self):
         return FeatureSettings(FEATURE_ID, {key: variable.get() for key, variable in self._setting_variables().items()})
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self): self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path=self.preset_store.save(self.preset_name.get(),self.settings().to_dict()["values"]); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             values=self.preset_store.load(self.preset_name.get())
@@ -131,15 +154,39 @@ class RandomImg2ImgTab(ttk.Frame):
     #   引数: [self: RandomImg2ImgTab instance, _event: TkイベントまたはNone]
     #   戻り値: []
     # }
+    # {
+    # 責務: [ _apply_tagger_preset: 選択中のタガー種別に応じた既定値を反映する ]
+    # 処理: [ 1: 選択中のタガー種別を取得する, 2: 対応する既定値を設定する ]
+    # 引数: [ _event: イベント（省略可） ]
+    # 戻り値: [  ]
+    # }
     def _apply_tagger_preset(self, _event=None):
         self.api_interrogate.set(self.tagger_presets[self.tagger_kind.get()])
 
+    # {
+    # 責務: [ start_pixai_api: PixAIタグ付けAPIの起動を依頼する ]
+    # 処理: [ 1: API起動処理をログ付きで呼び出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def start_pixai_api(self):
         _safe_thread(self.logbox, PIXAI_TAGGER_SERVER.start, self.logbox.log)
 
+    # {
+    # 責務: [ stop_pixai_api: PixAIタグ付けAPIの停止を依頼する ]
+    # 処理: [ 1: API停止処理をログ付きで呼び出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def stop_pixai_api(self):
         _safe_thread(self.logbox, PIXAI_TAGGER_SERVER.stop, self.logbox.log)
 
+    # {
+    # 責務: [ _apply_backend_choices: バックエンドから得たモデル候補を画面へ反映する ]
+    # 処理: [ 1: 候補を種類ごとに整える, 2: チェックポイント欄の候補を更新する ]
+    # 引数: [ choices: バックエンドの候補一覧 ]
+    # 戻り値: [  ]
+    # }
     def _apply_backend_choices(self, choices):
         self.model_choices = {
             "checkpoints": list(choices.get("checkpoints", [])),
@@ -152,6 +199,12 @@ class RandomImg2ImgTab(ttk.Frame):
         self.sampler_combo.configure(values=choices["samplers"])
         self.vae_combo.configure(values=choices.get("vaes", []))
 
+    # {
+    # 責務: [ _update_model_classification: 選択中モデルの系統判定を表示へ反映する ]
+    # 処理: [ 1: 選択中モデルを取得する, 2: 未選択なら案内を出す, 3: 系統を判定して表示する ]
+    # 引数: [ _args: 変数変更時の引数 ]
+    # 戻り値: [  ]
+    # }
     def _update_model_classification(self, *_args):
         selected = self.checkpoint.get().strip()
         if not selected:
@@ -160,17 +213,41 @@ class RandomImg2ImgTab(ttk.Frame):
         classification = classify_base_model_choice(selected, self.model_choices)
         self.model_classification_text.set(describe_model_classification(classification))
 
+    # {
+    # 責務: [ _load_local_backend_choices: ローカルのフォルダから候補を読み込む ]
+    # 処理: [ 1: APIへ問い合わせず候補を読み込む, 2: 候補を画面へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _load_local_backend_choices(self):
         choices, _ = load_backend_choices(query_api=False)
         self._apply_backend_choices(choices)
 
+    # {
+    # 責務: [ refresh_backend_choices: モデル候補の更新を別スレッドで開始する ]
+    # 処理: [ 1: 候補取得をスレッドで実行する, 2: 完了時に画面へ反映する, 3: 開始をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def refresh_backend_choices(self):
+        # {
+        # 責務: [ worker: バックエンドから候補を取得し、画面反映を予約する ]
+        # 処理: [ 1: 候補をAPIから取得する, 2: 画面反映を次の処理へ予約する ]
+        # 引数: [  ]
+        # 戻り値: [  ]
+        # }
         def worker():
             choices, warnings = load_backend_choices(self.api_img2img.get(), query_api=True)
             self.after(0, lambda: self._finish_backend_refresh(choices, warnings))
         threading.Thread(target=worker, daemon=True).start()
         self.logbox.log("🔄 モデル候補をフォルダとAPIから更新中...")
 
+    # {
+    # 責務: [ _finish_backend_refresh: 候補取得の完了時に画面へ反映する ]
+    # 処理: [ 1: モデル候補を画面へ反映する, 2: 件数と警告をログへ出す ]
+    # 引数: [ choices: 取得した候補, warnings: 取得時の警告一覧 ]
+    # 戻り値: [  ]
+    # }
     def _finish_backend_refresh(self, choices, warnings):
         self._apply_backend_choices(choices)
         self.logbox.log(
@@ -181,12 +258,36 @@ class RandomImg2ImgTab(ttk.Frame):
         for warning in warnings:
             self.logbox.log(f"⚠️ API候補: {warning}")
 
+    # {
+    # 責務: [ _split: カンマ区切りの文字列を空要素を除いた一覧にする ]
+    # 処理: [ 1: カンマで分割する, 2: 前後の空白を除く, 3: 空要素を除く ]
+    # 引数: [ s: カンマ区切りの文字列 ]
+    # 戻り値: [ items: 一覧 ]
+    # }
     @staticmethod
     def _split(s): return [x.strip() for x in s.split(",") if x.strip()]
+    # {
+    # 責務: [ _compose_prompt: 追加語・手動入力・タグを結合してプロンプトを作る ]
+    # 処理: [ 1: 追加語を先頭に置く, 2: 手動入力があれば加える, 3: タグを末尾に加える, 4: カンマで結合する ]
+    # 引数: [ additional: 先頭に加える語の一覧, manual_prompt: 手動入力の文字列, tags: 末尾に加えるタグの一覧 ]
+    # 戻り値: [ prompt: 結合したプロンプト ]
+    # }
     @staticmethod
     def _compose_prompt(additional, manual_prompt, tags):
         return ", ".join([*additional, *( [manual_prompt.strip()] if manual_prompt.strip() else []), *tags])
+    # {
+    # 責務: [ start: img2img処理を停止イベントを解除して開始する ]
+    # 処理: [ 1: 停止イベントを解除する, 2: 処理をログ付きで別スレッドへ渡す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def start(self): self.stop_event.clear(); _safe_thread(self.logbox,self.run,self.settings())
+    # {
+    # 責務: [ stop: img2img処理へ停止を要求する ]
+    # 処理: [ 1: 停止イベントを設定する, 2: 対応していればバックエンドへ中断を要求する, 3: 停止要求をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def stop(self):
         self.stop_event.set()
         backend=self._active_backend

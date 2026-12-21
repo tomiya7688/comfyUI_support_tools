@@ -47,6 +47,10 @@ Recorded output (this environment, CPU):
 
 Note: the proof shows that training, saving, and reloading work and that the output changes. The model has about 1.4M parameters and is only for testing, so the loss curve says nothing about image quality. Quality is judged after training a real model.
 
+## Family Training Profile (stage 1, pure logic)
+
+`src/comfyui_support_tools/shared/training_profile_family.py` returns recommended values (rank, learning rate, resolution, precision) for each detected family (SD1.5 and SDXL). A manual family selection and per-field overrides take precedence. When the family is unknown, the base values (same as the existing UI defaults) are used. For a Strategy Resolver result, only missing fields are filled from the family, and manual overrides always win. GUI, training runs, GPU, and real models are out of scope. The values are initial defaults and are not yet verified on real hardware.
+
 ## Tests
 
 `tests/test_model_training.py` covers family detection from tensor layout and file names, refusal of unreadable files, data checks, validation, plan saving, environment markers (first install, skipped re-run, reinstall after GPU change, no marker after a failed install), and the trainer's device choice. It performs no real installs or downloads.
@@ -56,4 +60,5 @@ Note: the proof shows that training, saving, and reloading work and that the out
 - Automatic installation of kohya sd-scripts and running `train_network.py`. The source version pin is decided then.
 - Measuring a real SD1.5 model on CPU, and running on a GPU environment.
 - Family detection uses file-name markers plus the safetensors header (metadata and tensor shapes); tensor data is not read. A file that cannot be read is refused before training starts. Known limits: SDXL uses a center crop, and the original size and crop offset are passed as the time conditions.
+- Family Training Profile, later stages: integration into the training inputs (no Strategy Resolver or Training Profile Registry exists in this repository yet), GUI family selection, FLUX and Qwen-Image defaults, and verification of the recommended values on real hardware.
 - The dedicated environment is rebuilt when pinned versions or the GPU/CPU choice change. A failed install leaves no marker, so the next run installs again.

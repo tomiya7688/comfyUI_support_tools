@@ -14,7 +14,7 @@ from comfyui_support_tools.shared.long_job_control import (  # noqa: E402
 
 # {
 # 責務: [ LongJobControlTests: 協調キャンセルとチェックポイント再開の振る舞いを検証する ]
-# 処理: [ 1: 全ステップの順次実行を確認する, 2: 途中キャンセル時の完了済み接頭辞の保存を確認する, 3: 再開時に完了済みステップを再実行しないことを確認する, 4: 開始前キャンセルで即座に中断することを確認する, 5: JobCancelledがExceptionであることを確認する ]
+# 処理: [ 1: 全ステップの順次実行を確認する, 2: 途中キャンセル時の完了済み接頭辞の保存を確認する, 3: 再開時に完了済みステップを再実行しないことを確認する, 4: 開始前キャンセルで即座に中断することを確認する, 5: JobCancelledがExceptionであることを確認する, 6: 最後のステップ内のキャンセルで完了済み結果が残ることを確認する ]
 # フィールド: []
 # }
 class LongJobControlTests(unittest.TestCase):
@@ -60,6 +60,39 @@ class LongJobControlTests(unittest.TestCase):
             run_with_checkpoints(steps, store, "job", token)
         self.assertEqual(calls, [0, 1])
         self.assertEqual(store["job"], [0, 1])
+
+    # {
+    # 責務: [ test_cancel_during_last_step_raises_and_keeps_checkpoint: 最後のステップ内のキャンセルで例外になり完了済み結果が残ることを検証する ]
+    # 処理: [ 1: 最後のステップでキャンセルを要求する, 2: JobCancelledが送出されることを確認する, 3: 全ステップの完了結果がチェックポイントに残ることを確認する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_cancel_during_last_step_raises_and_keeps_checkpoint(self) -> None:
+        token = CancelToken()
+        calls: list[int] = []
+
+        # {
+        # 責務: [ cancelling_last_step: 呼び出しを記録してキャンセルを要求し、値を返す ]
+        # 処理: [ 1: 呼び出しを記録する, 2: トークンをキャンセルする, 3: 値を返す ]
+        # 引数: []
+        # 戻り値: [ value: 固定値2 ]
+        # }
+        def cancelling_last_step() -> int:
+            calls.append(2)
+            token.cancel()
+            return 2
+
+        steps = [
+            self._recording_step(calls, 0),
+            self._recording_step(calls, 1),
+            cancelling_last_step,
+        ]
+        store: dict = {}
+        with self.assertRaises(JobCancelled):
+            run_with_checkpoints(steps, store, "job", token)
+        self.assertEqual(calls, [0, 1, 2])
+        # 最後のステップは完了しているため、結果はチェックポイントに残る
+        self.assertEqual(store["job"], [0, 1, 2])
 
     # {
     # 責務: [ test_resume_skips_completed_steps: 同じストアで再開すると完了済みステップを再実行しないことを検証する ]

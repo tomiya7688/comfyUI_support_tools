@@ -99,4 +99,6 @@ def run_with_checkpoints(
         result = step()
         completed.append(result)
         results.append(result)
+    # 最後のステップ実行中のキャンセルは次の反復で検出されないため、返す直前にも確認する（完了済みの結果はcheckpoint_storeに残す）
+    token.raise_if_cancelled()
     return results

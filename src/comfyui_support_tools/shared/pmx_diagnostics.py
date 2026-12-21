@@ -547,8 +547,8 @@ def _diagnose_morphs(model: PmxModel, options: DiagnosisOptions) -> tuple[Findin
 
 
 # {
-# 責務: [ _diagnose_rigid_body: 剛体1件の参照・形状・質量・寸法・減衰の値を診断する ]
-# 処理: [ 1: 追従ボーンの参照を検査する, 2: 衝突グループ・形状・演算種別を検査する, 3: 質量・寸法・減衰を検査する ]
+# 責務: [ _diagnose_rigid_body: 剛体1件の参照・形状・質量・寸法・反発係数・摩擦係数・減衰の値を診断する ]
+# 処理: [ 1: 追従ボーンの参照を検査する, 2: 衝突グループ・形状・演算種別を検査する, 3: 質量・寸法・反発係数・摩擦係数・減衰を検査する ]
 # 引数: [ body: 診断対象の剛体, index: 剛体のindex, bone_count: ボーン数 ]
 # 戻り値: [ findings: 検出した問題の列 ]
 # }
@@ -581,8 +581,22 @@ def _diagnose_rigid_body(body: PmxRigidBody, index: int, bone_count: int) -> lis
         add("PHYSICS_RIGID_MODE_INVALID", f"剛体の演算種別が不正です: {body.mode}")
     if not _is_finite_number(body.mass) or body.mass < 0:
         add("PHYSICS_RIGID_MASS_INVALID", f"剛体の質量が不正です: {body.mass}")
-    if not _is_finite_vec3(body.size) or any(v <= 0 for v in body.size):
+    # 形状ごとに使う寸法成分だけを検査する（球は size[0]、カプセルは size[0] と size[1]、それ以外は3成分すべて）
+    size_valid = _is_finite_vec3(body.size)
+    if size_valid:
+        if body.shape_type == 0:
+            used_size = body.size[:1]
+        elif body.shape_type == 2:
+            used_size = body.size[:2]
+        else:
+            used_size = body.size
+        size_valid = all(v > 0 for v in used_size)
+    if not size_valid:
         add("PHYSICS_RIGID_SIZE_INVALID", f"剛体の寸法が不正です: {body.size}")
+    if not _is_finite_number(body.restitution) or body.restitution < 0:
+        add("PHYSICS_RIGID_RESTITUTION_INVALID", f"剛体の反発係数が不正です: {body.restitution}")
+    if not _is_finite_number(body.friction) or body.friction < 0:
+        add("PHYSICS_RIGID_FRICTION_INVALID", f"剛体の摩擦係数が不正です: {body.friction}")
     for label, value in (("移動減衰", body.linear_damping), ("回転減衰", body.angular_damping)):
         if not _is_finite_number(value) or not 0 <= value <= 1:
             add("PHYSICS_RIGID_DAMPING_INVALID", f"剛体の{label}が0〜1の範囲外です: {value}")

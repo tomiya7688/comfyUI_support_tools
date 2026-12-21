@@ -425,7 +425,7 @@ class PmxDiagnosticsTest(unittest.TestCase):
             PmxRigidBody("形状", shape_type=7),
             PmxRigidBody("演算", mode=5),
             PmxRigidBody("質量", mass=-1.0),
-            PmxRigidBody("寸法", size=(1.0, 0.0, 1.0)),
+            PmxRigidBody("寸法", shape_type=1, size=(1.0, 0.0, 1.0)),
             PmxRigidBody("減衰", linear_damping=1.5),
         )
         report = diagnose_pmx_model(_replace_model(_valid_model(), rigid_bodies=bodies))
@@ -442,6 +442,49 @@ class PmxDiagnosticsTest(unittest.TestCase):
             ],
         )
         self.assertEqual([f.target_index for f in report.findings], list(range(7)))
+
+    # {
+    # 責務: [ test_rigid_body_restitution_and_friction_non_finite_are_detected: 剛体の反発係数・摩擦係数の非有限値を検出することを確認する ]
+    # 処理: [ 1: 反発係数NaNと摩擦係数infの剛体を作る, 2: 診断を実行する, 3: 検出結果を確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_rigid_body_restitution_and_friction_non_finite_are_detected(self) -> None:
+        bodies = (
+            PmxRigidBody("反発", restitution=math.nan),
+            PmxRigidBody("摩擦", friction=math.inf),
+        )
+        report = diagnose_pmx_model(_replace_model(_valid_model(), rigid_bodies=bodies))
+        self.assertEqual(
+            _codes(report),
+            [
+                "PHYSICS_RIGID_RESTITUTION_INVALID",
+                "PHYSICS_RIGID_FRICTION_INVALID",
+            ],
+        )
+        self.assertEqual([f.target_index for f in report.findings], [0, 1])
+
+    # {
+    # 責務: [ test_rigid_body_sphere_uses_only_first_size_component: 球は size[0] のみで寸法を判定することを確認する ]
+    # 処理: [ 1: size[1] と size[2] が0の有効な球を作る, 2: 診断を実行する, 3: 寸法の問題が無いことを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_rigid_body_sphere_uses_only_first_size_component(self) -> None:
+        bodies = (PmxRigidBody("球", shape_type=0, size=(1.0, 0.0, 0.0)),)
+        report = diagnose_pmx_model(_replace_model(_valid_model(), rigid_bodies=bodies))
+        self.assertNotIn("PHYSICS_RIGID_SIZE_INVALID", _codes(report))
+
+    # {
+    # 責務: [ test_rigid_body_capsule_uses_only_radius_and_height: カプセルは size[0] と size[1] のみで寸法を判定することを確認する ]
+    # 処理: [ 1: size[2] が0の有効なカプセルを作る, 2: 診断を実行する, 3: 寸法の問題が無いことを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_rigid_body_capsule_uses_only_radius_and_height(self) -> None:
+        bodies = (PmxRigidBody("カプセル", shape_type=2, size=(1.0, 2.0, 0.0)),)
+        report = diagnose_pmx_model(_replace_model(_valid_model(), rigid_bodies=bodies))
+        self.assertNotIn("PHYSICS_RIGID_SIZE_INVALID", _codes(report))
 
     # {
     # 責務: [ test_joint_invalid_values_are_detected: ジョイントの剛体参照・可動域・ばね定数の不正を検出することを確認する ]

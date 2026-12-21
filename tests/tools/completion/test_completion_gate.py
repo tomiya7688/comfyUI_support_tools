@@ -38,6 +38,10 @@ def _patch_all(results: dict[str, int]):
     return patches
 
 
+# {
+# 責務: [ CompletionGateTests: 完了ゲートの判定結果と、各検査の成否の扱いを検証する ]
+# フィールド: [ ]
+# }
 class CompletionGateTests(unittest.TestCase):
     # {
     # 責務: [ _run_main: 全検査をモック化した状態で完了ゲートmainを実行する ]

@@ -9,7 +9,17 @@ sys.path.insert(0, str(MODULE_DIR))
 import repo_map  # noqa: E402
 
 
+# {
+# 責務: [ RepoMapTests: リポジトリマップの生成で、シンボルと import の収集、不正な Python ファイルの扱いを検証する ]
+# フィールド: [ ]
+# }
 class RepoMapTests(unittest.TestCase):
+    # {
+    # 責務: [ test_collects_symbols_and_imports: シンボルと import がマップに収集されることを確認する ]
+    # 処理: [ 1: シンボルと import を含むファイルを用意する, 2: マップを生成する, 3: シンボルと import が収集されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_collects_symbols_and_imports(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -31,6 +41,12 @@ class RepoMapTests(unittest.TestCase):
                 [("Demo", "class"), ("run", "function")],
             )
 
+    # {
+    # 責務: [ test_skips_invalid_python: 不正な Python ファイルがマップ生成の中で読み飛ばされることを確認する ]
+    # 処理: [ 1: 不正な Python ファイルを用意する, 2: マップを生成する, 3: 読み飛ばされて処理が続くことを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_skips_invalid_python(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

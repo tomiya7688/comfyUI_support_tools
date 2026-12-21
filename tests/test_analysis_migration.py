@@ -32,6 +32,12 @@ from comfyui_support_tools.applications.main_gui.process.processing.tag_result i
 )
 
 
+# {
+# 責務: [ media_item: テスト用の MediaItem を指定パスから組み立てる ]
+# 処理: [ 1: パスからファイル情報を取得する, 2: MediaItem を組み立てて返す ]
+# 引数: [ path: 対象ファイルのパス ]
+# 戻り値: [ item: 組み立てた MediaItem ]
+# }
 def media_item(path: Path):
     stat = path.stat()
     return MediaItem(
@@ -45,7 +51,17 @@ def media_item(path: Path):
     )
 
 
+# {
+# 責務: [ NormalizedTagResultTests: 正規化されたタグ結果でカテゴリ、レーティング、キャプション、スコアを分けて扱うことを検証する ]
+# フィールド: [ ]
+# }
 class NormalizedTagResultTests(unittest.TestCase):
+    # {
+    # 責務: [ test_categories_rating_caption_and_scores_are_separate: カテゴリ、レーティング、キャプション、スコアが互いに混ざらず分けて保持されることを確認する ]
+    # 処理: [ 1: タグ結果を正規化する, 2: 各項目を個別に取り出す, 3: 項目が分かれていることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_categories_rating_caption_and_scores_are_separate(self):
         payload = {
             "general": {"1girl": 0.95, "low": 0.1},
@@ -73,6 +89,12 @@ class NormalizedTagResultTests(unittest.TestCase):
         self.assertEqual(tuple(value.name for value in result.content_scores), ("1girl", "low"))
         self.assertNotIn("watercolor", result.content_tags)
 
+    # {
+    # 責務: [ test_nested_common_service_and_flat_pixai_compatibility: 共通サービスの入れ子形式と PixAI の平坦形式が同じ結果に正規化されることを確認する ]
+    # 処理: [ 1: 入れ子形式の結果を正規化する, 2: 平坦形式の結果を正規化する, 3: 両者が互換であることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_nested_common_service_and_flat_pixai_compatibility(self):
         nested = {
             "tags": {
@@ -98,11 +120,23 @@ class NormalizedTagResultTests(unittest.TestCase):
         self.assertEqual(parse_tags({"tag": {"sky": 0.9, "low": 0.1}}, 0.35), ("sky",))
         self.assertEqual(parse_tags({"caption": "sky, clouds"}, 0.35), ("sky", "clouds"))
 
+    # {
+    # 責務: [ test_freeform_caption_is_not_invented_as_content_tag: 自由記述のキャプションが内容タグとして作られないことを確認する ]
+    # 処理: [ 1: キャプションのみの結果を正規化する, 2: 内容タグが作られないことを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_freeform_caption_is_not_invented_as_content_tag(self):
         result = parse_tag_result({"caption": "A woman standing under a blue sky."}, 0.35, 0.85)
         self.assertEqual(result.content_tags, ())
         self.assertEqual(result.caption, "A woman standing under a blue sky.")
 
+    # {
+    # 責務: [ test_unknown_style_only_and_invalid_scores_are_rejected: 未知のスタイルのみの結果と不正なスコアが拒否されることを確認する ]
+    # 処理: [ 1: 未知のスタイルの結果を試す, 2: 不正なスコアを試す, 3: いずれも拒否されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_unknown_style_only_and_invalid_scores_are_rejected(self):
         for payload in (
             {"style": {"watercolor": 0.9}},
@@ -114,7 +148,17 @@ class NormalizedTagResultTests(unittest.TestCase):
                 parse_tag_result(payload, 0.35, 0.85)
 
 
+# {
+# 責務: [ BackendMigrationTests: バックエンドの移行で、PixAI と共通サービスが明示的に選ばれパスが検証されることを検証する ]
+# フィールド: [ ]
+# }
 class BackendMigrationTests(unittest.TestCase):
+    # {
+    # 責務: [ test_pixai_and_common_service_are_explicit_and_path_checked: PixAI と共通サービスが明示的に選ばれ、接続パスが検証されることを確認する ]
+    # 処理: [ 1: 各バックエンドを明示して選択する, 2: 接続パスを検証する, 3: 明示選択と検証結果を確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_pixai_and_common_service_are_explicit_and_path_checked(self):
         pixai = TaggerSettings(
             "http://localhost:7861/pixai/v1/interrogate",
@@ -134,12 +178,28 @@ class BackendMigrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_settings(replace(pixai, backend="tagger_service_http"))
 
+    # {
+    # 責務: [ test_unimplemented_backend_cannot_be_selected_by_id: 未実装のバックエンドは ID で選択できないことを確認する ]
+    # 処理: [ 1: 未実装の ID で選択を試す, 2: 選択が拒否されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_unimplemented_backend_cannot_be_selected_by_id(self):
         with self.assertRaises(ValueError):
             resolve_backend("anime_timm_magic", "http://localhost/tagger/v1/interrogate")
 
 
+# {
+# 責務: [ InspectorNormalizationTests: インスペクターのタグ反映、手動編集、書き出しの正規化振る舞いを検証する ]
+# フィールド: [ ]
+# }
 class InspectorNormalizationTests(unittest.TestCase):
+    # {
+    # 責務: [ setUp: 各テストの前に正規化用のインスペクター状態を用意する ]
+    # 処理: [  ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -161,6 +221,12 @@ class InspectorNormalizationTests(unittest.TestCase):
             prompt="keep prompt",
         ))
 
+    # {
+    # 責務: [ test_tag_updates_normalized_fields_without_overwriting_style_or_prompt: タグ結果で正規化項目が更新され、スタイルとプロンプトが上書きされないことを確認する ]
+    # 処理: [ 1: タグ結果を反映する, 2: 正規化項目の更新を確認する, 3: スタイルとプロンプトが残ることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_tag_updates_normalized_fields_without_overwriting_style_or_prompt(self):
         request = self.state.begin("tag")
         payload = {
@@ -186,6 +252,12 @@ class InspectorNormalizationTests(unittest.TestCase):
         self.assertEqual(notes.tagger_backend, "pixai_http")
         self.assertEqual(notes.tagger_model, "fixture-model")
 
+    # {
+    # 責務: [ test_manual_analysis_edit_clears_stale_confidence_provenance: 手動編集で古い信頼度の出所情報が消えることを確認する ]
+    # 処理: [ 1: 解析結果に信頼度の出所を付ける, 2: 手動で編集する, 3: 古い出所情報が消えることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_manual_analysis_edit_clears_stale_confidence_provenance(self):
         previous = MediaNotes(
             content_tags=("old",),
@@ -200,6 +272,12 @@ class InspectorNormalizationTests(unittest.TestCase):
         self.assertEqual(notes.tagger_backend, "manual-edit")
         self.assertEqual(notes.tagger_model, "")
 
+    # {
+    # 責務: [ test_export_request_does_not_require_live_tagger: 書き出し要求が稼働中のタガーを必要としないことを確認する ]
+    # 処理: [ 1: タガーを停止した状態で書き出しを要求する, 2: 書き出しが成功することを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_export_request_does_not_require_live_tagger(self):
         self.state.ready = False
         settings = ExportSettings(caption_sidecar=True, metadata_sidecar=False)
@@ -209,7 +287,17 @@ class InspectorNormalizationTests(unittest.TestCase):
         self.assertEqual(request.export_records[0].notes.style_tags, ("manual-style",))
 
 
+# {
+# 責務: [ ResultExporterTests: 解析結果の書き出しで、キャプション、メタデータ、一括出力、上書き防止を検証する ]
+# フィールド: [ ]
+# }
 class ResultExporterTests(unittest.TestCase):
+    # {
+    # 責務: [ setUp: 各テストの前に一時ディレクトリと解析結果を用意する ]
+    # 処理: [  ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -218,6 +306,12 @@ class ResultExporterTests(unittest.TestCase):
         Image.new("RGB", (20, 10), "blue").save(self.image)
         self.item = media_item(self.image)
 
+    # {
+    # 責務: [ test_caption_metadata_and_batch_export_keep_fields_structured: キャプション、メタデータ、一括書き出しで項目が構造化されたまま出力されることを確認する ]
+    # 処理: [ 1: 解析結果を一括で書き出す, 2: 出力内容の項目構造を確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_caption_metadata_and_batch_export_keep_fields_structured(self):
         notes = MediaNotes(
             content_tags=("1girl", "blue sky"),
@@ -253,6 +347,12 @@ class ResultExporterTests(unittest.TestCase):
         self.assertEqual(metadata["analysis"]["content_scores"][0]["score"], 0.99)
         self.assertIn(str(self.image.absolute()), batch.read_text(encoding="utf-8"))
 
+    # {
+    # 責務: [ test_image_to_text_caption_has_priority_over_tag_join: 画像からテキストのキャプションがタグを連結した文より優先されることを確認する ]
+    # 処理: [ 1: 両方を含む結果を書き出す, 2: キャプションが優先されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_image_to_text_caption_has_priority_over_tag_join(self):
         notes = MediaNotes(
             content_tags=("tag",),
@@ -268,6 +368,12 @@ class ResultExporterTests(unittest.TestCase):
             "A complete caption sentence.",
         )
 
+    # {
+    # 責務: [ test_existing_file_requires_explicit_overwrite: 既存のファイルは明示的な上書き指定がなければ置き換えられないことを確認する ]
+    # 処理: [ 1: 既存ファイルを用意する, 2: 上書きなしで書き出す, 3: 既存内容が残ることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_existing_file_requires_explicit_overwrite(self):
         target = self.image.with_suffix(".txt")
         target.write_text("original", encoding="utf-8")
@@ -278,6 +384,12 @@ class ResultExporterTests(unittest.TestCase):
         export_records((record,), ExportSettings(metadata_sidecar=False, overwrite=True))
         self.assertEqual(target.read_text(encoding="utf-8").strip(), "new")
 
+    # {
+    # 責務: [ test_changed_source_and_bad_batch_target_are_rejected_before_writing: 元画像の変更と不正な一括出力先は、書き込みの前に拒否されることを確認する ]
+    # 処理: [ 1: 元画像を変更する, 2: 不正な出力先を指定する, 3: 書き込み前に拒否されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_changed_source_and_bad_batch_target_are_rejected_before_writing(self):
         record = MediaExportRecord(self.item, MediaNotes(content_tags=("tag",)))
         self.image.write_bytes(self.image.read_bytes() + b"x")

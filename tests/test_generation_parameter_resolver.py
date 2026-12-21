@@ -8,7 +8,17 @@ from scripts.backend.generation_parameter_resolver import GenerationParameterRes
 from scripts.backend.generation_parameter_specs import ParameterSpec, default_parameter_registry
 
 
+# {
+# 責務: [ GenerationParameterResolverTests: 生成パラメーターの解決で、固定値、範囲、候補、不正な入力の扱いを検証する ]
+# フィールド: [ ]
+# }
 class GenerationParameterResolverTests(unittest.TestCase):
+    # {
+    # 責務: [ test_resolves_fixed_values_without_changing_legacy_defaults: 固定値が解決され、旧来の既定値が変わらないことを確認する ]
+    # 処理: [ 1: 固定値の設定を用意する, 2: 解決を実行する, 3: 旧来の既定値が保たれることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_resolves_fixed_values_without_changing_legacy_defaults(self):
         resolver = GenerationParameterResolver(random.Random(1))
         result = resolver.resolve(
@@ -30,6 +40,12 @@ class GenerationParameterResolverTests(unittest.TestCase):
             },
         )
 
+    # {
+    # 責務: [ test_resolves_ranges_and_candidates_once_per_call: 範囲と候補が一回の呼び出しごとに一度だけ解決されることを確認する ]
+    # 処理: [ 1: 範囲と候補の設定を用意する, 2: 解決を一回実行する, 3: 一回の呼び出しで解決されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_resolves_ranges_and_candidates_once_per_call(self):
         resolver = GenerationParameterResolver(random.Random(4))
         config = {
@@ -50,6 +66,12 @@ class GenerationParameterResolverTests(unittest.TestCase):
         self.assertEqual({item.width for item in results}, {512, 768})
         self.assertEqual({item.sampler for item in results}, {"Euler a", "DPM++ 2M Karras"})
 
+    # {
+    # 責務: [ test_rejects_invalid_ranges_and_empty_candidates: 不正な範囲と空の候補が拒否されることを確認する ]
+    # 処理: [ 1: 不正な範囲と空の候補を指定する, 2: 解決を試す, 3: 拒否されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_rejects_invalid_ranges_and_empty_candidates(self):
         resolver = GenerationParameterResolver(random.Random(2))
         with self.assertRaisesRegex(ValueError, "minimum exceeds maximum"):
@@ -63,6 +85,12 @@ class GenerationParameterResolverTests(unittest.TestCase):
                 self._configuration(sampler={"mode": "candidate", "values": ["Euler a", " "]})
             )
 
+    # {
+    # 責務: [ test_rejects_invalid_dimensions_and_unsupported_sampler_range: 不正な寸法と未対応のサンプラー範囲が拒否されることを確認する ]
+    # 処理: [ 1: 不正な寸法と未対応のサンプラー範囲を指定する, 2: 解決を試す, 3: 拒否されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_rejects_invalid_dimensions_and_unsupported_sampler_range(self):
         resolver = GenerationParameterResolver(random.Random(3))
         with self.assertRaisesRegex(ValueError, "multiple of 8"):
@@ -230,6 +258,12 @@ class GenerationParameterResolverTests(unittest.TestCase):
         self.assertEqual(parameters.get("cfg").source, "configuration")
         self.assertNotIn("bar_note", parameters.names())
 
+    # {
+    # 責務: [ _configuration: テスト用の生成パラメーター設定を既定値で組み立てる ]
+    # 処理: [ 1: 既定の設定値を組み立てる, 2: 設定を返す ]
+    # 引数: [ ]
+    # 戻り値: [ config: 生成パラメーター設定 ]
+    # }
     @staticmethod
     def _configuration(**overrides):
         result = {

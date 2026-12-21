@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_UP, Decimal
 
 # ループ方式。True Cycle は A B C ... を1周で閉じる。Ping-Pong は A B C B を往復させる。
 LOOP_TRUE_CYCLE = "true_cycle"
@@ -131,13 +132,18 @@ class GifFramePlan:
 
 
 # {
-#   責務: [_round_half_up: 非負の実数を最も近い整数へ、0.5は切り上げて丸める]
-#   処理: [1: floor(value + 0.5) を返す]
-#   引数: [value: 丸める非負の実数]
+#   責務: [_round_half_up: 非負の実数を最も近い整数へ、0.5は切り上げて十進数で丸める]
+#   処理: [
+#     1: float は repr の文字列から Decimal に変換し、二進浮動小数の誤差を除く
+#     2: Decimal の ROUND_HALF_UP で小数点以下を丸める
+#     3: 丸めた値を int にして返す
+#   ]
+#   引数: [value: 丸める非負の実数（float・int・Decimal）]
 #   戻り値: [丸めた整数]
 # }
-def _round_half_up(value: float) -> int:
-    return math.floor(value + 0.5)
+def _round_half_up(value: float | Decimal) -> int:
+    decimal_value = value if isinstance(value, Decimal) else Decimal(repr(value))
+    return int(decimal_value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 # {
@@ -192,7 +198,7 @@ def _distribute_delays(fps: int, frame_count: int) -> tuple[int, ...]:
 #   エラー: [ValueError: 表示フレーム数が許容範囲外になる場合]
 # }
 def plan_gif_frames(request: GifPlanRequest) -> GifFramePlan:
-    display_count = _round_half_up(request.duration_seconds * request.fps)
+    display_count = _round_half_up(Decimal(repr(request.duration_seconds)) * request.fps)
     if display_count < MIN_DISPLAY_FRAMES or display_count > MAX_DISPLAY_FRAMES:
         raise ValueError(
             f"表示フレーム数は {MIN_DISPLAY_FRAMES} 以上 {MAX_DISPLAY_FRAMES} 以下になるよう指定してください"

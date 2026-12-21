@@ -159,6 +159,26 @@ class GifFramePlanTests(unittest.TestCase):
                     GifPlanRequest(**kwargs)
 
     # {
+    #   責務: [test_half_up_boundary_uses_decimal_repr: 浮動小数の誤差で半フレーム境界が切り下がらないことを確認する]
+    #   処理: [
+    #     1: 0.58秒・1.14秒・2.3秒をそれぞれ25fpsで計画する
+    #     2: 14.5・28.5・57.5を半分切り上げした15・29・58フレームになることを確認する
+    #   ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_half_up_boundary_uses_decimal_repr(self) -> None:
+        cases = [
+            (0.58, 15),
+            (1.14, 29),
+            (2.3, 58),
+        ]
+        for duration_seconds, expected_frames in cases:
+            with self.subTest(duration_seconds=duration_seconds):
+                plan = plan_gif_frames(GifPlanRequest(duration_seconds=duration_seconds, fps=25))
+                self.assertEqual(plan.display_frame_count, expected_frames)
+
+    # {
     #   責務: [test_frame_count_out_of_range_is_rejected: 表示フレーム数が許容範囲外になる組み合わせを拒否することを確認する]
     #   処理: [
     #     1: 0.5秒・1fpsでは表示が1枚になるため拒否されることを確認する

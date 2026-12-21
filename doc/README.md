@@ -29,6 +29,7 @@
 | [Character Registry Profile schema](character_registry/profile_schema.md) | [Character Registry Profile Schema](character_registry/profile-schema.en.md) |
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
+| [Touka Material / Transmission Estimator（第1段階）](touka/material_estimator.md) | [Touka Material / Transmission Estimator (Stage 1)](en/touka/material_estimator.md) |
 | [処理設定契約（GUI状態との分離）](gui/settings_contract.md) | [Processing Settings Contract](en/settings_contract.md) |
 | [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |
 | [学習データのタグ選別](学習データのタグ選別.md) | [Training data tag selection](en/training_tag_selection.md) |

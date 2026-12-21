@@ -35,6 +35,10 @@ DIRECT_WORK_METHODS = {
 }
 
 
+# {
+# 責務: [ ModuleRole: applicationごとのmoduleの層と役割を保持する ]
+# フィールド: [ application: application名, layer: ui・process・dataのいずれか, role: commander・messenger・processingまたは空 ]
+# }
 @dataclass(frozen=True)
 class ModuleRole:
     application: str
@@ -42,6 +46,10 @@ class ModuleRole:
     role: str
 
 
+# {
+# 責務: [ Finding: UPD検査で見つかった違反1件を保持する ]
+# フィールド: [ rule: 規則ID, path: 対象file, line: 行番号, message: 違反内容 ]
+# }
 @dataclass(frozen=True)
 class Finding:
     rule: str
@@ -50,6 +58,12 @@ class Finding:
     message: str
 
 
+# {
+# 責務: [ classify: file pathからapplication・層・役割を判定する ]
+# 処理: [ 1: pathを/区切りに正規化する, 2: applicationsの後ろの要素を読む, 3: 層がLAYER_ORDERに無ければNoneを返す, 4: 役割が既知ならそれを入れて返す ]
+# 引数: [ path: repository相対のfile path ]
+# 戻り値: [ role: ModuleRole、対象外ならNone ]
+# }
 def classify(path: str) -> ModuleRole | None:
     parts = Path(path).as_posix().split("/")
     try:
@@ -70,6 +84,12 @@ def classify(path: str) -> ModuleRole | None:
     return ModuleRole(application, layer, role)
 
 
+# {
+# 責務: [ _name: 呼出し先のAST nodeをdotted nameへ変換する ]
+# 処理: [ 1: Attributeの属性名を末尾から集める, 2: 先頭がNameならその名前を加える, 3: 連結して返す ]
+# 引数: [ node: 呼出し先のAST node ]
+# 戻り値: [ name: dotted name ]
+# }
 def _name(node: ast.AST) -> str:
     parts: list[str] = []
     while isinstance(node, ast.Attribute):
@@ -80,6 +100,12 @@ def _name(node: ast.AST) -> str:
     return ".".join(reversed(parts))
 
 
+# {
+# 責務: [ _import_target: import名からapplication・層・役割を取り出す ]
+# 処理: [ 1: 名前をドットで分割する, 2: applicationsの後ろからapplication・層・役割を読む, 3: 層がLAYER_ORDERに無ければNoneを返す ]
+# 引数: [ module: import先のdotted名 ]
+# 戻り値: [ target: (application, 層, 役割)、対象外ならNone ]
+# }
 def _import_target(module: str) -> tuple[str, str, str] | None:
     parts = module.split(".")
     if "applications" not in parts:
@@ -116,6 +142,12 @@ def _allowed_cross_layer(source: ModuleRole, target_layer: str, target_role: str
     return target_role in {"messenger", "commander"}
 
 
+# {
+# 責務: [ scan_source: 1 Python sourceのUPD違反を検査する ]
+# 処理: [ 1: classifyで対象外を除く, 2: ASTを作る（構文エラーはUPD001）, 3: importを他applicationや他層への越境として検査する, 4: Commanderのloop・計算・直接作業の呼出しを検査する, 5: 違反の一覧を返す ]
+# 引数: [ path: repository相対path, source: source text ]
+# 戻り値: [ findings: Finding一覧 ]
+# }
 def scan_source(path: str, source: str) -> list[Finding]:
     role = classify(path)
     if role is None:
@@ -188,6 +220,13 @@ def scan_source(path: str, source: str) -> list[Finding]:
     return findings
 
 
+# {
+# 責務: [ scan_repository: src/comfyUI_support_tools/applicationsのPython fileを検査する ]
+# 処理: [ 1: 対象directoryが無ければ空を返す, 2: *.pyを昇順に読む, 3: 各fileの違反を集める ]
+# 引数: [ root: repository root ]
+# 戻り値: [ findings: Finding一覧 ]
+# 副作用: [ Python fileを読む（書き込みは無い） ]
+# }
 def scan_repository(root: Path) -> list[Finding]:
     source_root = root / "src" / "comfyui_support_tools" / "applications"
     if not source_root.exists():
@@ -199,6 +238,13 @@ def scan_repository(root: Path) -> list[Finding]:
     return findings
 
 
+# {
+# 責務: [ main: UPD境界検査CLIを実行する ]
+# 処理: [ 1: 引数を解析する, 2: repositoryを検査する, 3: 違反を表示する, 4: 違反があれば失敗codeを返す ]
+# 引数: [ argv: コマンドライン引数のlist（Noneならsys.argv[1:]）, --root: 検査するrepository root（既定はこのfileの上位2階層） ]
+# 戻り値: [ code: 0は合格、1は違反あり ]
+# 副作用: [ 標準出力へ結果を表示する ]
+# }
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Check new src/applications code against UPD responsibility boundaries."

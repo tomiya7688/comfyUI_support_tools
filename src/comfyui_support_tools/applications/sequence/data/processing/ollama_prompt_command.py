@@ -13,15 +13,35 @@ from scripts.backend.ollama_prompt_corrector import OllamaPromptCorrector
 from comfyui_support_tools.shared.python_tls import create_certifi_context
 
 
+# {
+# 責務: [ OllamaPromptCommand: Ollamaでプロンプトを補正し、補正前後の値を返すコマンドを表す ]
+# フィールド: [ _timeout: HTTP timeout秒, _corrector: Ollama用の補正payloadを作る補正器 ]
+# 処理: [ 1: promptとmodelを検証する, 2: 補正payloadを作る, 3: Ollamaへ送信する, 4: 応答の補正文を検証して返す ]
+# }
 class OllamaPromptCommand:
     """Call Ollama and return both the original and corrected prompt."""
 
+    # {
+    # 責務: [ __init__: 既定timeoutと補正器を設定する ]
+    # 処理: [ 1: timeoutが0より大きいか確認する, 2: timeoutを保持する, 3: 補正器を作る ]
+    # 引数: [ timeout: HTTP timeout秒 ]
+    # 戻り値: []
+    # エラー: [ ValueError: timeoutが0以下の時 ]
+    # }
     def __init__(self, timeout: float = 180.0) -> None:
         if timeout <= 0:
             raise ValueError("timeout must be greater than zero")
         self._timeout = timeout
         self._corrector = OllamaPromptCorrector()
 
+    # {
+    # 責務: [ __call__: Ollamaでプロンプトを補正し、補正前後の値を返す ]
+    # 処理: [ 1: promptを検証する, 2: modelを検証する, 3: api_urlを検証する, 4: 補正payloadを作りstreamをOFFにする, 5: /api/generateへ送信する, 6: 応答の補正文が非空か確認する, 7: 補正前後・model・backendを返す ]
+    # 引数: [ inputs: prompt・model・api_url等を含む入力値, _context: 文脈（未使用） ]
+    # 戻り値: [ prompt_before: 元のprompt, prompt_after: 前後の空白を除いた補正後prompt, model: 使用したmodel, backend: 固定値 ollama ]
+    # 副作用: [ OllamaへHTTP要求を送る（外部状態の変更はしない） ]
+    # エラー: [ ValueError: 入力値が不正な時, RuntimeError: Ollamaの応答が不正、または通信に失敗した時 ]
+    # }
     def __call__(self, inputs: Mapping[str, Any], _context: Mapping[str, Any]) -> Mapping[str, Any]:
         prompt = self._required_text(inputs, "prompt")
         model = self._required_text(inputs, "model")
@@ -39,6 +59,13 @@ class OllamaPromptCommand:
             "backend": "ollama",
         }
 
+    # {
+    # 責務: [ _required_text: 必須の非空文字列を入力値から取り出す ]
+    # 処理: [ 1: 値を取り出す, 2: 文字列で空白以外を含むか確認する, 3: 前後の空白を除いて返す ]
+    # 引数: [ inputs: 入力値の辞書, name: キー名 ]
+    # 戻り値: [ text: 前後の空白を除いた文字列 ]
+    # エラー: [ ValueError: 値が非空文字列でない時 ]
+    # }
     @staticmethod
     def _required_text(inputs: Mapping[str, Any], name: str) -> str:
         value = inputs.get(name)
@@ -46,6 +73,13 @@ class OllamaPromptCommand:
             raise ValueError(f"{name} must be a non-empty string")
         return value.strip()
 
+    # {
+    # 責務: [ _validate_api_url: api_urlがOllamaのHTTP(S)基底URLか検証する ]
+    # 処理: [ 1: 文字列か確認する, 2: HTTP(S)でホストがあるか確認する, 3: 認証情報・クエリ・フラグメントが無いか確認する, 4: パスが空または/か確認する, 5: scheme://netlocを返す ]
+    # 引数: [ value: 入力されたapi_url ]
+    # 戻り値: [ base_url: 検証済みのscheme://netloc ]
+    # エラー: [ ValueError: 不正なURLの時 ]
+    # }
     @staticmethod
     def _validate_api_url(value: Any) -> str:
         if not isinstance(value, str):

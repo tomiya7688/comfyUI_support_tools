@@ -77,10 +77,14 @@ def _expand_alpha(alpha: AlphaLike, layer_shape: tuple[int, ...]) -> AlphaLike:
     if not isinstance(alpha, np.ndarray) or alpha.dtype.kind != "f":
         raise TypeError("alpha は浮動小数点の numpy.ndarray またはスカラーである必要があります")
     expanded = alpha
+    # 3次元の層だけ、(H, W) と (H, W, 1) のalphaを許す（2次元の層では (H, W, 1) を形状不一致にする）
     if len(layer_shape) == 3 and alpha.shape == layer_shape[:2]:
         # (H, W) のalphaは全チャンネルに同じ値を適用する
         expanded = alpha[..., np.newaxis]
-    if expanded.shape != layer_shape and expanded.shape != layer_shape[:2] + (1,):
+    allowed_shapes = (layer_shape,)
+    if len(layer_shape) == 3:
+        allowed_shapes = (layer_shape, layer_shape[:2] + (1,))
+    if expanded.shape not in allowed_shapes:
         raise ValueError(
             f"alpha の形状が層と一致しません: alpha={alpha.shape}, layer={layer_shape}"
         )

@@ -166,6 +166,28 @@ class LayerSeparationCoreTests(unittest.TestCase):
             compose_alpha_blend(np.zeros((2, 2)), np.zeros((2, 3)), 0.5)
 
     # {
+    #   責務: [test_alpha_channel_axis_is_allowed_only_for_3d_layers: (H,W,1)のalphaを3次元の層だけで許容し、2次元の層では形状エラーにすることを検証する]
+    #   処理: [1: 2次元の層に(H,W,1)のalphaを渡しValueErrorを確認する, 2: 分解側も同じalphaで例外になることを確認する, 3: 3次元の層に(H,W,1)のalphaを渡し従来どおり合成と分解ができることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_alpha_channel_axis_is_allowed_only_for_3d_layers(self):
+        top, bottom = self._fixed_pair((2, 2))
+        alpha_channel = np.full((2, 2, 1), 0.5)
+        with self.assertRaises(ValueError):
+            compose_alpha_blend(top, bottom, alpha_channel)
+        observed = compose_alpha_blend(top, bottom, 0.5)
+        with self.assertRaises(ValueError):
+            decompose_alpha_blend(observed, bottom, alpha_channel)
+
+        top_rgb, bottom_rgb = self._fixed_pair((2, 2, 3))
+        composed = compose_alpha_blend(top_rgb, bottom_rgb, alpha_channel)
+        self.assertEqual(composed.shape, (2, 2, 3))
+        split = decompose_alpha_blend(composed, bottom_rgb, alpha_channel)
+        np.testing.assert_allclose(split.component, top_rgb, atol=1e-9)
+        np.testing.assert_allclose(split.residual, 0.0, atol=1e-9)
+
+    # {
     #   責務: [test_additive_roundtrip: 加算合成と反射推定からの分解が往復することを検証する]
     #   処理: [1: 透過と反射を加算する, 2: 正しい反射推定で分解する, 3: 透過との一致と残差0を確認する]
     #   引数: [self: テストcase]

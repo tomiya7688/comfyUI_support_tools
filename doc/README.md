@@ -29,6 +29,7 @@
 | [Character Registry Profile schema](character_registry/profile_schema.md) | [Character Registry Profile Schema](character_registry/profile-schema.en.md) |
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
+| [Prompt Stability Guard（破綻しやすいプロンプトの検出）](prompt_stability_guard/README.md) | [Prompt Stability Guard (risk detection for unstable prompts)](en/prompt_stability_guard/README.md) |
 | [処理設定契約（GUI状態との分離）](gui/settings_contract.md) | [Processing Settings Contract](en/settings_contract.md) |
 | [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |
 | [学習データのタグ選別](学習データのタグ選別.md) | [Training data tag selection](en/training_tag_selection.md) |
@@ -71,6 +72,7 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [Character Registry Profile schema](character_registry/profile_schema.md) | [Character Registry Profile Schema](character_registry/profile-schema.en.md) |
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
+| [Prompt Stability Guard（破綻しやすいプロンプトの検出）](prompt_stability_guard/README.md) | [Prompt Stability Guard (risk detection for unstable prompts)](en/prompt_stability_guard/README.md) |
 | [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |
 | [学習データのタグ選別](学習データのタグ選別.md) | [Training data tag selection](en/training_tag_selection.md) |
 | [データセットのロゴ・文字除去](データセットのロゴ・文字除去.md) | [Dataset text and logo removal](en/dataset_text_logo_removal.md) |

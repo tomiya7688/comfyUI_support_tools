@@ -167,6 +167,56 @@ class TrainingDoctorTest(unittest.TestCase):
         self.assertNotEqual(report.best_checkpoint_id, "c3")
 
     # {
+    #   責務: [test_identical_checkpoints_raise_no_signal_with_tiny_threshold: 悪化が無い同一checkpoint列は極小閾値でもsignalを出さず停止もしないことを確認する]
+    #   処理: [1: 閾値1e-10の同一checkpoint列を判定する, 2: signal・停止理由・best選択を期待値と比較する]
+    #   引数: [self: テストケース]
+    #   戻り値: []
+    # }
+    def test_identical_checkpoints_raise_no_signal_with_tiny_threshold(self):
+        # 6. 悪化量が0の同一checkpointは、極小閾値でも過学習signalを出さず、後続も best 候補に残る
+        series = tuple(_metrics(f"c{step}", step) for step in (100, 200, 300, 400))
+        policy = TrainingDoctorPolicy(
+            patience=5,
+            signal_drop_threshold=1e-10,
+            leakage_rise_threshold=1e-10,
+        )
+
+        report = diagnose_training(series, policy)
+
+        self.assertEqual(len(report.scores), 4)
+        for score in report.scores:
+            self.assertEqual(score.overfit_signals, ())
+        self.assertEqual(report.stop_reason, STOP_REASON_COMPLETED)
+        self.assertIsNone(report.overfit_onset_step)
+        # 同点は先のcheckpointを選ぶため best は c100、後続 c400 も候補から外れていない
+        self.assertEqual(report.best_checkpoint_id, "c100")
+        self.assertEqual(report.final_checkpoint_id, "c400")
+
+    # {
+    #   責務: [test_later_checkpoint_stays_best_candidate_with_tiny_threshold: 極小閾値でも後続の改善checkpointがbestに選ばれることを確認する]
+    #   処理: [1: 後続だけ複合スコアが高い系列を極小閾値で判定する, 2: best選択を期待値と比較する]
+    #   引数: [self: テストケース]
+    #   戻り値: []
+    # }
+    def test_later_checkpoint_stays_best_candidate_with_tiny_threshold(self):
+        # 7. 悪化が無い後続checkpointは過学習と判定されず、複合スコアが最大ならbestに選ばれる
+        series = (
+            _metrics("c1", 100),
+            _metrics("c2", 200),
+            _metrics("c3", 300, fidelity=0.9),
+        )
+        policy = TrainingDoctorPolicy(
+            patience=5,
+            signal_drop_threshold=1e-10,
+            leakage_rise_threshold=1e-10,
+        )
+
+        report = diagnose_training(series, policy)
+
+        self.assertEqual(report.best_checkpoint_id, "c3")
+        self.assertEqual(report.scores[-1].overfit_signals, ())
+
+    # {
     #   責務: [test_recommended_values_are_attached_when_samples_given: 試行を渡した時に推奨強度とtriggerが報告へ入ることを確認する]
     #   処理: [1: テスト対象を実行する, 2: 期待値と比較する]
     #   引数: [self: テストケース]

@@ -104,6 +104,16 @@ def score_checkpoint(metrics: CheckpointMetrics, policy: TrainingDoctorPolicy) -
 
 
 # {
+#   責務: [_effective_threshold: 設定閾値から浮動小数点誤差の余白を引き、常に0超の判定閾値を返す]
+#   処理: [1: 余白を _EPSILON と閾値の半分のうち小さい方にする, 2: 閾値から余白を引いて返す]
+#   引数: [threshold: 設定された閾値（0超）]
+#   戻り値: [effective: 判定に使う閾値（0超）]
+# }
+def _effective_threshold(threshold: float) -> float:
+    return threshold - min(_EPSILON, threshold / 2)
+
+
+# {
 #   責務: [_detect_signals: 直前までの最良値と比べて過学習のsignalを列挙する]
 #   処理: [
 #     1: 複合スコア・controllability・base_preservation・diversityが閾値以上下がったかを見る
@@ -119,8 +129,8 @@ def _detect_signals(
     peaks: _Peaks,
     policy: TrainingDoctorPolicy,
 ) -> tuple[str, ...]:
-    drop = policy.signal_drop_threshold - _EPSILON
-    rise = policy.leakage_rise_threshold - _EPSILON
+    drop = _effective_threshold(policy.signal_drop_threshold)
+    rise = _effective_threshold(policy.leakage_rise_threshold)
     detected = {
         "composite_drop": peaks.composite - composite >= drop,
         "controllability_drop": peaks.controllability - metrics.controllability >= drop,

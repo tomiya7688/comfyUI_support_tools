@@ -137,28 +137,29 @@ class AtomicOutputTests(unittest.TestCase):
         self.assertEqual(self._temp_files(self.dir), [])
 
     # {
-    #   責務: [test_no_link_fallback_uses_exclusive_create: os.linkが使えない時に排他作成で書けることを検証する]
-    #   処理: [1: os.linkをOSErrorにする, 2: 書き出す, 3: 内容と一時ファイル無しを確認する]
+    #   責務: [test_no_link_failure_does_not_create_target: os.linkが使えない時に宛先を作らず例外になり、一時ファイルも残らないことを検証する]
+    #   処理: [1: os.linkをEPERMのOSErrorにする, 2: 書き出しを試みてOSErrorを確認する, 3: 宛先が作られず一時ファイルも無いことを確認する]
     #   引数: [self: test case]
     #   戻り値: []
     # }
-    def test_no_link_fallback_uses_exclusive_create(self):
+    def test_no_link_failure_does_not_create_target(self):
         target = self.dir / "out.bin"
         with mock.patch.object(os, "link", side_effect=OSError(errno.EPERM, "no link")):
-            atomic_write_bytes(target, b"fallback")
-        self.assertEqual(target.read_bytes(), b"fallback")
+            with self.assertRaises(OSError):
+                atomic_write_bytes(target, b"no-link")
+        self.assertFalse(target.exists())
         self.assertEqual(self._temp_files(self.dir), [])
 
     # {
-    #   責務: [test_no_link_fallback_does_not_overwrite_racer: link非対応の代替経路でも排他作成により既存宛先を上書きしないことを検証する]
-    #   処理: [1: os.linkをOSErrorにし、排他作成の直前に別の書込みで宛先を作らせる, 2: FileExistsErrorと別の書込みの内容保持を確認する]
+    #   責務: [test_no_link_failure_keeps_racer_and_raises_oserror: os.link失敗時に別の書込みが作った宛先を触らず、OSErrorを送出することを検証する]
+    #   処理: [1: os.linkの直前に別の内容で宛先を作らせてからOSErrorにする, 2: OSErrorと別の書込みの内容保持、一時ファイル無しを確認する]
     #   引数: [self: test case]
     #   戻り値: []
     # }
-    def test_no_link_fallback_does_not_overwrite_racer(self):
+    def test_no_link_failure_keeps_racer_and_raises_oserror(self):
         target = self.dir / "out.bin"
 
-        # linkが使えず、代替の排他作成に入る直前に別の書込みが宛先を作った状況を再現する
+        # linkが使えず失敗する直前に、別の書込みが宛先を作った状況を再現する
         # {
         #   責務: [racing_link: 別の書込みが宛先を作ってからlink非対応のOSErrorを出す]
         #   処理: [1: 宛先に別の内容を書く, 2: EPERMのOSErrorを送出する]
@@ -170,7 +171,7 @@ class AtomicOutputTests(unittest.TestCase):
             raise OSError(errno.EPERM, "no link")
 
         with mock.patch.object(os, "link", side_effect=racing_link):
-            with self.assertRaises(FileExistsError):
+            with self.assertRaises(OSError):
                 atomic_write_bytes(target, b"new")
         self.assertEqual(target.read_bytes(), b"racer")
         self.assertEqual(self._temp_files(self.dir), [])

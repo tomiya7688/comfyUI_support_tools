@@ -5,8 +5,8 @@
 ## 要約
 
 - 目的: ComfyUI の workflow を「安全に読み取り、事前に検査し、再現できる形で実行する」ための共通のサポート層を作り、ツール名どおりの ComfyUI サポート機能を強化する。
-- 状態: 提案（未承認・未実装）
-- 最終確認日: 2026-12-01
+- 状態: 提案（未承認）。#442 のパラメータ定義の基盤（ParameterSpec / Registry / Resolved Set / Run Manifest への記録）は実装済みで、UI・プリセットへの結び付け、seed・scheduler の core 化、`resolve()` の出力変更は未実装
+- 最終確認日: 2026-12-20
 - 親ページ: [設計書の目次](../README.md)
 - 子文書: [実用 workflow プリセット](presets.md)、[環境の自動構築](environment_setup.md)、[配布物プリセット](distribution_presets.md)
 - 関連: [モデル構成](../model_catalog.md)、[Sequence CLI](../sequence_cli.md)、[UPD 標準](../architecture/upd_standard.md)
@@ -142,6 +142,46 @@ flowchart LR
 | 現行の `ComfyUIClient` にモデルごとの分岐を足し続ける | しない | 追加のたびにコア改修が必要で、#442・#443 の方針に反する |
 | workflow をすべて独自の高水準 DSL に変換する | しない | ComfyUI 本体の更新に追随し続ける負担が大きい |
 | workflow はそのまま、項目の対応表だけ sidecar で宣言する | する | コード改修なしで追加でき、ComfyUI の workflow をそのまま使える |
+
+### パラメータ定義（ParameterSpec / Registry / Resolved Set / Run Manifest への記録）
+
+要約: 生成パラメータを、仕様（ParameterSpec）、登録簿（ParameterRegistry）、バックエンドとの結び付け（BackendBinding）、確定値の組（ResolvedParameterSet）、Run Manifest への記録の順に扱います。実装は `src/comfyui_support_tools/shared/` にあり、GUI・ComfyUI・A1111 の各バックエンドに依存しません。
+
+#### ParameterSpec の解決戦略
+
+| 戦略 | 型 | 設定値の扱い | 既定値・失敗時 |
+| --- | --- | --- | --- |
+| 固定（fixed） | `FixedSpec` | 設定を見ず、常に固定値を返す | 固定値そのもの |
+| 数値範囲（numeric range） | `NumericRangeSpec` | 範囲内の int / float を採用する | 無効・範囲外なら既定値（既定値は範囲内であること） |
+| 整数範囲（integer range） | `IntegerRangeSpec` | 範囲内の整数だけを採用する。bool と float は拒否する | 数値範囲と同じ |
+| 候補（candidate） | `CandidateSpec` | 候補の要素と型まで一致する値だけを採用する | 既定値は持たず、候補外・無しは `ValueError` |
+| 選択肢（choice） | `ChoiceSpec` | 選択肢に含まれる文字列を採用する | 無効・無しなら既定値（既定値は選択肢内であること） |
+
+#### ParameterRegistry と BackendBinding
+
+- `ParameterRegistry` は、名前が重複しない `ParameterSpec` の不変な集まりです。`register` は元を変えず新しい登録簿を返し、`resolve_all` は全仕様を解決して `ResolvedParameterSet` を作ります。
+- 種類（kind）は仕様の型で決めます。整数範囲は `integer`、数値範囲は `number`、候補と選択肢は `choice`、固定値は値の型で `integer` / `number` / `choice` のいずれかになります。
+- `BackendBinding` は、バックエンドが使うパラメータ名（`parameter_names`）と機能名（`capabilities`）を宣言し、`bind` で使用名だけの部分登録簿を作ります。
+- **名前空間の規則**: バックエンド固有のパラメータ名は `namespace + "."`（例: `vendor.`）で始めます。名前空間を要さない共有名は `core_names` で宣言し、この接頭辞を付けません。登録に無い名前や、名前空間外の非 core 名は `ValueError` にします。
+- 現時点では、全バックエンド共通の core 名の一覧をコードで固定していません。core 名は各 `BackendBinding` が宣言します。
+
+#### ResolvedParameterSet（確定値の組）
+
+- 各要素は `ParameterValue`（`value`・`kind`・`source`）です。`value` は JSON 互換の値だけを許し、タプルは保存時にリストへ変換します。
+- `source` は `default`（設定が無く既定値を使った）、`configuration`（設定の値を使った）、`migrated`（旧 #8 設定から移行した）のいずれかです。
+- `to_dict` は `{名前: {"value", "kind", "source"}}` の形を返し、`from_dict` は同じ形だけを受け入れます（余分なキーは拒否）。
+- **旧 #8 設定の移行**（`from_legacy_settings`）: `cfg`（number）、`steps`（integer）、`resolution`（`WxH` 文字列または整数2要素、kind は resolution）、`sampler`（choice）を、型を検証して移行します。それ以外のキーは文字列のみ `string` として受け入れ、すべて `source` を `migrated` にします。
+
+#### Run Manifest への記録
+
+- `to_manifest_settings(parameters)` は、`settings["resolved_parameters"]` の下に名前順の `to_dict` 形式を入れた新しい dict を返します。入力は変更しません。
+- `from_manifest_settings(settings)` は、そのキーを検証して `ResolvedParameterSet` に戻します。キーが無い、またはmappingでない場合は `ValueError` にします。
+
+#### 現時点で未実装のこと
+
+- UI（GUI の設定契約）とプリセットスキーマ（workflow の sidecar の `bindings`）への結び付けは未実装です。
+- seed と scheduler は、正式な core パラメータとしてはまだ登録していません。
+- 既存の `resolve()` の出力は変更していません。新しい `resolve_set()` を追加しただけです。既存の公開出力は従来どおりです。
 
 ## 動作フロー
 

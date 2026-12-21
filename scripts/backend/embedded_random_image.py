@@ -63,6 +63,12 @@ class EmbeddedRandomImage:
     ollama_api_url = "http://127.0.0.1:11434"
     ollama_model = ""
 
+    # {
+    # 責務: [ __init__: 設定値を実行時用の状態へ複製し、スレッド制御用の状態を初期化する ]
+    # 処理: [ 1: ディレクトリ・追加入力・アクション・モデル設定を複製する, 2: 停止イベント・ワーカー・設定ロック・ログ関数を初期化する ]
+    # 引数: []
+    # 戻り値: []
+    # }
     def __init__(self):
         self.root_dir = self.wildcard_root_dir
         self.additional_input_files = list(self.additional_input_files)
@@ -153,6 +159,12 @@ class EmbeddedRandomImage:
             self._log(f"⚠️ {warning}")
         return resolved.positive_prompt
 
+    # {
+    # 責務: [ _additional_entries: 追加入力wildcardの定義を統一形式で返す ]
+    # 処理: [ 1: additional_inputsがあればpathを持つ項目を返す, 2: なければadditional_input_filesから既定設定の項目を作る ]
+    # 引数: []
+    # 戻り値: [ entries: path・label・position・cache_scopeを持つ追加入力定義の一覧 ]
+    # }
     def _additional_entries(self):
         if self.additional_inputs:
             return [item for item in self.additional_inputs if item.get("path")]
@@ -167,6 +179,12 @@ class EmbeddedRandomImage:
             if path
         ]
 
+    # {
+    # 責務: [ _additional_prompts: 追加入力から展開したプロンプトを先頭用と末尾用に分けて返す ]
+    # 処理: [ 1: 追加入力定義を順に取得する, 2: cache_scopeがuntil_stopの時だけ共有キャッシュを使う, 3: wildcardを展開し空でなければpositionに応じて振り分ける, 4: 先頭リストと末尾リストを返す ]
+    # 引数: [ wildcard_cache: until_stop時に共有するキャッシュ（Noneなら共有しない） ]
+    # 戻り値: [ prefix: 先頭に付けるプロンプト一覧, suffix: 末尾に付けるプロンプト一覧 ]
+    # }
     def _additional_prompts(self, wildcard_cache=None):
         prefix, suffix = [], []
         for item in self._additional_entries():
@@ -177,6 +195,12 @@ class EmbeddedRandomImage:
             (suffix if item.get("position") == "suffix" else prefix).append(part)
         return prefix, suffix
 
+    # {
+    # 責務: [ _with_additional_prompt: 基本プロンプトに追加入力を前後から結合する ]
+    # 処理: [ 1: 追加入力を先頭と末尾に展開する, 2: 基本プロンプトが空でなければ先頭と末尾の間に入れる, 3: カンマ区切りで結合する ]
+    # 引数: [ prompt: 基本プロンプト, wildcard_cache: 共有キャッシュ ]
+    # 戻り値: [ text: 結合後のプロンプト ]
+    # }
     def _with_additional_prompt(self, prompt, wildcard_cache=None):
         prefix, suffix = self._additional_prompts(wildcard_cache)
         parts = [*prefix]
@@ -185,12 +209,25 @@ class EmbeddedRandomImage:
         parts.extend(suffix)
         return ", ".join(parts)
 
+    # {
+    # 責務: [ _action_condition_matches: アクション条件が展開済みプロンプトに一致するか判定する ]
+    # 処理: [ 1: |で候補に分割する, 2: 候補ごとに,で区切ったタグが全てプロンプトに含まれるか確認する, 3: いずれかの候補が一致すればtrueを返す ]
+    # 引数: [ condition: 条件文字列, normalized_prompt: 正規化済みプロンプト ]
+    # 戻り値: [ matched: 一致すればtrue ]
+    # }
     @staticmethod
     def _action_condition_matches(condition, normalized_prompt):
         """`,` はAND、`|` はORとして展開済みプロンプトのタグを照合する。"""
         alternatives = [item.strip() for item in condition.split("|") if item.strip()]
         return any(all(tag.strip() in normalized_prompt for tag in item.split(",") if tag.strip()) for item in alternatives)
 
+    # {
+    # 責務: [ _with_action_prompt: 条件に一致したアクションwildcardをプロンプトへ追加する ]
+    # 処理: [ 1: プロンプトを正規化する, 2: 各アクションの条件とパスを確認する, 3: 条件一致時だけwildcardを展開しpositionに応じて前後へ振り分ける, 4: 一致したアクションをログに出す, 5: 基本プロンプトを挟んで結合して返す ]
+    # 引数: [ prompt: 基本プロンプト, wildcard_cache: 共有キャッシュ ]
+    # 戻り値: [ text: 結合後のプロンプト ]
+    # 副作用: [ ログ: 適用したアクションを出力する ]
+    # }
     def _with_action_prompt(self, prompt, wildcard_cache=None):
         prefix, suffix = [], []
         normalized_prompt = prompt.casefold().replace("_", " ")
@@ -239,6 +276,13 @@ class EmbeddedRandomImage:
             self._log(f"NSFWモザイクをスキップしました: {error}")
         return image_bytes
 
+    # {
+    # 責務: [ _save_failure_report: 失敗画像の情報をJSONの失敗レポートとして保存する ]
+    # 処理: [ 1: 失敗レポートの保存先を作成する, 2: 出力・設定・プロンプトを辞書にまとめる, 3: 画像名に対応したJSONを書き出す, 4: 保存先パスを返す ]
+    # 引数: [ output: 出力画像パス, failure: 失敗内容, prompt: 正プロンプト, negative: 負プロンプト, parameters: 生成パラメータ ]
+    # 戻り値: [ report_path: 保存したレポートのパス ]
+    # 副作用: [ ファイル: 失敗レポートJSONを書き込む ]
+    # }
     def _save_failure_report(self, output, failure, prompt, negative, parameters):
         report_dir = USER_DATA_DIR / "output" / "image_generate" / "log" / "image_failure"
         report_dir.mkdir(parents=True, exist_ok=True)
@@ -253,6 +297,12 @@ class EmbeddedRandomImage:
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return report_path
 
+    # {
+    # 責務: [ _resolve_generation_parameters: 生成パラメータを設定から解決する ]
+    # 処理: [ 1: 未指定時は現在値を固定値とする既定設定を作る, 2: GenerationParameterResolverで解決する ]
+    # 引数: []
+    # 戻り値: [ parameters: 解決済みの生成パラメータ ]
+    # }
     def _resolve_generation_parameters(self):
         configuration = self.generation_parameter_config
         if configuration is None:
@@ -267,6 +317,13 @@ class EmbeddedRandomImage:
             }
         return GenerationParameterResolver().resolve(configuration)
 
+    # {
+    # 責務: [ _save_generation_metadata: 画像に対応する生成メタデータJSONを保存する ]
+    # 処理: [ 1: 画像と同名の.generation.jsonパスを作る, 2: backendとcheckpointに生成パラメータを加えて辞書にする, 3: UTF-8のJSONとして書き出す, 4: 保存先を返す ]
+    # 引数: [ image_path: 画像パス, parameters: 生成パラメータ ]
+    # 戻り値: [ metadata_path: 保存先パス ]
+    # 副作用: [ ファイル: 生成メタデータJSONを書き込む ]
+    # }
     def _save_generation_metadata(self, image_path, parameters):
         metadata_path = image_path.with_suffix(".generation.json")
         metadata = {
@@ -280,6 +337,13 @@ class EmbeddedRandomImage:
         )
         return metadata_path
 
+    # {
+    # 責務: [ _save_prompt: 設定が有効な時にプロンプトをテキストとして保存する ]
+    # 処理: [ 1: 保存無効または保存先未設定なら何もしない, 2: 保存先がファイルなら末尾に追記する, 3: 保存先がフォルダなら画像名に合わせたtxtを書き込む, 4: 保存先を返す ]
+    # 引数: [ image_output: 保存した画像パス, prompt: 保存するプロンプト ]
+    # 戻り値: [ target: 保存先パス（保存しない場合はNone） ]
+    # 副作用: [ ファイル: プロンプトテキストを書き込むか追記する ]
+    # }
     def _save_prompt(self, image_output, prompt):
         if not self.save_prompts or not self.prompt_output:
             return None
@@ -294,6 +358,12 @@ class EmbeddedRandomImage:
         target.write_text(prompt.strip() + "\n", encoding="utf-8")
         return target
 
+    # {
+    # 責務: [ _encoded_output: 生成画像を選択された出力形式へ変換する ]
+    # 処理: [ 1: 出力形式を小文字で取得する, 2: pngや未対応形式はそのままPNGとして返す, 3: webp・gif・jpgへ変換してバイト列にする, 4: バイト列と形式名を返す ]
+    # 引数: [ image_bytes: 生成画像のバイト列 ]
+    # 戻り値: [ encoded: 変換後のバイト列, format: 実際の形式名 ]
+    # }
     def _encoded_output(self, image_bytes):
         """Return generated image bytes in the format selected by the user."""
         image_format = str(self.output_format).lower()
@@ -313,6 +383,12 @@ class EmbeddedRandomImage:
                 converted.save(buffer, format="JPEG", quality=95, optimize=True)
         return buffer.getvalue(), image_format
 
+    # {
+    # 責務: [ _correct_prompt: ユーザーが有効にした時だけOllamaでプロンプトを補正する ]
+    # 処理: [ 1: 補正が無効ならそのまま返す, 2: Ollamaで補正する, 3: 補正結果をログに出して返す ]
+    # 引数: [ prompt: 展開済みプロンプト ]
+    # 戻り値: [ prompt: 補正後または元のプロンプト ]
+    # }
     def _correct_prompt(self, prompt):
         """Correct the fully expanded prompt only when the user enabled Ollama."""
         if not self.enable_prompt_correction:
@@ -493,11 +569,24 @@ class EmbeddedRandomImage:
         else:
             self._log(f"✅ 順次生成完了: {completed}/{total}件")
 
+    # {
+    # 責務: [ _start_thread: 生成ワーカースレッドを開始する ]
+    # 処理: [ 1: 既に生成中なら開始せず通知する, 2: 停止イベントを解除する, 3: daemonのワーカースレッドを作って開始する ]
+    # 引数: [ mode: 実行方式（once・sequential・それ以外は連続実行） ]
+    # 戻り値: []
+    # 副作用: [ スレッド: _worker_threadへ保持して起動する ]
+    # }
     def _start_thread(self, mode):
         if self._worker_thread and self._worker_thread.is_alive():
             self._log("実行中: すでに生成中です。停止してから開始してください。")
             return
         self._stop_event.clear()
+        # {
+        # 責務: [ worker: 生成バックエンドを準備し、modeに応じて生成を繰り返す ]
+        # 処理: [ 1: 設定済みbackendを作成し必要機能を確認する, 2: 失敗時はログを出して終了する, 3: sequentialなら順次生成へ委譲する, 4: 停止要求まで生成を繰り返す（onceは1回で終了） ]
+        # 引数: []
+        # 戻り値: []
+        # }
         def worker():
             try:
                 backend = create_configured_image_generation_backend(self.api_url, self.api_timeout)
@@ -520,6 +609,12 @@ class EmbeddedRandomImage:
         self._worker_thread = threading.Thread(target=worker, daemon=True)
         self._worker_thread.start()
 
+    # {
+    # 責務: [ _stop: 生成停止要求を出し、対応backendへ中断を送る ]
+    # 処理: [ 1: 停止イベントを立てる, 2: 対応backendがなければ終了する, 3: 中断要求を別スレッドで送る ]
+    # 引数: []
+    # 戻り値: []
+    # }
     def _stop(self):
         self._stop_event.set()
         backend = self._active_backend
@@ -527,6 +622,12 @@ class EmbeddedRandomImage:
             return
         threading.Thread(target=self._interrupt_backend, args=(backend,), daemon=True).start()
 
+    # {
+    # 責務: [ _interrupt_backend: backendへ中断要求を送りログを出す ]
+    # 処理: [ 1: backend.interruptを呼ぶ, 2: 成功時はログを出す, 3: 失敗時は警告ログを出す ]
+    # 引数: [ backend: 中断対象のbackend ]
+    # 戻り値: []
+    # }
     def _interrupt_backend(self, backend):
         try:
             backend.interrupt()

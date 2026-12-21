@@ -25,6 +25,10 @@ from src.comfyui_support_tools.shared.resolved_parameter_set import (
 )
 
 
+# {
+# 責務: [ GenerationParameterResolver: Registryで宣言された生成設定を型付きの確定値へ解決する ]
+# フィールド: [ _random: 乱数源（random.Random互換）, _registry: 解決対象のParameterRegistry ]
+# }
 class GenerationParameterResolver:
     """Resolve Registry-declared generation settings into typed values."""
 

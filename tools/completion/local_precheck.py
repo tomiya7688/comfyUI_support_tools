@@ -12,14 +12,14 @@ BASE_REF_RANGE = "origin/main...HEAD"
 
 # {
 # 責務: [ _run_git_names: git diffのファイル名一覧を取得する ]
-# 処理: [ 1: git diff --name-onlyを実行する, 2: 失敗時は空を返す, 3: 行ごとのpathを返す ]
+# 処理: [ 1: git diff --name-only -zを実行する, 2: 失敗時は空を返す, 3: NUL区切りでpathに分割して返す ]
 # 引数: [ args: git diff後ろの引数 ]
 # 戻り値: [ names: 変更path一覧 ]
-# 補足: 比較元refが存在しない環境では失敗するため、空扱いにして検査漏れを標準エラーへ出す
+# 補足: -zを付けるとpathは引用符や八進エスケープなしでそのまま出るため、非ASCIIのファイル名も残る。比較元refが存在しない環境では失敗するため、空扱いにして検査漏れを標準エラーへ出す
 # }
 def _run_git_names(args: list[str]) -> list[str]:
     proc = subprocess.run(
-        ["git", "diff", "--name-only", *args],
+        ["git", "diff", "--name-only", "-z", *args],
         check=False,
         capture_output=True,
         text=True,
@@ -32,7 +32,8 @@ def _run_git_names(args: list[str]) -> list[str]:
             file=sys.stderr,
         )
         return []
-    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    # NUL区切りなので改行を含まないpathも正しく分割でき、空の要素だけを捨てる
+    return [path for path in proc.stdout.split("\0") if path]
 
 
 # {

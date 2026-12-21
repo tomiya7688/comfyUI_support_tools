@@ -114,6 +114,23 @@ class FrameNormalizationTests(unittest.TestCase):
         self.assertFalse(is_variable_frame_rate([0, 3600]))
         self.assertFalse(is_variable_frame_rate([]))
 
+    # {
+    # 責務: [ test_vfr_tolerates_millisecond_rounding: ミリ秒丸めの固定fps列が固定扱いになり、可変fps列は可変のままであることを確認する ]
+    # 処理: [ 1: 33/34ms交互の丸め列がFalseになることを確認する, 2: 大きくずれた列がTrueになることを確認する, 3: 許容値を超えるずれの列がTrueになることを確認する ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
+    def test_vfr_tolerates_millisecond_rounding(self):
+        # 約30fpsをミリ秒に丸めたPTS列（差分は33か34）は固定fpsとみなす
+        self.assertFalse(is_variable_frame_rate([0, 33, 67, 100, 133, 167, 200]))
+        # 差分のばらつきが許容値（既定2）を超えるならば可変fpsとみなす
+        self.assertTrue(is_variable_frame_rate([0, 33, 70, 100]))
+        self.assertTrue(is_variable_frame_rate([0, 3600, 7000, 10800]))
+        # 許容値を引数で変えられることを確認する（ばらつき4は tolerance=4 で固定扱い）
+        self.assertFalse(is_variable_frame_rate([0, 33, 70], tolerance=4))
+        with self.assertRaises(ValueError):
+            is_variable_frame_rate([0, 1, 2], tolerance=-1)
+
 
 if __name__ == "__main__":
     unittest.main()

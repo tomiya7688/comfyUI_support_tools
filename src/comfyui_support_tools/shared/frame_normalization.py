@@ -6,6 +6,9 @@ I/O・外部ライブラリ・Application固有の処理は持たない。
 
 from collections.abc import Sequence
 
+# 固定fpsとみなすPTS差分のばらつきの上限（タイムベースの最小単位の数）。ミリ秒丸めの1〜2単位のずれを許容する
+VFR_PTS_TOLERANCE = 2
+
 
 # {
 # 責務: [ _is_dark_row: 1行の画素がすべて黒帯の閾値以下かを判定する ]
@@ -78,13 +81,16 @@ def pts_to_seconds(pts: int, time_base_num: int, time_base_den: int) -> float:
 
 # {
 # 責務: [ is_variable_frame_rate: PTS列の間隔が一定でないか（可変フレームレートか）を判定する ]
-# 処理: [ 1: 3個未満なら判定しない, 2: 連続するPTSの差分を求める, 3: 差分が1種類を超えるかを返す ]
-# 引数: [ pts_list: フレームのPTS値の列（表示順）]
-# 戻り値: [ is_vfr: 連続する差分が全て等しくない場合 True、等しい場合やPTSが3個未満の場合 False ]
-# 補足: [ 差分の比較は整数で行う ]
+# 処理: [ 1: 3個未満なら判定しない, 2: 連続するPTSの差分を求める, 3: 差分の最大と最小の差がtolerance を超えるかを返す ]
+# 引数: [ pts_list: フレームのPTS値の列（表示順）, tolerance: 固定fps とみなす差分のばらつきの上限（タイムベースの最小単位、既定 VFR_PTS_TOLERANCE = 2）。ミリ秒などに丸められた固定fpsの1単位ずれを許容するため ]
+# 戻り値: [ is_vfr: 差分の最大と最小の差が tolerance を超える場合 True、以内の場合やPTSが3個未満の場合 False ]
+# エラー: [ ValueError: tolerance が負の場合 ]
+# 補足: [ 差分の比較は整数で行う。tolerance=0 なら全差分が完全に等しい場合のみ固定扱いになる ]
 # }
-def is_variable_frame_rate(pts_list: Sequence[int]) -> bool:
+def is_variable_frame_rate(pts_list: Sequence[int], tolerance: int = VFR_PTS_TOLERANCE) -> bool:
+    if tolerance < 0:
+        raise ValueError("tolerance must not be negative")
     if len(pts_list) < 3:
         return False
-    deltas = {later - earlier for earlier, later in zip(pts_list, pts_list[1:], strict=False)}
-    return len(deltas) > 1
+    deltas = [later - earlier for earlier, later in zip(pts_list, pts_list[1:], strict=False)]
+    return max(deltas) - min(deltas) > tolerance

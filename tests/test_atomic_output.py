@@ -1,9 +1,12 @@
 """Tests for atomic output writes (Issue #441)."""
 
+import errno
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -104,6 +107,72 @@ class AtomicOutputTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             atomic_write_bytes(target, 123, overwrite=True)  # type: ignore[arg-type]
         self.assertEqual(target.read_bytes(), b"original")
+        self.assertEqual(self._temp_files(self.dir), [])
+
+    # {
+    #   責務: [test_no_overwrite_when_target_created_after_check: 存在確認の後に別の書込みが宛先を作っても上書きしないことを検証する]
+    #   処理: [1: 宛先が無い状態で存在確認を通す, 2: os.linkの直前に別の内容で宛先を作らせる, 3: FileExistsErrorと別の書込みの内容保持、一時ファイル無しを確認する]
+    #   引数: [self: test case]
+    #   戻り値: []
+    # }
+    def test_no_overwrite_when_target_created_after_check(self):
+        target = self.dir / "out.bin"
+        real_link = os.link
+
+        # 存在確認の後に、別の書込みが宛先を作った状況を再現する
+        # {
+        #   責務: [racing_link: 別の書込みが宛先を作ってから実際のos.linkを呼ぶ]
+        #   処理: [1: 宛先に別の内容を書く, 2: 実際のos.linkを呼ぶ（既存のため FileExistsError になる）]
+        #   引数: [src: 一時ファイル, dst: 宛先, args/kwargs: os.linkへ渡す追加引数]
+        #   戻り値: [None: 戻り値なし（実際のos.linkの結果は送出される）]
+        # }
+        def racing_link(src, dst, *args, **kwargs):
+            Path(dst).write_bytes(b"racer")
+            return real_link(src, dst, *args, **kwargs)
+
+        with mock.patch.object(os, "link", side_effect=racing_link):
+            with self.assertRaises(FileExistsError):
+                atomic_write_bytes(target, b"new")
+        self.assertEqual(target.read_bytes(), b"racer")
+        self.assertEqual(self._temp_files(self.dir), [])
+
+    # {
+    #   責務: [test_no_link_fallback_uses_exclusive_create: os.linkが使えない時に排他作成で書けることを検証する]
+    #   処理: [1: os.linkをOSErrorにする, 2: 書き出す, 3: 内容と一時ファイル無しを確認する]
+    #   引数: [self: test case]
+    #   戻り値: []
+    # }
+    def test_no_link_fallback_uses_exclusive_create(self):
+        target = self.dir / "out.bin"
+        with mock.patch.object(os, "link", side_effect=OSError(errno.EPERM, "no link")):
+            atomic_write_bytes(target, b"fallback")
+        self.assertEqual(target.read_bytes(), b"fallback")
+        self.assertEqual(self._temp_files(self.dir), [])
+
+    # {
+    #   責務: [test_no_link_fallback_does_not_overwrite_racer: link非対応の代替経路でも排他作成により既存宛先を上書きしないことを検証する]
+    #   処理: [1: os.linkをOSErrorにし、排他作成の直前に別の書込みで宛先を作らせる, 2: FileExistsErrorと別の書込みの内容保持を確認する]
+    #   引数: [self: test case]
+    #   戻り値: []
+    # }
+    def test_no_link_fallback_does_not_overwrite_racer(self):
+        target = self.dir / "out.bin"
+
+        # linkが使えず、代替の排他作成に入る直前に別の書込みが宛先を作った状況を再現する
+        # {
+        #   責務: [racing_link: 別の書込みが宛先を作ってからlink非対応のOSErrorを出す]
+        #   処理: [1: 宛先に別の内容を書く, 2: EPERMのOSErrorを送出する]
+        #   引数: [src: 一時ファイル, dst: 宛先, args/kwargs: os.linkへ渡す追加引数（未使用）]
+        #   戻り値: [None: 戻り値なし（常に例外を送出する）]
+        # }
+        def racing_link(src, dst, *args, **kwargs):
+            Path(dst).write_bytes(b"racer")
+            raise OSError(errno.EPERM, "no link")
+
+        with mock.patch.object(os, "link", side_effect=racing_link):
+            with self.assertRaises(FileExistsError):
+                atomic_write_bytes(target, b"new")
+        self.assertEqual(target.read_bytes(), b"racer")
         self.assertEqual(self._temp_files(self.dir), [])
 
     # {

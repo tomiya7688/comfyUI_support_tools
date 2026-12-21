@@ -35,6 +35,12 @@ SEQUENCE_APPLICATION_ID = "sequence"
 SEQUENCE_APPLICATION_VERSION = "1"
 
 
+# {
+# 責務: [ _build_runner: 登録済みコマンドからSequenceRunnerを組み立てる ]
+# 処理: [ 1: 4種類のコマンドを名前付きで登録する, 2: SequenceRunnerを生成して返す ]
+# 引数: [ なし ]
+# 戻り値: [ runner: SequenceRunner ]
+# }
 def _build_runner() -> SequenceRunner:
     commands = {
         "a1111_generate": A1111GenerateCommand(),
@@ -45,17 +51,35 @@ def _build_runner() -> SequenceRunner:
     return SequenceRunner(commands)
 
 
+# {
+# 責務: [ _sequence_directory: 手順定義フォルダを決める ]
+# 処理: [ 1: 引数の値を使う, 2: なければ環境変数KADOKA_SEQUENCE_DIRを使う, 3: それもなければ既定フォルダを使う, 4: ~を展開する ]
+# 引数: [ value: 引数で指定されたフォルダ（None可） ]
+# 戻り値: [ directory: Path ]
+# }
 def _sequence_directory(value: str | None) -> Path:
     configured = value or os.environ.get("KADOKA_SEQUENCE_DIR")
     return Path(configured).expanduser() if configured else DEFAULT_SEQUENCE_DIRECTORY
 
 
+# {
+# 責務: [ _definition_names: フォルダ内の手順定義名を整列して返す ]
+# 処理: [ 1: フォルダがなければFileNotFoundErrorにする, 2: *.jsonのファイル名（拡張子なし）を整列する ]
+# 引数: [ directory: 定義フォルダ ]
+# 戻り値: [ names: 定義名のlist ]
+# }
 def _definition_names(directory: Path) -> list[str]:
     if not directory.is_dir():
         raise FileNotFoundError(f"sequence directory does not exist: {directory}")
     return sorted(path.stem for path in directory.glob("*.json") if path.is_file())
 
 
+# {
+# 責務: [ _json_value: 結果の値をJSON化可能な型へ再帰的に変換する ]
+# 処理: [ 1: Mappingはキーを文字列にして再帰する, 2: list・tupleは要素を再帰する, 3: その他はそのまま返す ]
+# 引数: [ value: 変換する値 ]
+# 戻り値: [ converted: JSON互換の値 ]
+# }
 def _json_value(value: Any) -> Any:
     if isinstance(value, Mapping):
         return {str(key): _json_value(item) for key, item in value.items()}
@@ -64,6 +88,12 @@ def _json_value(value: Any) -> Any:
     return value
 
 
+# {
+# 責務: [ _result_payload: 実行結果をCLI出力用のdictにする ]
+# 処理: [ 1: 定義名と全体の状態を写す, 2: 各手順のid・command・state・errorを写す, 3: inputsとoutputsは_json_valueで変換する ]
+# 引数: [ result: SequenceRunResult ]
+# 戻り値: [ payload: 出力用のdict ]
+# }
 def _result_payload(result: SequenceRunResult) -> dict[str, Any]:
     return {
         "sequence_name": result.sequence_name,
@@ -82,11 +112,23 @@ def _result_payload(result: SequenceRunResult) -> dict[str, Any]:
     }
 
 
+# {
+# 責務: [ _write_json: JSON値を整形して書き出す ]
+# 処理: [ 1: indent 2・ensure_ascii無効で書く, 2: 末尾に改行を書く ]
+# 引数: [ stream: 出力先, value: JSON化する値 ]
+# 戻り値: [ None ]
+# }
 def _write_json(stream: TextIO, value: Any) -> None:
     stream.write(json.dumps(value, ensure_ascii=False, indent=2))
     stream.write("\n")
 
 
+# {
+# 責務: [ _parser: sequence CLIの引数定義を組み立てる ]
+# 処理: [ 1: 共通の--directoryを定義する, 2: save・list・runのサブコマンドを定義する, 3: runに--manifestを定義する ]
+# 引数: [ なし ]
+# 戻り値: [ parser: argparse.ArgumentParser ]
+# }
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sequence",

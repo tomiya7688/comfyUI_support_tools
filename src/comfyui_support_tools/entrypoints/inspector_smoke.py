@@ -14,13 +14,35 @@ from comfyui_support_tools.shared.contracts.inspector_contracts import (
 from comfyui_support_tools.entrypoints.media_smoke import wait_until
 
 
+# {
+# 責務: [ exercise_inspector: Inspectorの正規化Tagと書き出しをループバックのfixtureで検証する ]
+# 処理: [ 1: fixture HTTPサーバを起動する, 2: 一時フォルダに画像を作り読み込む, 3: 手動メモとTagger設定でprobeとtagを実行する, 4: 正規化フィールドの分離と表示を確認する, 5: sidecarとbatch書出しを確認する, 6: サーバを停止する ]
+# 引数: [ window: 検証対象のShell window ]
+# 戻り値: [ None: 失敗時はRuntimeErrorを送出する ]
+# }
 def exercise_inspector(window):
     posted = []
 
+    # {
+    # 責務: [ Handler: Tagger風のfixture応答を返すHTTP handler ]
+    # フィールド: [ なし（受信内容のpostedは外側の関数で保持する） ]
+    # }
     class Handler(BaseHTTPRequestHandler):
+        # {
+        # 責務: [ log_message: HTTPのアクセスログを抑止する ]
+        # 処理: [ 1: 何もしない ]
+        # 引数: [ args: ログの引数（使用しない） ]
+        # 戻り値: [ None ]
+        # }
         def log_message(self, *args):
             pass
 
+        # {
+        # 責務: [ reply: JSON応答を200で送る ]
+        # 処理: [ 1: payloadをJSON化する, 2: ヘッダを送り本文を書く ]
+        # 引数: [ payload: 応答のdict ]
+        # 戻り値: [ None ]
+        # }
         def reply(self, payload):
             body = json.dumps(payload).encode("utf-8")
             self.send_response(200)
@@ -29,12 +51,24 @@ def exercise_inspector(window):
             self.end_headers()
             self.wfile.write(body)
 
+        # {
+        # 責務: [ do_GET: probe用のモデル一覧を返す ]
+        # 処理: [ 1: 対象pathでなければ404を返す, 2: smoke-fixtureのモデル一覧を返す ]
+        # 引数: [ self: HTTP handler ]
+        # 戻り値: [ None ]
+        # }
         def do_GET(self):
             if self.path != "/pixai/v1/interrogators":
                 self.send_error(404)
                 return
             self.reply({"models": ["smoke-fixture"]})
 
+        # {
+        # 責務: [ do_POST: Tagger推論の代わりに固定の分類結果を返し、受信内容を記録する ]
+        # 処理: [ 1: Content-Lengthの本文をJSONとして読む, 2: postedに追加する, 3: 固定の内容・キャラクター・評価・キャプション・画風の応答を返す ]
+        # 引数: [ self: HTTP handler ]
+        # 戻り値: [ None ]
+        # }
         def do_POST(self):
             payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             posted.append(payload)

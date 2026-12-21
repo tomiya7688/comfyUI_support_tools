@@ -7,8 +7,8 @@ Top-1 / Top-3 / Top-5 の包含率、catastrophic failure 率、校正誤差、�
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Mapping, Sequence
 
 from comfyui_support_tools.shared.hard_case._validation import (
     require_int_at_least,

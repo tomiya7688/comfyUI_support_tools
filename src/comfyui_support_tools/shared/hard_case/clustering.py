@@ -6,8 +6,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Sequence
 
 from comfyui_support_tools.shared.hard_case.failure_record import FailureRecord
 from comfyui_support_tools.shared.hard_case.hardness import compute_hardness

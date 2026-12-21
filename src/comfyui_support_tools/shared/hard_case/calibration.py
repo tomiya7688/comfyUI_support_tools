@@ -6,8 +6,8 @@ expected calibration error（ECE）と、高confidenceの誤りを別枠で返�
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Sequence
 
 from comfyui_support_tools.shared.hard_case._validation import (
     require_int_at_least,

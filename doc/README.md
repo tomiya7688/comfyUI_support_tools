@@ -37,6 +37,7 @@
 | [NovelAI 参考機能の設計](NovelAI参考機能の設計.md) | [NovelAI reference features design](en/novelai_reference_features.md) |
 | [Character Registry 取り込み画面](character_registry/ui.md) | [Character Registry intake screen](en/character_registry/ui.md) |
 | [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
+| [Weak-Signal / Layer Separation Core（層分離の数値コア）](weak_signal_layer_separation.md) | [Weak-Signal / Layer Separation Core](en/weak_signal_layer_separation.md) |
 | [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
 | [モデル学習（LoRA）](モデル学習.md) | [Model training (LoRA)](en/model_training.md) |
 
@@ -77,6 +78,7 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [NovelAI 参考機能の設計](NovelAI参考機能の設計.md) | [NovelAI reference features design](en/novelai_reference_features.md) |
 | [Character Registry 取り込み画面](character_registry/ui.md) | [Character Registry intake screen](en/character_registry/ui.md) |
 | [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
+| [Weak-Signal / Layer Separation Core（層分離の数値コア）](weak_signal_layer_separation.md) | [Weak-Signal / Layer Separation Core](en/weak_signal_layer_separation.md) |
 
 ### Legacy migration
 

@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import PurePath
+from pathlib import PurePosixPath
 
 from .models import PixivWorkMetadata
 
 # 画像ページとして受け付ける拡張子。小文字・ドット無しで比較する。
 ALLOWED_PAGE_EXTENSIONS = frozenset({"jpg", "png", "gif", "webp"})
 
+# 論理パスは常に PurePosixPath で扱う（OSのパス形式に依存させない）。
 # 保存先の固定名。作品ごとのフォルダ直下に置く。
 DATASET_WORKS_DIRNAME = "works"
 WORK_IMAGES_DIRNAME = "images"
@@ -37,11 +38,11 @@ PROVENANCE_JSON_FILENAME = "provenance.json"
 # }
 @dataclass(frozen=True)
 class WorkLayout:
-    work_dir: PurePath
-    images_dir: PurePath
-    work_json: PurePath
-    provenance_json: PurePath
-    page_files: tuple[PurePath, ...]
+    work_dir: PurePosixPath
+    images_dir: PurePosixPath
+    work_json: PurePosixPath
+    provenance_json: PurePosixPath
+    page_files: tuple[PurePosixPath, ...]
 
 
 # {
@@ -62,7 +63,7 @@ class WorkLayout:
 #   エラー: [ValueError: 拡張子の数が不一致、または未許可の拡張子の場合]
 # }
 def plan_work_layout(
-    dataset_root: PurePath | str,
+    dataset_root: PurePosixPath | str,
     metadata: PixivWorkMetadata,
     page_extensions: Sequence[str],
 ) -> WorkLayout:
@@ -79,7 +80,7 @@ def plan_work_layout(
             raise ValueError(f"未許可の拡張子です: {ext!r}")
         normalized.append(lowered)
 
-    root = PurePath(dataset_root)
+    root = PurePosixPath(dataset_root)
     # 作品フォルダは作品IDだけで決め、タイトル等の任意文字列をパスへ入れない
     work_dir = root / DATASET_WORKS_DIRNAME / metadata.work_id
     images_dir = work_dir / WORK_IMAGES_DIRNAME

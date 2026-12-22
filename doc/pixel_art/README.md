@@ -4,7 +4,7 @@
 
 ## 要約
 
-Pixel Art Creator（Issue #377）の共通基盤のうち、決定的に動く純粋ロジックだけを提供します。対象は、グリッド決定（目標サイズへの区間割当と代表色への縮約）、色数制限の量子化、サイズ検証です。生成モデルの呼び出し、UI、Application化、プレビュー・書き出しは後続の Issue で扱います。Pillow の読込・変換は薄いアダプタに分け、中核は画素配列だけを入力とします。
+Pixel Art Creator（Issue #377）の共通基盤のうち、決定的に動く純粋ロジックだけを提供します。対象は、グリッド決定（目標サイズへの区間割当と代表色への縮約）、色数制限の量子化、サイズ検証、そして変換計画をデータとして表す仕組み（段階2）です。生成モデルの呼び出し、UI、Application化、プレビュー・書き出しは後続の Issue で扱います。Pillow の読込・変換は薄いアダプタに分け、中核は画素配列だけを入力とします。
 
 ## 対象と範囲
 
@@ -14,6 +14,8 @@ Pixel Art Creator（Issue #377）の共通基盤のうち、決定的に動く�
 | サイズ検証（8〜256、任意のWxHを許容） | 実装済み |
 | グリッド決定と縮約（セル代表色） | 実装済み |
 | 色数制限の量子化（メディアンカット） | 実装済み |
+| 変換計画（目標サイズと色数上限のデータ）と適用 | 実装済み（`shared/pixel_art_plan.py`、段階2） |
+| ニアレストネイバーのプレビュー拡大（1x〜32x） | 範囲外（後続） |
 | Pillow の読込・変換アダプタ | 実装済み（`shared/pixel_art_image_io.py`） |
 | 生成モデル呼び出し（#372/#373） | 範囲外 |
 | UI・Application 化・プレビュー・書き出し | 範囲外 |
@@ -45,6 +47,17 @@ Pixel Art Creator（Issue #377）の共通基盤のうち、決定的に動く�
 - 各画素は最も近い代表色（RGB二乗距離、同距離は先頭）へ置き換えます。alpha は元の値を保ちます。
 - 透明画素は色数に数えず、そのまま残します。
 
+## 変換計画（段階2）
+
+- `ConversionPlan`: 目標の横幅・縦幅・色数上限（`max_colors`、`None` は制限なし）を保持する不変のデータです。生成時に `validate_grid_size` と `validate_palette_limit` で検証します。
+- `build_conversion_plan(width, height, max_colors=None)`: 検証済みの計画を作ります。範囲外の値は `ValueError` になります。
+- `apply_conversion_plan(grid, plan)`: 次の順で適用します（`PLAN_STEPS`）。
+  1. `downsample_grid` で目標サイズへ縮約する。
+  2. `limit_palette` で、縮約後のセルの不透明色を上限以内にする。
+- 色数は元画像ではなく縮約後のセルで数えます。透明画素は色数に数えず、そのまま残します。
+- 計画は画像や画素を持たず、同じ入力と計画には常に同じ結果を返します。入力の `PixelGrid` は変更しません。
+- 目標サイズは 8〜256 の範囲が必要です（`downsample_grid` の検証に従う）。
+
 ## 決定性と副作用
 
 - 同じ入力には常に同じ出力を返します。乱数・時刻・辞書の挿入順に依存しない順序付けを使います。
@@ -53,9 +66,16 @@ Pixel Art Creator（Issue #377）の共通基盤のうち、決定的に動く�
 ## テスト
 
 - `tests/test_pixel_art_core.py`: サイズ検証、区間割当、縮約の多数決・同数・透明の扱い、色数制限、決定性。
+- `tests/test_pixel_art_plan.py`: 変換計画の作成と検証、不変性、適用後の大きさ・色数・透明の扱い、決定性。
 - `tests/test_pixel_art_image_io.py`: Pillow との相互変換とファイル読込。
 
 ## 後続 Issue
 
 - #372 Text to Pixel Art / #373 Image to Pixel Art / #374 Pixel Retouch は、この純粋コアを共通利用する。
-- 親 Issue #377 の Required と Acceptance のうち、Application 化・3入口の統合・nearest preview・transparent PNG 出力は未完了。
+- 親 Issue #377 の Required と Acceptance のうち、次は未完了です。
+  - UI・Application 化（3入口の統合）。
+  - 生成モデル呼び出し（#372 Text to Pixel Art の生成バックエンド）。
+  - nearest preview（1x/4x/8x/16x/32x の整数倍拡大）。
+  - transparent PNG 出力・メタデータ・書き出し。
+  - monochrome・custom palette・palette import/export。
+  - 評価器（silhouette、cluster coherence など）。

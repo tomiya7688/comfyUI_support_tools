@@ -229,6 +229,110 @@ class StandardRuleRegressionTest(unittest.TestCase):
         self._assert_same_family({}, UNKNOWN_FAMILY)
         self._assert_same_family(None, UNKNOWN_FAMILY)
 
+    # {
+    # 責務: [ test_flux_mixed_prefix_is_unknown: img_inとtxt_inに別のprefixを混ぜた配置がunknownになることを確かめる ]
+    # 処理: [ 1: img_inだけmodel.diffusion_model.を付けた4 tensorのshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_flux_mixed_prefix_is_unknown(self) -> None:
+        """img_inとtxt_inの接頭辞が混ざるFLUX様の配置は両方でunknownになる。"""
+        shapes = {
+            "model.diffusion_model.img_in.weight": [3072, 64],
+            "txt_in.weight": [3072, 4096],
+            "double_blocks.0.img_attn.qkv.weight": [9216, 3072],
+            "double_blocks.0.txt_attn.qkv.weight": [9216, 3072],
+        }
+        self._assert_same_family(shapes, UNKNOWN_FAMILY)
+
+    # {
+    # 責務: [ test_flux_complete_prefix_matches_legacy: 1つのprefixで揃ったFLUX（net.）が両方の判定でfluxになることを確かめる ]
+    # 処理: [ 1: 全tensorにnet.を付けたshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_flux_complete_prefix_matches_legacy(self) -> None:
+        """全tensorが同じprefix（net.）で揃ったFLUXは両方でfluxになる。"""
+        shapes = {f"net.{name}": shape for name, shape in _flux_shapes().items()}
+        self._assert_same_family(shapes, "flux")
+
+    # {
+    # 責務: [ test_anima_mixed_prefix_is_unknown: backboneとLLM adapterに別のprefixを混ぜた配置がunknownになることを確かめる ]
+    # 処理: [ 1: backbone のlayer1だけmodel.diffusion_model.を付けたshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_anima_mixed_prefix_is_unknown(self) -> None:
+        """backboneとLLM adapterの接頭辞が混ざるAnimaの配置は両方でunknownになる。"""
+        shapes = {
+            "model.diffusion_model.blocks.0.mlp.layer1.weight": [8192, 2048],
+            "x_embedder.proj.1.weight": [2048, 68],
+            "llm_adapter.blocks.0.cross_attn.q_proj.weight": [1024, 1024],
+        }
+        self._assert_same_family(shapes, UNKNOWN_FAMILY)
+
+    # {
+    # 責務: [ test_unsupported_backbone_with_complete_flux_is_unknown: LLM adapterの無い対応外backboneが完全なFLUX署名と同居する時にunknownになることを確かめる ]
+    # 処理: [ 1: 接頭辞なしの完全なFLUX署名と、transformer.接頭辞のadapter無しbackboneを含むshapesを用意する, 2: _assert_same_family で両方の家族を確かめる, 3: 一致一覧に対応外backboneの証拠が残ることを確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_unsupported_backbone_with_complete_flux_is_unknown(self) -> None:
+        """対応外backbone（adapter無し）と完全なFLUX署名が同居すると両方でunknownになり、対応外の証拠も残る。"""
+        shapes = {
+            **_flux_shapes(),
+            "transformer.blocks.0.mlp.layer1.weight": [8192, 2048],
+            "transformer.x_embedder.proj.1.weight": [2048, 68],
+        }
+        self._assert_same_family(shapes, UNKNOWN_FAMILY)
+        rule_ids = {match.rule_id for match in self.registry.evaluate(shapes, _KIND).matches}
+        self.assertIn("flux-base-projections", rule_ids)
+        self.assertIn("unsupported-anima-backbone-without-adapter", rule_ids)
+
+    # {
+    # 責務: [ test_sd_mixed_prefix_is_unknown: 入力畳み込みとcross-attentionに別のprefixを混ぜたSD配置がunknownになることを確かめる ]
+    # 処理: [ 1: 入力畳み込みは接頭辞なし、cross-attentionはunet.のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_sd_mixed_prefix_is_unknown(self) -> None:
+        """入力畳み込みとcross-attentionの接頭辞が混ざるSD配置は両方でunknownになる。"""
+        shapes = {
+            "input_blocks.0.0.weight": [320, 4, 3, 3],
+            "unet.input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight": [320, 768],
+        }
+        self._assert_same_family(shapes, UNKNOWN_FAMILY)
+
+    # {
+    # 責務: [ test_unsupported_cross_attention_mixed_prefix_is_not_evidence: 対応外cross-attentionが入力畳み込みと別prefixの時に対応外の証拠とならないことを確かめる ]
+    # 処理: [ 1: 入力畳み込みと対応外cross-attentionの接頭辞を変えたshapesを用意する, 2: _assert_same_family で家族を確かめる, 3: 一致一覧に対応外の証拠が無いことを確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_unsupported_cross_attention_mixed_prefix_is_not_evidence(self) -> None:
+        """入力畳み込みと接頭辞の異なる対応外cross-attentionは、対応外の証拠として一致しない。"""
+        shapes = {
+            "model.diffusion_model.input_blocks.0.0.weight": [320, 4, 3, 3],
+            "unet.input_blocks.1.1.transformer_blocks.0.attn2.to_v.weight": [640, 1024],
+        }
+        self._assert_same_family(shapes, UNKNOWN_FAMILY)
+        rule_ids = {match.rule_id for match in self.registry.evaluate(shapes, _KIND).matches}
+        self.assertNotIn("unet-cross-attn-unsupported", rule_ids)
+
+    # {
+    # 責務: [ test_sd_complete_prefix_matches_legacy: 1つのprefix（unet.）で揃ったSDが両方の判定でsd1.5になることを確かめる ]
+    # 処理: [ 1: 入力畳み込みとcross-attentionにunet.を付けたshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_sd_complete_prefix_matches_legacy(self) -> None:
+        """入力畳み込みとcross-attentionが同じprefix（unet.）で揃ったSDは両方でsd1.5になる。"""
+        shapes = {
+            "unet.input_blocks.0.0.weight": [320, 4, 3, 3],
+            "unet.input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight": [320, 768],
+        }
+        self._assert_same_family(shapes, "sd1.5")
+
 
 # {
 # 責務: [ StandardRuleRegistryTest: 標準ルールの登録内容と拡張性を確かめる ]

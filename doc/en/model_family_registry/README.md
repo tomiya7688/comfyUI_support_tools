@@ -63,16 +63,23 @@ Stage 2 places the standard signature rules for SD1.5 / SDXL / FLUX / Anima as d
 - FLUX: the shape set of the image/text projections and the double-stream QKV. The Chroma-specific `distilled_guidance_layer` is registered as an `unknown` rule and conflicts with FLUX, so the result is `unknown`.
 - Anima: the fixed backbone shapes paired with the LLM adapter shape. Without the LLM adapter nothing matches, so the result is `unknown`.
 
+Judgement rule (complete prefix check):
+
+- Standard rules are matched per key prefix (`model.diffusion_model.`, `diffusion_model.`, `unet.`, `net.`, `transformer.`, or empty): all clauses must be aligned to the same prefix. If clauses were matched independently regardless of prefix, a layout that mixes prefixes (for example, img_in and txt_in with different prefixes) would match. This rule applies to the SD family (input convolution and cross-attention), FLUX, Chroma, and Anima.
+- The prefix candidates are the same set used by the existing judgement (`tensor_model_signals`). A rule matches only if all clauses are satisfied under one prefix.
+- The rule_id does not change with the prefix, so the number of standard rules stays at 9. Prefixes are expanded at match time.
+- An Anima backbone without the LLM adapter (its backbone shapes match under the same prefix, and no adapter shape exists) is added to the matches as evidence of `unsupported-anima-backbone-without-adapter` (family `unknown`). When it coexists with a complete FLUX signature, it conflicts and the result is `unknown`. This matches the existing judgement, which emits `unknown` for a backbone under the same prefix.
+- Unsupported SD cross-attention evidence (`unet-cross-attn-unsupported`) also matches only when it aligns with an input convolution under the same prefix.
+
 Differences from the existing judgement that one clause cannot express in this stage are as follows.
 
 - The input convolution channel count is matched as any value, not the existing set {4, 8, 9}, because one clause cannot express a set. So a near-match that differs only in channel count may still be `sd1.5` / `sdxl` with the standard rules alone (not yet migrated).
-- Matching the key prefix between the input convolution and the cross-attention is not checked, because each clause is matched independently.
 - The Chroma distilled guidance check is limited to a 2-D `.weight`. The existing judgement checks any key with that prefix.
 - The LoRA pair judgement (`lora_down` / `lora_A`) is not migrated. The reason text also differs from the existing text.
 
 ## Remaining work (migration steps)
 
-1. The standard rules were created in stage 2. Narrow the differences above (the channel set, prefix matching, and the LoRA pair judgement) with standard data, and then move the call sites of the existing judgement.
+1. The standard rules were created in stage 2. Narrow the differences above (the channel set and the LoRA pair judgement) with standard data, and then move the call sites of the existing judgement.
 2. Wrap `SignatureRuleRegistry` as a detector of `model_family_registry`, register it from `classify_model` in `model_identity.py`, and use it. Keep the judgement wording and resolution order as they are.
 3. Remove the fixed values and conditional branches in `tensor_model_signals.py` step by step, once all call sites have moved.
 4. Add quantized or converted variants, architecture versions, adapter target modules, and text-encoder compatibility in order, as new `SignatureRule` data.
@@ -81,4 +88,4 @@ Differences from the existing judgement that one clause cannot express in this s
 ## Tests
 
 - `tests/test_family_signature_rules.py`: validation at construction of clauses and rules, positive, near-match negative, and ambiguous matching, unsupported-variant to unknown, conflict to unknown, kind applicability, rejection of duplicate `rule_id`s, and registering a new fixture family.
-- `tests/test_family_standard_rules.py` (stage 2): regression against the existing judgement (`tensor_family_signals`) for positive, near-match, conflict, and unsupported cases of SD1.5 / SDXL / FLUX / Chroma / Anima; uniqueness of the standard rules; adding a new fixture family.
+- `tests/test_family_standard_rules.py` (stage 2): regression against the existing judgement (`tensor_family_signals`) for positive, near-match, conflict, and unsupported cases of SD1.5 / SDXL / FLUX / Chroma / Anima, plus mixed prefixes and an unsupported Anima backbone coexisting with a complete FLUX signature; uniqueness of the standard rules; adding a new fixture family.

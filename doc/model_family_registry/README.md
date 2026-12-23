@@ -63,16 +63,23 @@ Issue #443（Model Family Evidence Registry）の第1段階として、tensor名
 - FLUX: 画像・テキスト射影と double-stream QKV の shape の組。Chroma 固有の `distilled_guidance_layer` は、`unknown` のルールとして登録し、FLUX と競合させて `unknown` にする。
 - Anima: backbone の固定 shape と LLM adapter の shape の組。LLM adapter が無ければ一致せず `unknown` になる。
 
+判定規則（接頭辞の完全検査）:
+
+- 標準ルールは接頭辞（`model.diffusion_model.`、`diffusion_model.`、`unet.`、`net.`、`transformer.`、空）ごとに、全 clause を同じ接頭辞で揃えて照合する。clause を接頭辞に依らず独立に照合すると、img_in と txt_in のように接頭辞の異なる tensor が混ざった配置が一致してしまうため、この規則を採る。SD系（入力畳み込みと cross-attention）、FLUX、Chroma、Anima に適用する。
+- 接頭辞の候補は既存判定（`tensor_model_signals`）と同じ集合を使う。どの接頭辞でも全 clause が揃わなければ一致しない。
+- rule_id は接頭辞に依らず変えない（標準ルール数は 9 件のまま）。接頭辞は照合時に展開する。
+- LLM adapter の無い Anima backbone（同じ接頭辞で backbone の shape が揃い、adapter の shape が無い）は、`unsupported-anima-backbone-without-adapter`（家族 `unknown`）の証拠として一致一覧に加える。完全な FLUX 署名などと同居すると競合して `unknown` になる。既存判定が同じ接頭辞の backbone を `unknown` として出すことに合わせた。
+- 対応外の SD cross-attention 証拠（`unet-cross-attn-unsupported`）も、同じ接頭辞の入力畳み込みと揃う場合だけ一致する。
+
 既存判定との差分（本段階で1ルールの clause として表せない条件）は次のとおりです。
 
 - 入力畳み込みのチャネル数は既存の {4, 8, 9} の集合ではなく任意として照合する（集合を1つの clause で表せないため）。このため、チャネル数だけが異なる近似例は標準ルールだけでは `sd1.5` / `sdxl` になり得る（未移行）。
-- 入力畳み込みと cross-attention の接頭辞が一致することは確認しない（clause は独立に照合する）。
 - Chroma の distilled guidance は、既存では任意の shape のキーで判定するが、本段階では 2 次元の `.weight` に限る。
 - LoRA（`lora_down` / `lora_A` の対）の判定は未移行。判定文言（reason）も既存とは異なる。
 
 ## 残作業（移行手順）
 
-1. 標準ルールは段階2で作成済み。上記の差分（入力チャネルの集合、接頭辞の一致、LoRA の対判定）を標準データで縮めてから、既存判定の呼び出し元を移す。
+1. 標準ルールは段階2で作成済み。上記の差分（入力チャネルの集合、LoRA の対判定）を標準データで縮めてから、既存判定の呼び出し元を移す。
 2. `SignatureRuleRegistry` を `model_family_registry` の detector としてラップし、`model_identity.py` の `classify_model` から登録して使う。判定文言と解決順序は従来どおり維持する。
 3. 既存の `tensor_model_signals.py` の固定値・条件分岐を段階的に削除する（呼び出し元が全て移行してから）。
 4. 量子化・変換済みの変種、architecture version、adapter target modules、text encoder 互換性を、新しい `SignatureRule` のデータとして順に追加する。
@@ -81,4 +88,4 @@ Issue #443（Model Family Evidence Registry）の第1段階として、tensor名
 ## テスト
 
 - `tests/test_family_signature_rules.py`: clause・rule の生成時検証、正例・near-match の負例・曖昧例の照合、未対応変種の unknown 化、競合の unknown 化、種別適用、重複 rule_id の拒否、fixture のみによる新 family の登録。
-- `tests/test_family_standard_rules.py`（段階2）: 既存判定（`tensor_family_signals`）との回帰（SD1.5 / SDXL / FLUX / Chroma / Anima の正例・近似負例・競合・未対応）、標準ルールの一意性、fixture のみによる新 family の追加。
+- `tests/test_family_standard_rules.py`（段階2）: 既存判定（`tensor_family_signals`）との回帰（SD1.5 / SDXL / FLUX / Chroma / Anima の正例・近似負例・競合・未対応・接頭辞の混在、対応外 Anima backbone と完全な FLUX の同居）、標準ルールの一意性、fixture のみによる新 family の追加。

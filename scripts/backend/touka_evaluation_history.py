@@ -54,6 +54,18 @@ def _check_immutable_value(name: str, value: Any) -> None:
 
 
 # {
+#   責務: [_restore_tuples: JSONで list になった値を、元の tuple に再帰的に戻す]
+#   処理: [1: listなら各要素を再帰的に変換してtupleにする, 2: それ以外（dictを含む）はそのまま返す]
+#   引数: [value: JSON復元直後の値]
+#   戻り値: [Any: listをtupleに戻した値、またはそのままの値]
+# }
+def _restore_tuples(value: Any) -> Any:
+    if isinstance(value, list):
+        return tuple(_restore_tuples(item) for item in value)
+    return value
+
+
+# {
 #   責務: [EvaluationRecord: 1回の探索実行の評価結果を不変の値として保持する]
 #   フィールド: [
 #     record_id: 記録の識別子（履歴内で一意）
@@ -167,15 +179,19 @@ class EvaluationRecord:
 
     # {
     #   責務: [from_dict: 保存済みの辞書から記録を復元する]
-    #   処理: [1: 版の印を確認する, 2: 必須項目を取り出す, 3: EvaluationRecordを生成して検査する]
-    #   引数: [row: to_dictで作られた辞書]
+    #   処理: [1: 版の印を確認する, 2: JSON復元で list になった探索パラメータの値を tuple に戻す, 3: 必須項目を取り出す, 4: EvaluationRecordを生成して検査する]
+    #   引数: [row: to_dictで作られた辞書（JSON往復後でもよい）]
     #   戻り値: [EvaluationRecord: 復元した記録]
-    #   エラー: [ValueError: 版が違う、項目が欠けている、値が範囲外]
+    #   エラー: [ValueError: 版が違う、項目が欠けている、値が範囲外、dictなど変更可能なパラメータ値を含む]
     # }
     @classmethod
     def from_dict(cls, row: Mapping[str, Any]) -> EvaluationRecord:
         if row.get("schema") != HISTORY_SCHEMA_VERSION:
             raise ValueError(f"未対応の履歴の版です: {row.get('schema')!r}")
+        # JSONでは tuple が list になるため、保存時の tuple に戻してから検査する
+        raw_parameters = row.get("parameters", {})
+        if isinstance(raw_parameters, Mapping):
+            raw_parameters = {key: _restore_tuples(value) for key, value in raw_parameters.items()}
         try:
             return cls(
                 record_id=row["record_id"],
@@ -183,7 +199,7 @@ class EvaluationRecord:
                 input_difficulty=row["input_difficulty"],
                 generator=row["generator"],
                 backend=row["backend"],
-                parameters=row.get("parameters", {}),
+                parameters=raw_parameters,
                 candidate_count=int(row["candidate_count"]),
                 iterations=int(row["iterations"]),
                 top1_quality=row["top1_quality"],

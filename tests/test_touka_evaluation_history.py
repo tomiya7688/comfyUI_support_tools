@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 
 from scripts.backend.touka_evaluation_history import (
@@ -132,6 +133,45 @@ class EvaluationHistoryTests(unittest.TestCase):
         history = EvaluationHistory().append(make_record()).append(make_record(record_id="r2"))
         restored = EvaluationHistory.from_dicts(history.to_dicts())
         self.assertEqual(restored, history)
+
+    # {
+    #   責務: [test_tuple_parameter_survives_json_round_trip: tupleの探索パラメータがJSON往復後も復元できることを検証する]
+    #   処理: [1: tupleを含む記録を追記する, 2: to_dicts・json.dumps・json.loadsを通す, 3: from_dictsで復元し記録と値が等しいか確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_tuple_parameter_survives_json_round_trip(self):
+        history = EvaluationHistory().append(
+            make_record(parameters={"sizes": (512, 768), "steps": 20})
+        )
+        decoded = json.loads(json.dumps(history.to_dicts()))
+        restored = EvaluationHistory.from_dicts(decoded)
+        self.assertEqual(restored, history)
+        self.assertEqual(restored.records[0].parameter("sizes"), (512, 768))
+
+    # {
+    #   責務: [test_nested_tuple_parameter_survives_json_round_trip: 入れ子のtupleもJSON往復後にtupleへ戻ることを検証する]
+    #   処理: [1: 入れ子のtupleを含む記録を作る, 2: JSON往復で復元する, 3: 入れ子の値がtupleのまま等しいか確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_nested_tuple_parameter_survives_json_round_trip(self):
+        record = make_record(parameters={"grid": ((1, 2), (3, (4, 5)))})
+        restored = EvaluationRecord.from_dict(json.loads(json.dumps(record.to_dict())))
+        self.assertEqual(restored, record)
+        self.assertEqual(restored.parameter("grid"), ((1, 2), (3, (4, 5))))
+
+    # {
+    #   責務: [test_dict_parameter_still_rejected_after_json_round_trip: JSON往復後もdictの探索パラメータは拒否されたままであることを検証する]
+    #   処理: [1: dictを含む保存データを作る, 2: JSON往復後にfrom_dictでValueErrorになるか確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_dict_parameter_still_rejected_after_json_round_trip(self):
+        row = json.loads(json.dumps(make_record().to_dict()))
+        row["parameters"] = {"opts": {"x": 1}}
+        with self.assertRaises(ValueError):
+            EvaluationRecord.from_dict(row)
 
     # {
     #   責務: [test_from_dict_rejects_unknown_schema: 版が違う保存データを拒否することを検証する]

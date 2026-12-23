@@ -87,6 +87,19 @@
 
 `is_ranker_adoptable(candidate_accuracy, baseline_accuracy)` は、新しい ranker の順位一致率が旧 heuristic の順位一致率を下回らない場合のみ真を返します。Issue #444 の「旧heuristicより悪化したrankerを採用しない」を判定する最小の規則です。
 
+## 第2段階: 検証集計と採用判定
+
+第2段階では、ランキングの品質を検証する純粋な集計と判定を `shared/touka_evaluation/validation.py` に追加します。第1段階の `contract.py` は変更しません。
+
+- `failure_case_recall(samples)`: 実際に失敗しているケースのうち、ランカーが検出できた割合を返します。サンプルは (実際に失敗か, 検出したか) の組です。実際の失敗が1件も無い場合は計算できないためエラーにします。
+- `false_improvement_rate(samples)`: 改善したと主張したケースのうち、実際には改善していなかった割合を返します。値は低いほど良く、主張が1件も無い場合は0を返します。
+- `ValidationSummary`: 1つのrankerの順位一致率、Top-1正解率、失敗再現率、誤改善率を保持します。すべての率は0以上1以下で検証します。
+- `adoption_violations(candidate, baseline)`: 新rankerが旧heuristicより悪化した指標名を定義順に返します。誤改善率だけは低いほど良いため、基準より高い場合を悪化とみなします。
+- `is_adoptable_on_validation(candidate, baseline)`: 悪化した指標が1つも無い場合のみ採用可能と判定します。1指標でも悪化したrankerは採用しません。
+- `summarize_calibration_by_preset(records)`: 校正記録を (preset, 評価器名, version, 指紋, K) ごとに分け、サンプル数で重み付けした順位一致率、Top-1正解率、Top-K包含率を集計します。version や指紋が異なる記録は混ぜません。
+
+本段階でも画像処理、合成GTの生成、モデル呼出し、ファイル入出力は行いません。実装は純粋関数のみです。
+
 ## 残作業（後続段階）
 
 - `scripts/backend/touka_batch.py` の候補スコア式を `EvaluatorSpec` の heuristic baseline へ移行し、既存の呼び出し箇所を差し替える。
@@ -99,5 +112,5 @@
 ## 関連
 
 - 親Issue: #444（東華候補評価）、#20（共通Quality Evaluator）、#81（Best-of-N）、#16（探索予算最適化）、#247（Evaluation -> Repair/Retry）
-- 実装: `src/comfyui_support_tools/shared/touka_evaluation/contract.py`
-- テスト: `tests/test_touka_evaluation_contract.py`
+- 実装: `src/comfyui_support_tools/shared/touka_evaluation/contract.py`（第1段階）、`src/comfyui_support_tools/shared/touka_evaluation/validation.py`（第2段階）
+- テスト: `tests/test_touka_evaluation_contract.py`、`tests/test_touka_evaluation_validation.py`

@@ -87,6 +87,19 @@ The result does not depend on input order. An empty input returns an empty tuple
 
 `is_ranker_adoptable(candidate_accuracy, baseline_accuracy)` returns true only when the new ranker's pairwise accuracy is not below the old heuristic's. This is the minimal check for the Issue #444 requirement "do not adopt a ranker worse than the old heuristic".
 
+## Stage 2: validation aggregation and adoption judgment
+
+Stage 2 adds pure aggregation and judgment for checking ranking quality to `shared/touka_evaluation/validation.py`. Stage 1 `contract.py` is not changed.
+
+- `failure_case_recall(samples)`: returns the fraction of truly failing cases that the ranker detected. Each sample is a pair (is failure, was flagged). If there are no actual failures, the recall is undefined and an error is raised.
+- `false_improvement_rate(samples)`: returns the fraction of cases claimed as improved that were not actually improved. Lower is better. Returns 0 when there are no claims.
+- `ValidationSummary`: holds a ranker's pairwise accuracy, Top-1 rate, failure recall, and false improvement rate. Every rate is validated to lie in 0 through 1.
+- `adoption_violations(candidate, baseline)`: returns the names of metrics where the new ranker is worse than the old heuristic, in definition order. Only the false improvement rate is lower-is-better, so it counts as worse when it is higher than the baseline.
+- `is_adoptable_on_validation(candidate, baseline)`: judges the ranker adoptable only when no metric is worse. A ranker that is worse on even one metric is not adopted.
+- `summarize_calibration_by_preset(records)`: groups calibration records by (preset, evaluator name, version, fingerprint, K) and computes sample-weighted pairwise accuracy, Top-1 rate, and Top-K inclusion rate. Records with different versions or fingerprints are never mixed.
+
+This stage still performs no image processing, synthetic GT generation, model calls, or file I/O. The implementation consists only of pure functions.
+
 ## Remaining work (later stages)
 
 - Move the candidate score formula in `scripts/backend/touka_batch.py` to a heuristic-baseline `EvaluatorSpec` and switch the existing call sites.
@@ -99,5 +112,5 @@ The result does not depend on input order. An empty input returns an empty tuple
 ## Related
 
 - Parent Issue: #444 (Touka candidate evaluation). Related: #20 (shared Quality Evaluator), #81 (Best-of-N), #16 (search budget optimization), #247 (Evaluation -> Repair/Retry)
-- Implementation: `src/comfyui_support_tools/shared/touka_evaluation/contract.py`
-- Tests: `tests/test_touka_evaluation_contract.py`
+- Implementation: `src/comfyui_support_tools/shared/touka_evaluation/contract.py` (stage 1), `src/comfyui_support_tools/shared/touka_evaluation/validation.py` (stage 2)
+- Tests: `tests/test_touka_evaluation_contract.py`, `tests/test_touka_evaluation_validation.py`

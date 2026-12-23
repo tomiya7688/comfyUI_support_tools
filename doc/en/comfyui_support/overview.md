@@ -179,6 +179,14 @@ Summary: Generation parameters are handled in this order: specification (Paramet
 - `to_manifest_settings(parameters)` returns a new dict that places the `to_dict` form, sorted by name, under `settings["resolved_parameters"]`. The input is not modified.
 - `from_manifest_settings(settings)` validates that key and restores a `ResolvedParameterSet`. If the key is missing or its value is not a mapping, it raises `ValueError`.
 
+#### Stage 3: resolution order and verification of resolved values (pure logic)
+
+- The implementation is in `shared/parameter_verification.py`. It is not connected to the UI, presets, or the existing `resolve()`.
+- `resolution_order` returns the order in which parameters are resolved, which is registration order. `resolve_all` also resolves in registration order, and its result is sorted by name. So the resolved set is the same even when the registration order changes.
+- `verify_resolved_set` checks that a resolved set matches its registry. It rejects, each with a `ValueError`, missing or extra names, a kind mismatch (integer, number, or choice, as determined by `_kind_of`), an unsupported source (one of `default`, `configuration`, or `migrated`), and a value that the spec's `validate_value` rejects.
+- `resolve_verified` runs `resolve_all` and then `verify_resolved_set`, and returns the verified result. Tuple candidates, which are stored as lists after normalization, pass verification as they are.
+- Adding a new kind or spec does not change the body of this verification. The check depends only on each spec's `validate_value` and the kind mapping in `_kind_of`.
+
 #### Not implemented yet
 
 - Binding to the UI (the GUI settings contract) and to the preset schema (the `bindings` of a workflow sidecar) is not implemented.

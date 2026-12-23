@@ -1,0 +1,171 @@
+"""Tests for the standard signature rules (#443 stage 2): regression against the existing signal logic and fixture-only extension."""
+
+import unittest
+
+from src.comfyui_support_tools.shared.family_signature_rules import (
+    ANY_DIM,
+    UNKNOWN_FAMILY,
+    SignatureClause,
+    SignatureRule,
+)
+from src.comfyui_support_tools.shared.family_standard_rules import build_standard_registry
+from src.comfyui_support_tools.shared.tensor_model_signals import tensor_family_signals
+
+_KIND = "checkpoint"
+_SD_INPUT = "model.diffusion_model.input_blocks.0.0.weight"
+_SD_ATTN = "model.diffusion_model.input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight"
+
+
+# {
+# 責務: [ _sd_shapes: SD系のUNetの入力畳み込みとcross-attentionの最小tensor集合を作る ]
+# 処理: [ 1: 320チャネル入力畳み込みを加える 2: 指定した次元のcross-attentionを加える ]
+# 引数: [ output_dim: cross-attentionの出力次元, context_dim: cross-attentionの入力（文脈）次元 ]
+# 戻り値: [ shapes: tensor名からshapeへの対応 ]
+# }
+def _sd_shapes(output_dim: int, context_dim: int) -> dict[str, list[int]]:
+    """SD系のUNetを表す最小のtensor shape集合を作る。"""
+    return {_SD_INPUT: [320, 4, 3, 3], _SD_ATTN: [output_dim, context_dim]}
+
+
+# {
+# 責務: [ _flux_shapes: FLUX.1 base の射影とdouble-stream QKVのtensor集合を作る ]
+# 処理: [ 1: 既存判定と同じ4つのtensor shapeを並べる ]
+# 引数: []
+# 戻り値: [ shapes: tensor名からshapeへの対応 ]
+# }
+def _flux_shapes() -> dict[str, list[int]]:
+    """FLUX.1 base を表す最小のtensor shape集合を作る。"""
+    return {
+        "img_in.weight": [3072, 64],
+        "txt_in.weight": [3072, 4096],
+        "double_blocks.0.img_attn.qkv.weight": [9216, 3072],
+        "double_blocks.0.txt_attn.qkv.weight": [9216, 3072],
+    }
+
+
+# {
+# 責務: [ _anima_shapes: Anima（backbone と LLM adapter）のtensor集合を作る ]
+# 処理: [ 1: backbone の固定 shape を並べる 2: LLM adapter の q_proj を加える（with_adapter時） ]
+# 引数: [ with_adapter: LLM adapter を含めるか ]
+# 戻り値: [ shapes: tensor名からshapeへの対応 ]
+# }
+def _anima_shapes(with_adapter: bool) -> dict[str, list[int]]:
+    """Anima を表すtensor shape集合を作る。"""
+    shapes = {
+        "blocks.0.mlp.layer1.weight": [8192, 2048],
+        "x_embedder.proj.1.weight": [2048, 68],
+    }
+    if with_adapter:
+        shapes["llm_adapter.blocks.0.cross_attn.q_proj.weight"] = [1024, 1024]
+    return shapes
+
+
+# {
+# 責務: [ _legacy_family: 既存の判定関数の結果を家族1つへ畳み込む ]
+# 処理: [ 1: tensor_family_signalsの家族集合を作る 2: 家族が1つだけならその値、それ以外はunknownを返す ]
+# 引数: [ shapes: tensor名からshapeへの対応 ]
+# 戻り値: [ family: 既存判定の家族の値 ]
+# }
+def _legacy_family(shapes: dict[str, list[int]] | None) -> str:
+    """既存の判定関数の結果を家族の値へ畳み込む。"""
+    families = {family for family, _ in tensor_family_signals(shapes)}
+    return next(iter(families)) if len(families) == 1 else UNKNOWN_FAMILY
+
+
+class StandardRuleRegressionTest(unittest.TestCase):
+    """標準ルールが既存の判定（tensor_model_signals）と同じ家族を返すことを確かめる。"""
+
+    # {
+    # 責務: [ setUp: 標準ルールのregistryを準備する ]
+    # 処理: [ 1: build_standard_registryでregistryを作り、テストのfieldへ保持する ]
+    # 引数: []
+    # 戻り値: [ None ]
+    # }
+    def setUp(self) -> None:
+        """標準ルールのregistryを準備する。"""
+        self.registry = build_standard_registry()
+
+    def _assert_same_family(self, shapes: dict[str, list[int]] | None, expected: str) -> None:
+        """標準ルールと既存判定が、同じ期待家族を返すことを確かめる。"""
+        self.assertEqual(self.registry.evaluate(shapes, _KIND).family, expected)
+        self.assertEqual(_legacy_family(shapes), expected)
+
+    def test_sd15_positive_matches_legacy(self) -> None:
+        """SD1.5（cross-attention 768）の正例は両方でsd1.5になる。"""
+        self._assert_same_family(_sd_shapes(320, 768), "sd1.5")
+
+    def test_sdxl_positive_matches_legacy(self) -> None:
+        """SDXL（cross-attention 2048）の正例は両方でsdxlになる。"""
+        self._assert_same_family(_sd_shapes(640, 2048), "sdxl")
+
+    def test_sd_cross_attention_near_match_is_unknown(self) -> None:
+        """cross-attention 1024の近似例は両方でunknownになる。"""
+        self._assert_same_family(_sd_shapes(640, 1024), UNKNOWN_FAMILY)
+
+    def test_sd_output_dimension_near_match_is_unknown(self) -> None:
+        """出力次元が対応外（321）の近似例は両方でunknownになる。"""
+        self._assert_same_family(_sd_shapes(321, 768), UNKNOWN_FAMILY)
+
+    def test_sd_conflicting_dimensions_are_unknown(self) -> None:
+        """SD1.5とSDXLの次元が同時に現れる競合は両方でunknownになる。"""
+        shapes = {
+            **_sd_shapes(320, 768),
+            "model.diffusion_model.middle_block.1.transformer_blocks.0.attn2.to_v.weight": [640, 2048],
+        }
+        self._assert_same_family(shapes, UNKNOWN_FAMILY)
+
+    def test_flux_positive_matches_legacy(self) -> None:
+        """FLUX.1 baseの正例は両方でfluxになる。"""
+        self._assert_same_family(_flux_shapes(), "flux")
+
+    def test_chroma_distilled_guidance_is_unknown(self) -> None:
+        """Chroma固有のdistilled guidance layerを含むFLUX様の配置は両方でunknownになる。"""
+        shapes = {**_flux_shapes(), "distilled_guidance_layer.in_layer.weight": [3072, 64]}
+        self._assert_same_family(shapes, UNKNOWN_FAMILY)
+
+    def test_anima_positive_matches_legacy(self) -> None:
+        """Animaの正例（LLM adapter あり）は両方でanimaになる。"""
+        self._assert_same_family(_anima_shapes(with_adapter=True), "anima")
+
+    def test_anima_without_adapter_is_unknown(self) -> None:
+        """LLM adapterの無いbackboneは両方でunknownになる。"""
+        self._assert_same_family(_anima_shapes(with_adapter=False), UNKNOWN_FAMILY)
+
+    def test_empty_or_none_shapes_are_unknown(self) -> None:
+        """入力が空・Noneなら両方でunknownになる。"""
+        self._assert_same_family({}, UNKNOWN_FAMILY)
+        self._assert_same_family(None, UNKNOWN_FAMILY)
+
+
+class StandardRuleRegistryTest(unittest.TestCase):
+    """標準ルールの登録内容と、fixtureだけで新familyを追加できることを確かめる。"""
+
+    def test_standard_rule_ids_are_unique_and_complete(self) -> None:
+        """標準ルールは重複なく登録され、SD1.5/SDXL/FLUX/Chroma/Animaを含む。"""
+        registry = build_standard_registry()
+        rule_ids = registry.rule_ids
+        self.assertEqual(len(rule_ids), len(set(rule_ids)))
+        self.assertEqual(len(rule_ids), 9)
+        self.assertIn("flux-base-projections", rule_ids)
+        self.assertIn("chroma-distilled-guidance", rule_ids)
+        self.assertIn("anima-backbone-llm-adapter", rule_ids)
+
+    def test_fixture_family_registers_without_editing_standard_rules(self) -> None:
+        """fixtureの新familyを登録しても、標準ルールの判定結果は変わらない。"""
+        registry = build_standard_registry()
+        registry.register(
+            SignatureRule(
+                rule_id="fixture-new-family",
+                family="fixture_new",
+                version=1,
+                clauses=(SignatureClause(r"fixture_new\.weight", (ANY_DIM, 4)),),
+            )
+        )
+        fixture_result = registry.evaluate({"fixture_new.weight": [8, 4]}, _KIND)
+        self.assertEqual(fixture_result.family, "fixture_new")
+        self.assertEqual(registry.evaluate(_flux_shapes(), _KIND).family, "flux")
+        self.assertEqual(registry.evaluate(_sd_shapes(320, 768), _KIND).family, "sd1.5")
+
+
+if __name__ == "__main__":
+    unittest.main()

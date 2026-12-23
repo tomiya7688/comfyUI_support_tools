@@ -55,9 +55,24 @@ Issue #443（Model Family Evidence Registry）の第1段階として、tensor名
 - 実モデルのファイル読込・safetensors の解析・torch の利用はしません。
 - GPU・実モデルを使った確認は行いません（未確認）。
 
+## 段階2（標準の署名ルールと既存判定の回帰）
+
+段階2では、SD1.5 / SDXL / FLUX / Anima の標準署名ルールを `shared/family_standard_rules.py` の宣言データ（`build_standard_registry`）として置きます。既存の `tensor_model_signals.tensor_family_signals` と同じ家族を返すことを、正例・近似負例・競合・未対応変種の fixture で回帰テストします。既存の判定関数と呼び出し元は変更しません。
+
+- SD系: cross-attention（`attn2.to_k` / `to_v`）の出力次元 320 / 640 / 1280 を次元ごとのルールに分け、入力畳み込み（出力 320 チャネル）と組にする。入力次元 768 は SD1.5、2048 は SDXL。
+- FLUX: 画像・テキスト射影と double-stream QKV の shape の組。Chroma 固有の `distilled_guidance_layer` は、`unknown` のルールとして登録し、FLUX と競合させて `unknown` にする。
+- Anima: backbone の固定 shape と LLM adapter の shape の組。LLM adapter が無ければ一致せず `unknown` になる。
+
+既存判定との差分（本段階で1ルールの clause として表せない条件）は次のとおりです。
+
+- 入力畳み込みのチャネル数は既存の {4, 8, 9} の集合ではなく任意として照合する（集合を1つの clause で表せないため）。このため、チャネル数だけが異なる近似例は標準ルールだけでは `sd1.5` / `sdxl` になり得る（未移行）。
+- 入力畳み込みと cross-attention の接頭辞が一致することは確認しない（clause は独立に照合する）。
+- Chroma の distilled guidance は、既存では任意の shape のキーで判定するが、本段階では 2 次元の `.weight` に限る。
+- LoRA（`lora_down` / `lora_A` の対）の判定は未移行。判定文言（reason）も既存とは異なる。
+
 ## 残作業（移行手順）
 
-1. 既存の `tensor_model_signals.py` の判定（SD/SDXL の UNet cross-attention、FLUX、Anima、transformer prefix）を `SignatureRule` の標準データへ写し、既存判定と同じ結果になる回帰テストを先に作る。
+1. 標準ルールは段階2で作成済み。上記の差分（入力チャネルの集合、接頭辞の一致、LoRA の対判定）を標準データで縮めてから、既存判定の呼び出し元を移す。
 2. `SignatureRuleRegistry` を `model_family_registry` の detector としてラップし、`model_identity.py` の `classify_model` から登録して使う。判定文言と解決順序は従来どおり維持する。
 3. 既存の `tensor_model_signals.py` の固定値・条件分岐を段階的に削除する（呼び出し元が全て移行してから）。
 4. 量子化・変換済みの変種、architecture version、adapter target modules、text encoder 互換性を、新しい `SignatureRule` のデータとして順に追加する。
@@ -66,3 +81,4 @@ Issue #443（Model Family Evidence Registry）の第1段階として、tensor名
 ## テスト
 
 - `tests/test_family_signature_rules.py`: clause・rule の生成時検証、正例・near-match の負例・曖昧例の照合、未対応変種の unknown 化、競合の unknown 化、種別適用、重複 rule_id の拒否、fixture のみによる新 family の登録。
+- `tests/test_family_standard_rules.py`（段階2）: 既存判定（`tensor_family_signals`）との回帰（SD1.5 / SDXL / FLUX / Chroma / Anima の正例・近似負例・競合・未対応）、標準ルールの一意性、fixture のみによる新 family の追加。

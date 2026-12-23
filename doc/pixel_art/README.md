@@ -15,6 +15,7 @@ Pixel Art Creator（Issue #377）の共通基盤のうち、決定的に動く�
 | グリッド決定と縮約（セル代表色） | 実装済み |
 | 色数制限の量子化（メディアンカット） | 実装済み |
 | Pillow の読込・変換アダプタ | 実装済み（`shared/pixel_art_image_io.py`） |
+| Image to Pixel Art 第1段階（#373）: 構造保持の縮約（ブロック平均・代表色） | 実装済み（[詳細](image_to_pixel_art.md)） |
 | 生成モデル呼び出し（#372/#373） | 範囲外 |
 | UI・Application 化・プレビュー・書き出し | 範囲外 |
 | monochrome・custom palette・palette import/export | 範囲外（後続） |

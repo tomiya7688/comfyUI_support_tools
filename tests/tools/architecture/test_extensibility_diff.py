@@ -58,13 +58,7 @@ class ParseAddedLinesTests(unittest.TestCase):
     # }
     def test_deleted_lines_do_not_shift_numbers(self):
         diff_text = (
-            "--- a/scripts/x.py\n"
-            "+++ b/scripts/x.py\n"
-            "@@ -1,3 +1,2 @@\n"
-            "-old1\n"
-            "-old2\n"
-            " keep\n"
-            "+new\n"
+            "--- a/scripts/x.py\n+++ b/scripts/x.py\n@@ -1,3 +1,2 @@\n-old1\n-old2\n keep\n+new\n"
         )
         added = extensibility_diff.parse_added_lines(diff_text)
         self.assertEqual(added, {"scripts/x.py": {2}})
@@ -93,13 +87,7 @@ class ParseAddedLinesTests(unittest.TestCase):
     # 戻り値: [ なし ]
     # }
     def test_deleted_file_is_not_listed(self):
-        diff_text = (
-            "--- a/scripts/gone.py\n"
-            "+++ /dev/null\n"
-            "@@ -1,2 +0,0 @@\n"
-            "-a = 1\n"
-            "-b = 2\n"
-        )
+        diff_text = "--- a/scripts/gone.py\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a = 1\n-b = 2\n"
         self.assertEqual(extensibility_diff.parse_added_lines(diff_text), {})
 
 
@@ -155,12 +143,7 @@ class EvaluateDiffTests(unittest.TestCase):
     # }
     def test_syntax_error_blocks_when_file_touched(self):
         source = "def broken(:\n"
-        diff_text = (
-            "--- a/scripts/bad.py\n"
-            "+++ b/scripts/bad.py\n"
-            "@@ -0,0 +1,1 @@\n"
-            "+def broken(:\n"
-        )
+        diff_text = "--- a/scripts/bad.py\n+++ b/scripts/bad.py\n@@ -0,0 +1,1 @@\n+def broken(:\n"
         blocking, _ = _scan_and_diff("scripts/bad.py", source, diff_text)
         self.assertEqual([item.rule for item in blocking], ["XQG000"])
 
@@ -172,12 +155,7 @@ class EvaluateDiffTests(unittest.TestCase):
     # }
     def test_large_file_touched_requires_audit(self):
         source = "x = 1\n" * 1001
-        diff_text = (
-            "--- a/scripts/big.py\n"
-            "+++ b/scripts/big.py\n"
-            "@@ -1,0 +1,1 @@\n"
-            "+x = 1\n"
-        )
+        diff_text = "--- a/scripts/big.py\n+++ b/scripts/big.py\n@@ -1,0 +1,1 @@\n+x = 1\n"
         blocking, audit = _scan_and_diff("scripts/big.py", source, diff_text)
         self.assertEqual(blocking, [])
         self.assertEqual([item.rule for item in audit], ["XQG301"])
@@ -190,12 +168,7 @@ class EvaluateDiffTests(unittest.TestCase):
     # }
     def test_large_file_untouched_is_not_audited(self):
         source = "x = 1\n" * 1001
-        diff_text = (
-            "--- a/scripts/other.py\n"
-            "+++ b/scripts/other.py\n"
-            "@@ -0,0 +1,1 @@\n"
-            "+y = 2\n"
-        )
+        diff_text = "--- a/scripts/other.py\n+++ b/scripts/other.py\n@@ -0,0 +1,1 @@\n+y = 2\n"
         _, audit = _scan_and_diff("scripts/big.py", source, diff_text)
         self.assertEqual(audit, [])
 
@@ -216,7 +189,9 @@ class BuildDiffReportTests(unittest.TestCase):
         passed = extensibility_diff.build_diff_report([], [audit_item])
         self.assertTrue(passed["ok"])
         self.assertEqual(passed["audit_count"], 1)
-        block_item = extensibility_check.Finding("scripts/tabs/t.py", 3, "XQG201", "UI層で subprocess.run を直接呼出し")
+        block_item = extensibility_check.Finding(
+            "scripts/tabs/t.py", 3, "XQG201", "UI層で subprocess.run を直接呼出し"
+        )
         failed = extensibility_diff.build_diff_report([block_item], [])
         self.assertFalse(failed["ok"])
         self.assertEqual(failed["blocking_count"], 1)

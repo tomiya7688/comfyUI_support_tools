@@ -88,6 +88,35 @@ Explicitly **not** done in stage 1 (remaining work):
 - The scan covers only `scripts/` (the same default scope as `app_boundary_check.py`).
 - The size check looks only at overall size. Whether responsibilities are mixed is judged by human review.
 
+## Stage 2: Diff evaluation (pure logic)
+
+Stage 2 adds pure logic that applies the whole-tree findings to the **lines added in a diff**. The logic lives in `tools/architecture/extensibility_diff.py`. It does not run git, rewrite files, or connect to CI.
+
+Implemented in stage 2:
+
+- `parse_added_lines`: extracts, for each target path, the added line numbers (line numbers in the new file) from the full unified diff text. Deleted lines do not advance the line number, and content inside a hunk that looks like `+++` is not treated as a header.
+- `evaluate_diff`: splits findings into two groups.
+  - Blocking: XQG101, XQG102, and XQG201 are blocking only when detected on an added line. XQG000 is blocking when the file is touched.
+  - Audit required: XQG301 is listed when at least one line is added to the file. It does not fail the check.
+- `build_diff_report`: summarizes the blocking count, the counts per rule, and the audit-required items. `ok` is true only when nothing is blocking.
+- Unit tests in `tests/tools/architecture/test_extensibility_diff.py` (the diff text is a string fixture).
+
+Policy:
+
+- A diff that does not change the line of an existing violation is not blocked. The check uses a match with added lines, not the baseline counts.
+- Findings in files the diff does not touch are neither blocking nor audit items.
+
+Out of scope for stage 2 (remaining work):
+
+- Obtaining `git diff` and wiring it into the CLI, and connecting to `completion_gate.py` and CI.
+- The diff check for XQG302 (class size). `Finding` has no class end line, so a check that carries end lines is needed.
+- Detection of EXT006, EXT009, and EXT010, assigning owner Issues, and tests with a fake extension.
+
+Known limitations (stage 2):
+
+- A violation is reported at the start line of the detection. Adding one item to a multi-line fixed list does not make the start line an added line, so XQG101 does not block.
+- XQG301 covers the whole file once any line in it is touched. The size of the addition is not considered.
+
 ## Related
 
 - [Coding Standards](../../coding-standards.md) (the canonical source for extensibility rules EXT001–EXT010)

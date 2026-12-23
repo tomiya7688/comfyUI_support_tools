@@ -31,13 +31,25 @@ from comfyui_support_tools.shared.face_style_retouch.edit_scope import (
     resolve_face_edit,
 )
 from comfyui_support_tools.shared.face_style_retouch.instruction_plan import (
-    FaceStyleInstruction,
     build_face_style_instruction,
     verify_face_style_instruction,
 )
 from comfyui_support_tools.shared.face_style_retouch.style_target import FaceStyleTarget
 
 
+# {
+#   責務: [_line_edit: 線だけモードで標準の保持方針を持つ編集範囲をテスト用に作る]
+#   処理: [
+#     1: thin_line と強さ 0.5 の顔スタイル対象を作る
+#     2: 線だけモード・メイン顔・標準の保持方針で編集範囲を解決する
+#   ]
+#   引数: [
+#     overrides: FaceStyleTarget へ渡す追加の上書き値
+#   ]
+#   戻り値: [
+#     ResolvedFaceEdit: 解決済みの顔編集範囲
+#   ]
+# }
 def _line_edit(**overrides: object) -> ResolvedFaceEdit:
     """線だけのモードで、標準の保持方針の編集範囲を作る（テスト用）。"""
     target = FaceStyleTarget(line_style="thin_line", stylization_strength=0.5, **overrides)
@@ -116,7 +128,9 @@ class InstructionPlanTests(unittest.TestCase):
     # }
     def test_built_instruction_verifies_clean(self) -> None:
         edit = _line_edit()
-        self.assertEqual(verify_face_style_instruction(build_face_style_instruction(edit), edit), ())
+        self.assertEqual(
+            verify_face_style_instruction(build_face_style_instruction(edit), edit), ()
+        )
 
     # {
     #   責務: [test_verify_reports_axis_problems: 変更軸の欠落・余分・値の不一致を検出することを確認する]
@@ -135,7 +149,9 @@ class InstructionPlanTests(unittest.TestCase):
         unexpected = replace(good, axis_values=good.axis_values + (("medium", "ink_like"),))
         self.assertIn("axis_unexpected:medium", verify_face_style_instruction(unexpected, edit))
         mismatch = replace(good, axis_values=(("line_style", "thick_line"),))
-        self.assertIn("axis_value_mismatch:line_style", verify_face_style_instruction(mismatch, edit))
+        self.assertIn(
+            "axis_value_mismatch:line_style", verify_face_style_instruction(mismatch, edit)
+        )
 
     # {
     #   責務: [test_verify_reports_keep_problems: 保持項目の欠落・本文の語句欠落を検出することを確認する]
@@ -221,7 +237,9 @@ class CandidatePlanTests(unittest.TestCase):
     #   戻り値: []
     # }
     def test_tiers_grow_in_order(self) -> None:
-        plans = [plan_candidates(t) for t in (TIER_FAST, TIER_STANDARD, TIER_QUALITY, TIER_OVERNIGHT)]
+        plans = [
+            plan_candidates(t) for t in (TIER_FAST, TIER_STANDARD, TIER_QUALITY, TIER_OVERNIGHT)
+        ]
         totals = [plan.total_candidates for plan in plans]
         repairs = [plan.repair_rounds for plan in plans]
         self.assertEqual(totals, sorted(totals))

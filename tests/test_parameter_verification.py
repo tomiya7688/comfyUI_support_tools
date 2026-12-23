@@ -29,10 +29,16 @@ from src.comfyui_support_tools.shared.resolved_parameter_set import (
 # }
 def _sample_registry() -> ParameterRegistry:
     registry = ParameterRegistry()
-    registry = registry.register(NumericRangeSpec(name="cfg", minimum=1.0, maximum=20.0, default=7.0))
+    registry = registry.register(
+        NumericRangeSpec(name="cfg", minimum=1.0, maximum=20.0, default=7.0)
+    )
     registry = registry.register(IntegerRangeSpec(name="steps", minimum=1, maximum=100, default=20))
-    registry = registry.register(ChoiceSpec(name="sampler", choices=("euler", "dpm"), default="euler"))
-    registry = registry.register(CandidateSpec(name="resolution", candidates=((512, 512), (768, 768))))
+    registry = registry.register(
+        ChoiceSpec(name="sampler", choices=("euler", "dpm"), default="euler")
+    )
+    registry = registry.register(
+        CandidateSpec(name="resolution", candidates=((512, 512), (768, 768)))
+    )
     registry = registry.register(FixedSpec(name="vendor.mode", value="fast"))
     return registry
 
@@ -47,6 +53,11 @@ def _set(items: list[tuple[str, ParameterValue]]) -> ResolvedParameterSet:
     return ResolvedParameterSet(items=tuple(items))
 
 
+# {
+#   責務: [ResolutionOrderTest: 解決順が登録順と一致することを検証する]
+#   フィールド: []
+#   処理: [1: 登録簿の解決順が登録順と一致するかを確かめる]
+# }
 class ResolutionOrderTest(unittest.TestCase):
     # {
     #   責務: [test_order_is_registration_order: 解決順が登録順のままであることを確かめる]
@@ -77,6 +88,11 @@ class ResolutionOrderTest(unittest.TestCase):
         )
 
 
+# {
+#   責務: [ResolveVerifiedTest: 検証付きの解決が正しい設定と不正な設定を扱うことを検証する]
+#   フィールド: []
+#   処理: [1: 正しい設定の解決と不正な設定の拒否を確かめる]
+# }
 class ResolveVerifiedTest(unittest.TestCase):
     # {
     #   責務: [test_valid_configuration_is_resolved_and_verified: 正しい設定が解決され、既存の resolve_all と同じ値になることを確かめる]
@@ -107,6 +123,11 @@ class ResolveVerifiedTest(unittest.TestCase):
         self.assertEqual(resolved.get("resolution").value, (768, 768))
 
 
+# {
+#   責務: [VerifyResolvedSetTest: 確定値の組の検証（欠落・型・範囲・由来）を検証する]
+#   フィールド: []
+#   処理: [1: 欠落、種類の不一致、範囲外、未知の由来が拒否されるかを確かめる]
+# }
 class VerifyResolvedSetTest(unittest.TestCase):
     # {
     #   責務: [test_missing_name_is_rejected: 登録されている名前の確定値が欠けている場合に拒否されることを確かめる]
@@ -143,7 +164,9 @@ class VerifyResolvedSetTest(unittest.TestCase):
     #   戻り値: [None: 検証は assert で行う]
     # }
     def test_kind_mismatch_is_rejected(self) -> None:
-        registry = ParameterRegistry(specs=(IntegerRangeSpec(name="steps", minimum=1, maximum=10, default=5),))
+        registry = ParameterRegistry(
+            specs=(IntegerRangeSpec(name="steps", minimum=1, maximum=10, default=5),)
+        )
         resolved = _set([("steps", ParameterValue(value=5, kind="number", source="default"))])
         with self.assertRaisesRegex(ValueError, "種類"):
             verify_resolved_set(registry, resolved)
@@ -155,8 +178,12 @@ class VerifyResolvedSetTest(unittest.TestCase):
     #   戻り値: [None: 検証は assert で行う]
     # }
     def test_out_of_range_value_is_rejected(self) -> None:
-        registry = ParameterRegistry(specs=(IntegerRangeSpec(name="steps", minimum=1, maximum=10, default=5),))
-        resolved = _set([("steps", ParameterValue(value=50, kind="integer", source="configuration"))])
+        registry = ParameterRegistry(
+            specs=(IntegerRangeSpec(name="steps", minimum=1, maximum=10, default=5),)
+        )
+        resolved = _set(
+            [("steps", ParameterValue(value=50, kind="integer", source="configuration"))]
+        )
         with self.assertRaisesRegex(ValueError, "無効"):
             verify_resolved_set(registry, resolved)
 
@@ -167,8 +194,12 @@ class VerifyResolvedSetTest(unittest.TestCase):
     #   戻り値: [None: 検証は assert で行う]
     # }
     def test_unknown_source_is_rejected(self) -> None:
-        registry = ParameterRegistry(specs=(ChoiceSpec(name="sampler", choices=("euler",), default="euler"),))
-        resolved = _set([("sampler", ParameterValue(value="euler", kind="choice", source="unknown"))])
+        registry = ParameterRegistry(
+            specs=(ChoiceSpec(name="sampler", choices=("euler",), default="euler"),)
+        )
+        resolved = _set(
+            [("sampler", ParameterValue(value="euler", kind="choice", source="unknown"))]
+        )
         with self.assertRaisesRegex(ValueError, "由来"):
             verify_resolved_set(registry, resolved)
 
@@ -187,7 +218,9 @@ class VerifyResolvedSetTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "無効"):
             verify_resolved_set(
                 registry,
-                _set([("vendor.flag", ParameterValue(value=False, kind="choice", source="default"))]),
+                _set(
+                    [("vendor.flag", ParameterValue(value=False, kind="choice", source="default"))]
+                ),
             )
 
 

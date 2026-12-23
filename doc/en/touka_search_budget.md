@@ -39,7 +39,7 @@ The Top-N metrics (`top1_quality`, `top3_good_rate`, `top5_good_rate`, `best_of_
 | `input_key` | str | Key identifying the same input (the unit for comparing search settings) |
 | `input_difficulty` | float | Estimated input difficulty, 0.0 to 1.0 |
 | `generator` / `backend` | str | Generator and backend used. Empty values are not allowed |
-| `parameters` | dict | Search parameters. Normalized internally to name-sorted pairs and immutable |
+| `parameters` | dict | Search parameters. Normalized internally to name-sorted pairs and immutable. Values must be numbers, strings, bools, None, or tuples of these; mutable values such as list or dict are rejected |
 | `candidate_count` / `iterations` | int | Number of candidates and refinement iterations. Zero or more |
 | `top1_quality` / `best_of_n_quality` | float | Top-1 quality and best quality among N candidates. Finite numbers |
 | `top3_good_rate` / `top5_good_rate` | float | Rate of including a good result. 0.0 to 1.0 |
@@ -47,7 +47,7 @@ The Top-N metrics (`top1_quality`, `top3_good_rate`, `top5_good_rate`, `best_of_
 | `runtime_seconds` / `vram_mb` | float | Runtime and peak VRAM. Zero or more |
 | `iteration_gains` | tuple[float] | Quality gain per refinement iteration (in iteration order) |
 
-Values out of range, empty identifiers, and non-finite numbers raise `ValueError`.
+Values out of range, empty identifiers, non-finite numbers (including NaN and infinity in `iteration_gains`), and mutable parameter values raise `ValueError`.
 
 ## Append and aggregation
 

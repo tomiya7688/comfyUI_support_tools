@@ -37,6 +37,23 @@ def check_unit_interval(name: str, value: Any) -> float:
 
 
 # {
+#   責務: [_check_immutable_value: 探索パラメータの値が変更不可な型だけで構成されているか確認する]
+#   処理: [1: None・bool・数・文字列ならそのまま通す, 2: tupleなら中身を再帰的に確認する, 3: それ以外（list・dict・setなど）は拒否する]
+#   引数: [name: 検査対象の名前（エラー文に使う）, value: 検査する値]
+#   戻り値: []
+#   エラー: [ValueError: list・dict・set など変更可能な値を含む]
+# }
+def _check_immutable_value(name: str, value: Any) -> None:
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return
+    if isinstance(value, tuple):
+        for item in value:
+            _check_immutable_value(name, item)
+        return
+    raise ValueError(f"{name} は変更できない値（数・文字列・tuple）にしてください: {value!r}")
+
+
+# {
 #   責務: [EvaluationRecord: 1回の探索実行の評価結果を不変の値として保持する]
 #   フィールド: [
 #     record_id: 記録の識別子（履歴内で一意）
@@ -78,16 +95,19 @@ class EvaluationRecord:
 
     # {
     #   責務: [__post_init__: 生成時に値の型と範囲を検査し、parametersを名前順の組に正規化する]
-    #   処理: [1: parametersがdictなら名前順の組へ変換する, 2: 文字列項目の空を確認する, 3: 数値項目の範囲を確認する]
+    #   処理: [1: parametersがdictなら名前順の組へ変換する, 2: パラメータ値が変更不可な型か確認する, 3: 文字列項目の空を確認する, 4: 数値項目の範囲と有限性を確認する, 5: iteration_gainsをfloatの組にして有限性を確認する]
     #   引数: []
     #   戻り値: []
-    #   エラー: [ValueError: 空の識別子、範囲外の数値、負の件数]
-    #   副作用: [parametersを正規化した値で置き換える（frozenの初期化中のみ）]
+    #   エラー: [ValueError: 空の識別子、範囲外の数値、負の件数、変更可能なパラメータ値、有限でない数]
+    #   副作用: [parametersとiteration_gainsを検査・正規化した値で置き換える（frozenの初期化中のみ）]
     # }
     def __post_init__(self) -> None:
         if isinstance(self.parameters, Mapping):
             normalized = tuple(sorted((str(k), v) for k, v in self.parameters.items()))
             object.__setattr__(self, "parameters", normalized)
+        # 保存後に呼び出し側が値を変えても履歴が変わらないよう、変更可能な値は拒否する
+        for key, value in self.parameters:
+            _check_immutable_value(f"parameters[{key}]", value)
         for name in ("record_id", "input_key", "generator", "backend"):
             if not str(getattr(self, name)).strip():
                 raise ValueError(f"{name} は空にできません")
@@ -101,7 +121,10 @@ class EvaluationRecord:
         for name in ("top1_quality", "best_of_n_quality", "runtime_seconds", "vram_mb"):
             if not math.isfinite(float(getattr(self, name))):
                 raise ValueError(f"{name} は有限の数にしてください")
-        object.__setattr__(self, "iteration_gains", tuple(float(v) for v in self.iteration_gains))
+        gains = tuple(float(v) for v in self.iteration_gains)
+        if not all(math.isfinite(gain) for gain in gains):
+            raise ValueError("iteration_gains は有限の数にしてください")
+        object.__setattr__(self, "iteration_gains", gains)
 
     # {
     #   責務: [parameter: 探索パラメータの値を名前で取り出す]

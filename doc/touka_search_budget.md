@@ -31,7 +31,7 @@ Top-N 指標（`top1_quality` `top3_good_rate` `top5_good_rate` `best_of_n_quali
 | `input_key` | str | 同一入力を識別するキー（探索設定比較の単位） |
 | `input_difficulty` | float | 推定入力難易度。0.0〜1.0 |
 | `generator` / `backend` | str | 使用した generator と backend。空は不可 |
-| `parameters` | dict | 探索パラメータ。内部では名前順の組に正規化し、変更不可 |
+| `parameters` | dict | 探索パラメータ。内部では名前順の組に正規化し、変更不可。値は数・文字列・bool・None・それらの tuple に限り、list・dict など変更可能な値は拒否 |
 | `candidate_count` / `iterations` | int | 候補数と refinement の反復回数。0 以上 |
 | `top1_quality` / `best_of_n_quality` | float | Top-1 品質と N 候補の最良品質。有限の数 |
 | `top3_good_rate` / `top5_good_rate` | float | 良好な結果を含んだ割合。0.0〜1.0 |
@@ -39,7 +39,7 @@ Top-N 指標（`top1_quality` `top3_good_rate` `top5_good_rate` `best_of_n_quali
 | `runtime_seconds` / `vram_mb` | float | 実行時間と最大 VRAM。0 以上 |
 | `iteration_gains` | tuple[float] | 反復ごとの品質改善量（反復順） |
 
-範囲外の値・空の識別子・有限でない数は `ValueError` になります。
+範囲外の値・空の識別子・有限でない数（`iteration_gains` の NaN・無限大を含む）・変更可能なパラメータ値は `ValueError` になります。
 
 ## 追記と集計
 

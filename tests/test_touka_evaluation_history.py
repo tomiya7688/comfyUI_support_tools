@@ -97,6 +97,32 @@ class EvaluationHistoryTests(unittest.TestCase):
             make_record(top1_quality=float("nan"))
 
     # {
+    #   責務: [test_mutable_parameter_values_are_rejected: 可変な探索パラメータ値を拒否し、保存済みの記録が外から変わらないことを検証する]
+    #   処理: [1: list値を含むparametersで記録を作ろうとする, 2: ValueErrorになるか確認する, 3: tuple値は受け入れて変更不可のままか確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_mutable_parameter_values_are_rejected(self):
+        with self.assertRaises(ValueError):
+            make_record(parameters={"tags": ["a"]})
+        with self.assertRaises(ValueError):
+            make_record(parameters={"opts": {"x": 1}})
+        record = make_record(parameters={"sizes": (512, 768)})
+        self.assertEqual(record.parameter("sizes"), (512, 768))
+
+    # {
+    #   責務: [test_non_finite_iteration_gains_are_rejected: 有限でない反復改善量を拒否することを検証する]
+    #   処理: [1: NaN・正の無限大・負の無限大を含むiteration_gainsで記録を作ろうとする, 2: いずれもValueErrorになるか確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_non_finite_iteration_gains_are_rejected(self):
+        for gain in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(gain=gain):
+                with self.assertRaises(ValueError):
+                    make_record(iteration_gains=(0.1, gain))
+
+    # {
     #   責務: [test_dict_round_trip_keeps_records: 保存用の辞書へ変換して復元しても記録が変わらないことを検証する]
     #   処理: [1: 記録を追記して辞書の列にする, 2: 辞書の列から履歴を復元する, 3: 復元前後の記録が等しいか確認する]
     #   引数: [self: テストcase]

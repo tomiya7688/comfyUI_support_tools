@@ -261,6 +261,54 @@ class SuggestRetrainingTest(unittest.TestCase):
         self.assertEqual(over[RetrainKnob.STEPS_EPOCHS], "ステップ数を減らす")
         self.assertEqual(under[RetrainKnob.STEPS_EPOCHS], "ステップ数を増やす")
 
+    # {
+    #   責務: [学習不足と破綻が同時に出た時、学習率の逆向きの助言が両方残り理由が対応することを確かめる]
+    #   処理: [1: 汎用の測定結果を判定する, 2: 学習率の候補を取り出す, 3: 助言と理由の対応を検証する]
+    #   引数: [なし]
+    #   戻り値: [なし]
+    # }
+    def test_opposite_learning_rate_advice_is_kept_separate(self):
+        scores = _all_pass("general")
+        scores["underfit"] = 0.9
+        scores["artifact_frequency"] = 0.9
+        summary = evaluate_validation("general", "full", scores)
+        rates = [s for s in summary.suggestions if s.knob is RetrainKnob.LEARNING_RATE]
+        self.assertEqual(len(rates), 2)
+        by_advice = {s.advice: s.reasons for s in rates}
+        self.assertEqual(by_advice["学習率を上げる"], (FailureReason.UNDERFIT,))
+        self.assertEqual(by_advice["学習率を下げる"], (FailureReason.ARTIFACT,))
+
+    # {
+    #   責務: [画風が弱いと内容が失われるが同時に出た時、alpha の逆向きの助言が消えないことを確かめる]
+    #   処理: [1: 失敗理由から候補を作る, 2: alpha の候補を取り出す, 3: 助言と理由の対応を検証する]
+    #   引数: [なし]
+    #   戻り値: [なし]
+    # }
+    def test_style_and_content_alpha_advice_both_kept(self):
+        suggestions = suggest_retraining((FailureReason.STYLE_TOO_WEAK, FailureReason.CONTENT_LOST))
+        alpha = [s for s in suggestions if s.knob is RetrainKnob.RANK_ALPHA]
+        self.assertEqual(
+            [(s.advice, s.reasons) for s in alpha],
+            [
+                ("alpha を上げるか rank を上げる", (FailureReason.STYLE_TOO_WEAK,)),
+                ("alpha を下げて元の内容を残す", (FailureReason.CONTENT_LOST,)),
+            ],
+        )
+
+    # {
+    #   責務: [同じ向きの助言は従来どおり1件にまとまり、結果が毎回同じになることを確かめる]
+    #   処理: [1: 同じ失敗理由の組で2回作る, 2: 結果が一致することと、正則化の助言が1件にまとまることを検証する]
+    #   引数: [なし]
+    #   戻り値: [なし]
+    # }
+    def test_same_direction_is_merged_and_deterministic(self):
+        failures = (FailureReason.OVERFIT, FailureReason.ARTIFACT, FailureReason.UNDERFIT)
+        first = suggest_retraining(failures)
+        self.assertEqual(first, suggest_retraining(failures))
+        regularization = [s for s in first if s.knob is RetrainKnob.REGULARIZATION]
+        self.assertEqual(len(regularization), 1)
+        self.assertEqual(regularization[0].reasons, (FailureReason.OVERFIT, FailureReason.ARTIFACT))
+
 
 # {
 #   責務: [SummaryToDictTest: 要約の JSON 変換を確かめる]

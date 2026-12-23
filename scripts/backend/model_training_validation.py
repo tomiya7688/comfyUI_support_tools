@@ -56,6 +56,16 @@ class RetrainKnob(str, Enum):
 
 
 # {
+#   責務: [AdviceDirection: 助言が設定を増やす・減らす向きを表す列挙（逆向きの助言を混ぜないために使う）]
+#   フィールド: [up: 設定を上げる・増やす・強める, down: 設定を下げる・減らす, neutral: 向きを持たない（選び方・書き方など）]
+# }
+class AdviceDirection(str, Enum):
+    UP = "up"
+    DOWN = "down"
+    NEUTRAL = "neutral"
+
+
+# {
 #   責務: [MetricSpec: 検証指標1つの定義（表示名・向き・合格の境界・失敗理由）を保持する不変のデータ]
 #   フィールド: [key: 指標の識別子, label: 表示名, higher_is_better: 値が大きいほど良いか, threshold: 合格の境界（0〜1）, failure: 基準を外れた時の失敗理由]
 # }
@@ -147,63 +157,79 @@ VALIDATION_PRESETS: dict[str, tuple[MetricSpec, ...]] = {
     ),
 }
 
-# 失敗理由ごとの再学習候補（設定の種類と助言）。同じ設定は1件にまとめて提示する。
-FAILURE_RULES: dict[FailureReason, tuple[tuple[RetrainKnob, str], ...]] = {
+# 失敗理由ごとの再学習候補（設定の種類・助言・助言の向き）。同じ設定でも向きが逆の助言は分けて提示する。
+FAILURE_RULES: dict[FailureReason, tuple[tuple[RetrainKnob, str, AdviceDirection], ...]] = {
     FailureReason.IDENTITY_DRIFT: (
-        (RetrainKnob.DATASET_SUBSET, "同一性の高い画像を選び直す"),
-        (RetrainKnob.DUPLICATE_REMOVAL, "近い重複画像を除き、特定の構図への偏りを減らす"),
+        (RetrainKnob.DATASET_SUBSET, "同一性の高い画像を選び直す", AdviceDirection.NEUTRAL),
+        (
+            RetrainKnob.DUPLICATE_REMOVAL,
+            "近い重複画像を除き、特定の構図への偏りを減らす",
+            AdviceDirection.NEUTRAL,
+        ),
     ),
     FailureReason.OUTFIT_NOT_FOLLOWED: (
-        (RetrainKnob.CAPTION_POLICY, "衣装のタグを毎回キャプションに明示する"),
-        (RetrainKnob.DATASET_SUBSET, "衣装の違う画像を増やす"),
+        (
+            RetrainKnob.CAPTION_POLICY,
+            "衣装のタグを毎回キャプションに明示する",
+            AdviceDirection.NEUTRAL,
+        ),
+        (RetrainKnob.DATASET_SUBSET, "衣装の違う画像を増やす", AdviceDirection.NEUTRAL),
     ),
     FailureReason.POSE_COLLAPSE: (
-        (RetrainKnob.SYNTHETIC_EXPANSION, "ポーズの違う画像で拡張する"),
-        (RetrainKnob.DATASET_SUBSET, "ポーズの偏った画像を減らす"),
+        (RetrainKnob.SYNTHETIC_EXPANSION, "ポーズの違う画像で拡張する", AdviceDirection.NEUTRAL),
+        (RetrainKnob.DATASET_SUBSET, "ポーズの偏った画像を減らす", AdviceDirection.NEUTRAL),
     ),
     FailureReason.EXPRESSION_FLAT: (
-        (RetrainKnob.DATASET_SUBSET, "表情の違う画像を増やす"),
-        (RetrainKnob.CAPTION_POLICY, "表情のタグを明示する"),
+        (RetrainKnob.DATASET_SUBSET, "表情の違う画像を増やす", AdviceDirection.NEUTRAL),
+        (RetrainKnob.CAPTION_POLICY, "表情のタグを明示する", AdviceDirection.NEUTRAL),
     ),
     FailureReason.BACKGROUND_LEAK: (
-        (RetrainKnob.CAPTION_POLICY, "背景のタグを明示し、対象と分けて書く"),
-        (RetrainKnob.DUPLICATE_REMOVAL, "同じ背景の画像の重複を除く"),
+        (
+            RetrainKnob.CAPTION_POLICY,
+            "背景のタグを明示し、対象と分けて書く",
+            AdviceDirection.NEUTRAL,
+        ),
+        (RetrainKnob.DUPLICATE_REMOVAL, "同じ背景の画像の重複を除く", AdviceDirection.NEUTRAL),
     ),
     FailureReason.STYLE_TOO_WEAK: (
-        (RetrainKnob.RANK_ALPHA, "alpha を上げるか rank を上げる"),
-        (RetrainKnob.STEPS_EPOCHS, "ステップ数を増やす"),
+        (RetrainKnob.RANK_ALPHA, "alpha を上げるか rank を上げる", AdviceDirection.UP),
+        (RetrainKnob.STEPS_EPOCHS, "ステップ数を増やす", AdviceDirection.UP),
     ),
     FailureReason.CONTENT_LOST: (
-        (RetrainKnob.RANK_ALPHA, "alpha を下げて元の内容を残す"),
-        (RetrainKnob.REGULARIZATION, "正則化の画像を加える"),
+        (RetrainKnob.RANK_ALPHA, "alpha を下げて元の内容を残す", AdviceDirection.DOWN),
+        (RetrainKnob.REGULARIZATION, "正則化の画像を加える", AdviceDirection.NEUTRAL),
     ),
     FailureReason.PROMPT_IGNORED: (
-        (RetrainKnob.CAPTION_POLICY, "キャプションの書き方をプロンプトの語彙に揃える"),
+        (
+            RetrainKnob.CAPTION_POLICY,
+            "キャプションの書き方をプロンプトの語彙に揃える",
+            AdviceDirection.NEUTRAL,
+        ),
     ),
     FailureReason.VIEWPOINT_COLLAPSE: (
-        (RetrainKnob.SYNTHETIC_EXPANSION, "視点の違う画像で拡張する"),
-        (RetrainKnob.DATASET_SUBSET, "視点の偏った画像を減らす"),
+        (RetrainKnob.SYNTHETIC_EXPANSION, "視点の違う画像で拡張する", AdviceDirection.NEUTRAL),
+        (RetrainKnob.DATASET_SUBSET, "視点の偏った画像を減らす", AdviceDirection.NEUTRAL),
     ),
     FailureReason.SHAPE_DRIFT: (
-        (RetrainKnob.DATASET_SUBSET, "形状のはっきりした画像を選ぶ"),
-        (RetrainKnob.SYNTHETIC_EXPANSION, "形状の違う画像で補う"),
+        (RetrainKnob.DATASET_SUBSET, "形状のはっきりした画像を選ぶ", AdviceDirection.NEUTRAL),
+        (RetrainKnob.SYNTHETIC_EXPANSION, "形状の違う画像で補う", AdviceDirection.NEUTRAL),
     ),
     FailureReason.CONTEXT_DEPENDENCE: (
-        (RetrainKnob.CAPTION_POLICY, "文脈のタグを分けて書く"),
-        (RetrainKnob.DATASET_SUBSET, "文脈の違う画像を増やす"),
+        (RetrainKnob.CAPTION_POLICY, "文脈のタグを分けて書く", AdviceDirection.NEUTRAL),
+        (RetrainKnob.DATASET_SUBSET, "文脈の違う画像を増やす", AdviceDirection.NEUTRAL),
     ),
     FailureReason.OVERFIT: (
-        (RetrainKnob.STEPS_EPOCHS, "ステップ数を減らす"),
-        (RetrainKnob.RANK_ALPHA, "rank を下げる"),
-        (RetrainKnob.REGULARIZATION, "正則化を強める"),
+        (RetrainKnob.STEPS_EPOCHS, "ステップ数を減らす", AdviceDirection.DOWN),
+        (RetrainKnob.RANK_ALPHA, "rank を下げる", AdviceDirection.DOWN),
+        (RetrainKnob.REGULARIZATION, "正則化を強める", AdviceDirection.UP),
     ),
     FailureReason.UNDERFIT: (
-        (RetrainKnob.STEPS_EPOCHS, "ステップ数を増やす"),
-        (RetrainKnob.LEARNING_RATE, "学習率を上げる"),
+        (RetrainKnob.STEPS_EPOCHS, "ステップ数を増やす", AdviceDirection.UP),
+        (RetrainKnob.LEARNING_RATE, "学習率を上げる", AdviceDirection.UP),
     ),
     FailureReason.ARTIFACT: (
-        (RetrainKnob.LEARNING_RATE, "学習率を下げる"),
-        (RetrainKnob.REGULARIZATION, "正則化を加える"),
+        (RetrainKnob.LEARNING_RATE, "学習率を下げる", AdviceDirection.DOWN),
+        (RetrainKnob.REGULARIZATION, "正則化を加える", AdviceDirection.UP),
     ),
 }
 
@@ -248,23 +274,24 @@ def judge_metric(spec: MetricSpec, value: float) -> MetricJudgement:
 
 # {
 #   責務: [suggest_retraining: 不合格の失敗理由から再学習の候補を作る]
-#   処理: [1: 失敗理由ごとの候補を順に集める, 2: 同じ設定は1件にまとめて根拠を並べる, 3: 候補の組を返す]
+#   処理: [1: 失敗理由ごとの候補を順に集める, 2: 同じ設定かつ同じ向きの助言だけ1件にまとめて根拠を並べる（向きが逆の助言は分ける）, 3: 候補の組を返す]
 #   引数: [failures: 不合格の失敗理由（指標の順）]
-#   戻り値: [tuple[RetrainingSuggestion, ...]: 候補（設定の初出順）。失敗が無ければ空]
+#   戻り値: [tuple[RetrainingSuggestion, ...]: 候補（初出順）。失敗が無ければ空]
 # }
 def suggest_retraining(failures: tuple[FailureReason, ...]) -> tuple[RetrainingSuggestion, ...]:
-    # 設定ごとに、助言と根拠の失敗理由を集める（挿入順を保つ）
-    collected: dict[RetrainKnob, tuple[str, list[FailureReason]]] = {}
+    # 設定と向きの組ごとに、助言と根拠の失敗理由を集める（挿入順を保つ）
+    collected: dict[tuple[RetrainKnob, AdviceDirection], tuple[str, list[FailureReason]]] = {}
     for reason in failures:
-        for knob, advice in FAILURE_RULES.get(reason, ()):
-            if knob not in collected:
-                collected[knob] = (advice, [])
+        for knob, advice, direction in FAILURE_RULES.get(reason, ()):
+            key = (knob, direction)
+            if key not in collected:
+                collected[key] = (advice, [])
             # 同じ失敗理由は1回だけ根拠に入れる
-            if reason not in collected[knob][1]:
-                collected[knob][1].append(reason)
+            if reason not in collected[key][1]:
+                collected[key][1].append(reason)
     return tuple(
         RetrainingSuggestion(knob=knob, advice=advice, reasons=tuple(reasons))
-        for knob, (advice, reasons) in collected.items()
+        for (knob, _direction), (advice, reasons) in collected.items()
     )
 
 

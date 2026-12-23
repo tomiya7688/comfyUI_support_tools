@@ -40,7 +40,7 @@ The strategy is limited to `lora` or `full`, the same set as the existing traini
 
 ## Retraining suggestions
 
-Each failure reason maps to settings (`RetrainKnob`) and advice. Suggestions are merged per setting, and the failure reasons that support each one are listed. The settings are `rank_alpha`, `learning_rate`, `steps_epochs`, `caption_policy`, `dataset_subset`, `regularization`, `synthetic_expansion`, and `duplicate_removal`.
+Each failure reason maps to settings (`RetrainKnob`) and advice. Suggestions are merged per setting and direction (up or down), and the failure reasons that support each one are listed. Advice in opposite directions for the same setting is kept as separate suggestions, not mixed; for example, "raise learning rate" for underfit and "lower learning rate" for artifacts are shown separately, so one suggestion never claims to resolve failures in the opposite direction. The settings are `rank_alpha`, `learning_rate`, `steps_epochs`, `caption_policy`, `dataset_subset`, `regularization`, `synthetic_expansion`, and `duplicate_removal`.
 
 For example, overfit lowers steps and rank, and underfit raises steps and learning rate. Suggestions are proposals only; retraining is not started automatically.
 

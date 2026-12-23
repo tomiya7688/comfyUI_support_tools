@@ -41,6 +41,24 @@ Image to Pixel Art（Issue #373）の第1段階として、入力画素のグリ
 
 - `tests/test_pixel_art_block_reduce.py`: 指定の検証、不透明のブロック平均、透明画素の扱い、全透明、区間への対応、`majority` の委譲、決定性、入力の不変性。
 
+## 第2段階: 色数と代表色（純粋ロジック）
+
+第2段階では、`shared/pixel_art_palette.py` に色数の検証、代表色の量子化、固定パレットへの寄せを追加します。画像の読込、推論、GUIは含めません。量子化には既存の `limit_palette`（RGBのメディアンカット）を再利用し、色数の上限検証には既存の `validate_palette_limit` を使います。既存ファイルは変更しません。
+
+| 関数 | 役割 |
+| --- | --- |
+| `normalize_palette` | 固定パレットを検証し、重複を除いて初出順にする（1〜256色、各チャンネル0〜255の整数） |
+| `count_opaque_colors` | 不透明画素の異なるRGBの数を数える（透明は数えない） |
+| `extract_palette` | `limit_palette` で上限以内に量子化し、代表色を初出順に返す |
+| `validate_color_count` | 不透明色数が上限以内かを検証する（Noneは制限なし） |
+| `map_to_palette` | 各不透明画素を、固定パレットの中でOklab距離が最も近い色へ置き換える（alphaは保持） |
+
+- 代表色の数は指定の上限を超えません。同じ入力には常に同じ結果を返します。
+- 固定パレットへの寄せは、知覚的に均等なOklab空間の二乗距離で判定します。同距離の場合はパレットの先頭色を選びます。
+- 透明画素（alpha 0）はRGBの比較に使わず、そのまま残します。
+- 入力の `PixelGrid` は変更しません。
+- テストは `tests/test_pixel_art_palette.py` にあります。
+
 ## 後続
 
 - 構造保持の評価（輪郭・エッジ保持）、Pixel Art Creator の UI・プレビュー・書き出しは後続の Issue で扱います。

@@ -30,6 +30,8 @@
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Txt2GIF Anime（短尺ループアニメGIF）](txt2gif_anime/README.md) | [Txt2GIF Anime (short looping animated GIF)](en/txt2gif_anime/README.md) |
 | [Txt2GIF Anime フレーム計画（純粋ロジック）](txt2gif_anime/frame_plan.md) | [Txt2GIF Anime frame plan (pure logic)](en/txt2gif_anime/frame_plan.md) |
+| [少数画像向け擬似データ拡張（親ページ）](pseudo_dataset/README.md) | [Pseudo Dataset Expansion for Few Images (parent)](en/pseudo_dataset/README.md) |
+| [擬似データ拡張の計画（純粋ロジック）](pseudo_dataset/expansion_plan.md) | [Pseudo expansion plan (pure logic)](en/pseudo_dataset/expansion_plan.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
 | [処理設定契約（GUI状態との分離）](gui/settings_contract.md) | [Processing Settings Contract](en/settings_contract.md) |
 | [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |
@@ -74,6 +76,8 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Txt2GIF Anime（短尺ループアニメGIF）](txt2gif_anime/README.md) | [Txt2GIF Anime (short looping animated GIF)](en/txt2gif_anime/README.md) |
 | [Txt2GIF Anime フレーム計画（純粋ロジック）](txt2gif_anime/frame_plan.md) | [Txt2GIF Anime frame plan (pure logic)](en/txt2gif_anime/frame_plan.md) |
+| [少数画像向け擬似データ拡張（親ページ）](pseudo_dataset/README.md) | [Pseudo Dataset Expansion for Few Images (parent)](en/pseudo_dataset/README.md) |
+| [擬似データ拡張の計画（純粋ロジック）](pseudo_dataset/expansion_plan.md) | [Pseudo expansion plan (pure logic)](en/pseudo_dataset/expansion_plan.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
 | [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |
 | [学習データのタグ選別](学習データのタグ選別.md) | [Training data tag selection](en/training_tag_selection.md) |

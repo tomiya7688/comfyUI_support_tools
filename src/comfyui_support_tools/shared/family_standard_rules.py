@@ -17,7 +17,10 @@ from src.comfyui_support_tools.shared.family_signature_rules import (
 # 既存の判定と同じく、checkpoint と LoRA の接頭辞のうち checkpoint 側だけを表す
 _UNET_PREFIX = r"(?:model\.diffusion_model\.|diffusion_model\.|unet\.)?"
 # UNet の cross-attention 入力（attn2.to_k / to_v）の tensor 名パターン
-_UNET_CROSS_ATTN_KEY = _UNET_PREFIX + r"(?:input_blocks|output_blocks|middle_block|down_blocks|up_blocks|mid_block)\..*\.attn2\.to_[kv]\.weight"
+_UNET_CROSS_ATTN_KEY = (
+    _UNET_PREFIX
+    + r"(?:input_blocks|output_blocks|middle_block|down_blocks|up_blocks|mid_block)\..*\.attn2\.to_[kv]\.weight"
+)
 # UNet の入力畳み込み（SD系の320チャネル）の tensor 名パターン
 _UNET_INPUT_CONV_KEY = _UNET_PREFIX + r"(?:input_blocks\.0\.0|conv_in)\.weight"
 # transformer系（FLUX / Anima）の接頭辞。既存の判定と同じ候補を列挙する
@@ -85,8 +88,12 @@ def _flux_rules() -> tuple[SignatureRule, ...]:
         clauses=(
             SignatureClause(_TRANSFORMER_PREFIX + r"img_in\.weight", (3072, 64)),
             SignatureClause(_TRANSFORMER_PREFIX + r"txt_in\.weight", (3072, 4096)),
-            SignatureClause(_TRANSFORMER_PREFIX + r"double_blocks\.0\.img_attn\.qkv\.weight", (9216, 3072)),
-            SignatureClause(_TRANSFORMER_PREFIX + r"double_blocks\.0\.txt_attn\.qkv\.weight", (9216, 3072)),
+            SignatureClause(
+                _TRANSFORMER_PREFIX + r"double_blocks\.0\.img_attn\.qkv\.weight", (9216, 3072)
+            ),
+            SignatureClause(
+                _TRANSFORMER_PREFIX + r"double_blocks\.0\.txt_attn\.qkv\.weight", (9216, 3072)
+            ),
         ),
         description="FLUX.1 base image/text projections and double-stream QKV shapes",
     )
@@ -96,7 +103,9 @@ def _flux_rules() -> tuple[SignatureRule, ...]:
         family="unknown",
         version=1,
         clauses=(
-            SignatureClause(_TRANSFORMER_PREFIX + r"distilled_guidance_layer\..*\.weight", (ANY_DIM, ANY_DIM)),
+            SignatureClause(
+                _TRANSFORMER_PREFIX + r"distilled_guidance_layer\..*\.weight", (ANY_DIM, ANY_DIM)
+            ),
         ),
         description="Chroma-specific distilled guidance layer; FLUX-like layout is ambiguous",
     )
@@ -124,7 +133,9 @@ def _anima_rules() -> tuple[SignatureRule, ...]:
             family="anima",
             version=1,
             clauses=(
-                SignatureClause(_TRANSFORMER_PREFIX + r"blocks\.0\.mlp\.layer1\.weight", (8192, 2048)),
+                SignatureClause(
+                    _TRANSFORMER_PREFIX + r"blocks\.0\.mlp\.layer1\.weight", (8192, 2048)
+                ),
                 SignatureClause(_TRANSFORMER_PREFIX + r"x_embedder\.proj\.1\.weight", (2048, 68)),
                 SignatureClause(
                     _TRANSFORMER_PREFIX + r"llm_adapter\.blocks\.0\.cross_attn\.q_proj\.weight",

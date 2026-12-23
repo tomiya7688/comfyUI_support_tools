@@ -72,6 +72,10 @@ def _legacy_family(shapes: dict[str, list[int]] | None) -> str:
     return next(iter(families)) if len(families) == 1 else UNKNOWN_FAMILY
 
 
+# {
+# 責務: [ StandardRuleRegressionTest: 標準ルールと既存判定が同じ家族を返すことを確かめる ]
+# フィールド: [ registry: 標準ルールのregistry ]
+# }
 class StandardRuleRegressionTest(unittest.TestCase):
     """標準ルールが既存の判定（tensor_model_signals）と同じ家族を返すことを確かめる。"""
 
@@ -85,61 +89,140 @@ class StandardRuleRegressionTest(unittest.TestCase):
         """標準ルールのregistryを準備する。"""
         self.registry = build_standard_registry()
 
+    # {
+    # 責務: [ _assert_same_family: 標準ルールと既存判定の家族が期待値と一致するか確かめる ]
+    # 処理: [ 1: 標準ルールの判定結果を期待値と比べる, 2: 既存判定の結果を期待値と比べる ]
+    # 引数: [ shapes: tensor shapeの辞書（Noneも可）, expected: 期待する家族名 ]
+    # 戻り値: [ None ]
+    # }
     def _assert_same_family(self, shapes: dict[str, list[int]] | None, expected: str) -> None:
         """標準ルールと既存判定が、同じ期待家族を返すことを確かめる。"""
         self.assertEqual(self.registry.evaluate(shapes, _KIND).family, expected)
         self.assertEqual(_legacy_family(shapes), expected)
 
+    # {
+    # 責務: [ test_sd15_positive_matches_legacy: SD1.5の正例が両方の判定でsd1.5になることを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_sd15_positive_matches_legacy(self) -> None:
         """SD1.5（cross-attention 768）の正例は両方でsd1.5になる。"""
         self._assert_same_family(_sd_shapes(320, 768), "sd1.5")
 
+    # {
+    # 責務: [ test_sdxl_positive_matches_legacy: SDXLの正例が両方の判定でsdxlになることを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_sdxl_positive_matches_legacy(self) -> None:
         """SDXL（cross-attention 2048）の正例は両方でsdxlになる。"""
         self._assert_same_family(_sd_shapes(640, 2048), "sdxl")
 
+    # {
+    # 責務: [ test_sd_cross_attention_near_match_is_unknown: cross-attention 1024の近似例がunknownになることを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_sd_cross_attention_near_match_is_unknown(self) -> None:
         """cross-attention 1024の近似例は両方でunknownになる。"""
         self._assert_same_family(_sd_shapes(640, 1024), UNKNOWN_FAMILY)
 
+    # {
+    # 責務: [ test_sd_output_dimension_near_match_is_unknown: 出力次元321の近似例がunknownになることを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_sd_output_dimension_near_match_is_unknown(self) -> None:
         """出力次元が対応外（321）の近似例は両方でunknownになる。"""
         self._assert_same_family(_sd_shapes(321, 768), UNKNOWN_FAMILY)
 
+    # {
+    # 責務: [ test_sd_conflicting_dimensions_are_unknown: SD1.5とSDXLの次元競合がunknownになることを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_sd_conflicting_dimensions_are_unknown(self) -> None:
         """SD1.5とSDXLの次元が同時に現れる競合は両方でunknownになる。"""
         shapes = {
             **_sd_shapes(320, 768),
-            "model.diffusion_model.middle_block.1.transformer_blocks.0.attn2.to_v.weight": [640, 2048],
+            "model.diffusion_model.middle_block.1.transformer_blocks.0.attn2.to_v.weight": [
+                640,
+                2048,
+            ],
         }
         self._assert_same_family(shapes, UNKNOWN_FAMILY)
 
+    # {
+    # 責務: [ test_flux_positive_matches_legacy: FLUX.1 baseの正例が両方の判定でfluxになることを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_flux_positive_matches_legacy(self) -> None:
         """FLUX.1 baseの正例は両方でfluxになる。"""
         self._assert_same_family(_flux_shapes(), "flux")
 
+    # {
+    # 責務: [ test_chroma_distilled_guidance_is_unknown: Chroma固有のdistilled guidance layerを含む配置がunknownになることを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_chroma_distilled_guidance_is_unknown(self) -> None:
         """Chroma固有のdistilled guidance layerを含むFLUX様の配置は両方でunknownになる。"""
         shapes = {**_flux_shapes(), "distilled_guidance_layer.in_layer.weight": [3072, 64]}
         self._assert_same_family(shapes, UNKNOWN_FAMILY)
 
+    # {
+    # 責務: [ test_anima_positive_matches_legacy: LLM adapter付きAnimaの正例が両方の判定でanimaになることを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_anima_positive_matches_legacy(self) -> None:
         """Animaの正例（LLM adapter あり）は両方でanimaになる。"""
         self._assert_same_family(_anima_shapes(with_adapter=True), "anima")
 
+    # {
+    # 責務: [ test_anima_without_adapter_is_unknown: LLM adapterの無いbackboneがunknownになることを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_anima_without_adapter_is_unknown(self) -> None:
         """LLM adapterの無いbackboneは両方でunknownになる。"""
         self._assert_same_family(_anima_shapes(with_adapter=False), UNKNOWN_FAMILY)
 
+    # {
+    # 責務: [ test_empty_or_none_shapes_are_unknown: 空・Noneの入力が両方の判定でunknownになることを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_empty_or_none_shapes_are_unknown(self) -> None:
         """入力が空・Noneなら両方でunknownになる。"""
         self._assert_same_family({}, UNKNOWN_FAMILY)
         self._assert_same_family(None, UNKNOWN_FAMILY)
 
 
+# {
+# 責務: [ StandardRuleRegistryTest: 標準ルールの登録内容と拡張性を確かめる ]
+# フィールド: [ なし ]
+# }
 class StandardRuleRegistryTest(unittest.TestCase):
     """標準ルールの登録内容と、fixtureだけで新familyを追加できることを確かめる。"""
 
+    # {
+    # 責務: [ test_standard_rule_ids_are_unique_and_complete: 標準ルールのrule IDが重複なく必要な家族を含むことを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_standard_rule_ids_are_unique_and_complete(self) -> None:
         """標準ルールは重複なく登録され、SD1.5/SDXL/FLUX/Chroma/Animaを含む。"""
         registry = build_standard_registry()
@@ -150,6 +233,12 @@ class StandardRuleRegistryTest(unittest.TestCase):
         self.assertIn("chroma-distilled-guidance", rule_ids)
         self.assertIn("anima-backbone-llm-adapter", rule_ids)
 
+    # {
+    # 責務: [ test_fixture_family_registers_without_editing_standard_rules: fixtureの新familyを登録しても標準ルールの判定が変わらないことを確かめる ]
+    # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
     def test_fixture_family_registers_without_editing_standard_rules(self) -> None:
         """fixtureの新familyを登録しても、標準ルールの判定結果は変わらない。"""
         registry = build_standard_registry()

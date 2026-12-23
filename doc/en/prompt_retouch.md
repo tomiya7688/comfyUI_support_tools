@@ -109,6 +109,22 @@ This design adds a function that edits parts of generated images and illustratio
 3. Stage 3: free-text instructions and an expanded exclusion check.
 4. Stage 4: GUI (part selection, before and after comparison, accept or reject).
 
+### Range and instruction pure logic (Issue #489, Stage 1)
+
+- Scope: the range specification and instruction assembly for local body and hand edits of character images. Image processing and inference are not included.
+- Range types (`shared/contracts/body_retouch_region.py`): edit mode (structured or free instruction), rectangle or polygon, target character ID, and the margin for the edit-allowed area.
+- Range normalization (`shared/body_retouch_region_normalizer.py`): reverse rectangle coordinates are ordered and clipped to the image. Zero-area rectangles, polygons with fewer than 3 points, and collinear polygons are rejected. The selected range (target range) and the edit-allowed range (target plus margin) are returned separately. The margin ranges from 0 to 256 pixels. The edit-allowed range is the bounding box expanded by the margin, so the outline of a polygon is not represented exactly.
+- Instruction text (`shared/body_retouch_instruction.py`): a structured intent becomes an English instruction, and a free instruction is assembled as given after whitespace normalization. Both add a preserve line (default: identity, face, hair, outfit, pose, background). A Japanese description is returned for confirmation display. The same input always produces the same string.
+- Out of scope (later stages): automatic masks, image cropping, model calls, self-intersection checks for polygons, A1111/ComfyUI connection, and the GUI.
+
+### Range overlap and instruction conflict pure logic (Issue #489, Stage 2)
+
+- Scope: judging whether several edit ranges interfere, detecting opposing instructions on the same part, and planning which ranges can run together. Image processing and inference are not included.
+- Overlap (`shared/body_retouch_conflict.py`): overlap is judged on the edit-allowed range. Rectangles that only touch at an edge do not overlap. The character ID is ignored and only overlap on the image is judged (the safe side).
+- Run plan (`plan_region_batches`): ranges that interfere are grouped together. Groups are independent of each other and can run in one batch. A group with two or more ranges needs confirmation of the order of operations. The result is ordered deterministically by ascending index.
+- Instruction conflict (`find_opposing_intent_pairs`): detects the same part given opposite instructions at once, such as "increase" with "decrease", or "lengthen" with "shorten". The result is not decided automatically; it is passed to the user for confirmation. Repair is not included.
+- Out of scope (later stages): cutting out the actual ranges and generating masks, model calls, and confirmation display in the GUI.
+
 ### Test plan
 
 - Exclusion: structured combinations and free-text excluded wording become `blocked`.

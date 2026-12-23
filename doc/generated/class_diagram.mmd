@@ -938,6 +938,22 @@ classDiagram
     }
     class BodyRetouchParseResult {
     }
+    class RetouchEditMode {
+    }
+    str <|-- RetouchEditMode
+    Enum <|-- RetouchEditMode
+    class RegionShape {
+    }
+    str <|-- RegionShape
+    Enum <|-- RegionShape
+    class PixelPoint {
+    }
+    class PixelRect {
+    }
+    class RetouchRegionSpec {
+    }
+    class NormalizedRetouchRegion {
+    }
     class CharacterOutfitProfile {
         +__post_init__()
     }

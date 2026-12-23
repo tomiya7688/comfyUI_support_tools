@@ -192,10 +192,38 @@ def _sd_unet_rules() -> tuple[_PrefixedRule, ...]:
 
 # {
 #   責務: [
-#     _flux_base_rule: 指定した接頭辞で揃ったFLUX.1 base の署名ルールを作る
+#     _flux_base_clauses: 指定した接頭辞で揃ったFLUX.1 base の署名clauseを作る
 #   ]
 #   処理: [
 #     1: image/text 射影と double-stream QKV の clause を同じ接頭辞で作る
+#   ]
+#   引数: [
+#     prefix: 全clauseに付ける接頭辞
+#   ]
+#   戻り値: [
+#     clauses: FLUX.1 base の SignatureClause のタプル
+#   ]
+# }
+def _flux_base_clauses(prefix: str) -> tuple[SignatureClause, ...]:
+    """接頭辞で揃ったFLUX.1 base の署名clauseを作る。"""
+    return (
+        SignatureClause(re.escape(prefix) + r"img_in\.weight", (3072, 64)),
+        SignatureClause(re.escape(prefix) + r"txt_in\.weight", (3072, 4096)),
+        SignatureClause(
+            re.escape(prefix) + r"double_blocks\.0\.img_attn\.qkv\.weight", (9216, 3072)
+        ),
+        SignatureClause(
+            re.escape(prefix) + r"double_blocks\.0\.txt_attn\.qkv\.weight", (9216, 3072)
+        ),
+    )
+
+
+# {
+#   責務: [
+#     _flux_base_rule: 指定した接頭辞で揃ったFLUX.1 base の署名ルールを作る
+#   ]
+#   処理: [
+#     1: _flux_base_clauses で接頭辞付きのclauseを作る
 #     2: FLUX.1 base の SignatureRule を組み立てる
 #   ]
 #   引数: [
@@ -211,47 +239,40 @@ def _flux_base_rule(prefix: str) -> SignatureRule:
         rule_id="flux-base-projections",
         family="flux",
         version=1,
-        clauses=(
-            SignatureClause(re.escape(prefix) + r"img_in\.weight", (3072, 64)),
-            SignatureClause(re.escape(prefix) + r"txt_in\.weight", (3072, 4096)),
-            SignatureClause(
-                re.escape(prefix) + r"double_blocks\.0\.img_attn\.qkv\.weight", (9216, 3072)
-            ),
-            SignatureClause(
-                re.escape(prefix) + r"double_blocks\.0\.txt_attn\.qkv\.weight", (9216, 3072)
-            ),
-        ),
+        clauses=_flux_base_clauses(prefix),
         description="FLUX.1 base image/text projections and double-stream QKV shapes",
     )
 
 
 # {
 #   責務: [
-#     _chroma_rule: 指定した接頭辞のChroma distilled guidance layer の署名ルールを作る
+#     _chroma_rule: 指定した接頭辞で、完全なFLUX署名と揃ったChroma distilled guidance layer の署名ルールを作る
 #   ]
 #   処理: [
-#     1: distilled_guidance_layer の tensor 名を接頭辞付きで作る
-#     2: unknown の家族として SignatureRule を組み立てる
+#     1: FLUX.1 base と同じ接頭辞のclause（_flux_base_clauses）を全て含める
+#     2: distilled_guidance_layer の tensor 名を同じ接頭辞で加える
+#     3: unknown の家族として SignatureRule を組み立てる
 #   ]
 #   引数: [
-#     prefix: clauseに付ける接頭辞
+#     prefix: 全clauseに付ける接頭辞
 #   ]
 #   戻り値: [
-#     rule: Chroma の SignatureRule（家族は unknown）
+#     rule: Chroma の SignatureRule（家族は unknown、FLUX署名が同じ接頭辞で揃う時だけ一致する）
 #   ]
 # }
 def _chroma_rule(prefix: str) -> SignatureRule:
-    """接頭辞付きのChroma distilled guidance署名ルールを作る。"""
+    """同じ接頭辞の完全なFLUX署名とdistilled guidanceが揃うChroma署名ルールを作る。"""
     return SignatureRule(
         rule_id="chroma-distilled-guidance",
         family="unknown",
         version=1,
         clauses=(
+            *_flux_base_clauses(prefix),
             SignatureClause(
                 re.escape(prefix) + r"distilled_guidance_layer\..*\.weight", (ANY_DIM, ANY_DIM)
             ),
         ),
-        description="Chroma-specific distilled guidance layer; FLUX-like layout is ambiguous",
+        description="Chroma-specific distilled guidance layer on a complete FLUX-like layout; ambiguous",
     )
 
 

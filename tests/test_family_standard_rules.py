@@ -199,6 +199,39 @@ class StandardRuleRegressionTest(unittest.TestCase):
         self._assert_same_family(shapes, UNKNOWN_FAMILY)
 
     # {
+    # 責務: [ test_chroma_mismatched_prefix_does_not_conflict_with_flux: 完全なFLUX（net.）とdistilled guidance（接頭辞なし）が別接頭辞の時にChromaの証拠を出さず既存判定と同じになることを確かめる ]
+    # 処理: [ 1: net.の完全なFLUX署名と接頭辞なしのdistilled guidance tensorを含むshapesを用意する, 2: 標準ルールと既存判定の家族がfluxで一致することを確かめる, 3: 一致一覧にchroma-distilled-guidanceが無いことを確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_chroma_mismatched_prefix_does_not_conflict_with_flux(self) -> None:
+        """別接頭辞のdistilled guidanceはChroma証拠にならず、既存判定と同じくfluxになる。"""
+        shapes = {
+            **{f"net.{name}": shape for name, shape in _flux_shapes().items()},
+            "distilled_guidance_layer.in_layer.weight": [3072, 64],
+        }
+        self._assert_same_family(shapes, "flux")
+        rule_ids = {match.rule_id for match in self.registry.evaluate(shapes, _KIND).matches}
+        self.assertNotIn("chroma-distilled-guidance", rule_ids)
+
+    # {
+    # 責務: [ test_chroma_same_prefix_with_complete_flux_is_unknown: 同じ接頭辞の完全なFLUX署名とdistilled guidanceが揃うとunknownになることを確かめる ]
+    # 処理: [ 1: net.の完全なFLUX署名とnet.のdistilled guidance tensorを含むshapesを用意する, 2: _assert_same_family で両方の家族がunknownになることを確かめる, 3: 一致一覧にFLUXとChromaの両方が残ることを確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_chroma_same_prefix_with_complete_flux_is_unknown(self) -> None:
+        """同じ接頭辞で揃った完全なFLUX署名とdistilled guidanceは両方でunknownになり、両方の証拠が残る。"""
+        shapes = {
+            **{f"net.{name}": shape for name, shape in _flux_shapes().items()},
+            "net.distilled_guidance_layer.in_layer.weight": [3072, 64],
+        }
+        self._assert_same_family(shapes, UNKNOWN_FAMILY)
+        rule_ids = {match.rule_id for match in self.registry.evaluate(shapes, _KIND).matches}
+        self.assertIn("flux-base-projections", rule_ids)
+        self.assertIn("chroma-distilled-guidance", rule_ids)
+
+    # {
     # 責務: [ test_anima_positive_matches_legacy: LLM adapter付きAnimaの正例が両方の判定でanimaになることを確かめる ]
     # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
     # 引数: [ なし ]

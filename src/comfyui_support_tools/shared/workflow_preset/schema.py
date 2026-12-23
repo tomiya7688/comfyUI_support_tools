@@ -91,6 +91,10 @@ _ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.\-]{0,63}$")
 _PRESET_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.\-]{0,63}$")
 
 
+# {
+#   責務: [WorkflowPresetError: Preset データの定義または登録が不正なことを表す例外]
+#   フィールド: [なし: メッセージのみを持つ]
+# }
 class WorkflowPresetError(ValueError):
     """Preset データの定義または登録が不正なことを表す例外。"""
 

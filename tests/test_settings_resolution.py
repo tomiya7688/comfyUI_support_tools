@@ -28,6 +28,10 @@ def _sample_specs() -> tuple[SettingSpec, ...]:
     )
 
 
+# {
+# 責務: [ SettingSpecTest: 設定項目の定義（SettingSpec）の不正な入力の拒否を確かめる ]
+# フィールド: [ なし: unittest.TestCaseの標準状態のみを使う ]
+# }
 class SettingSpecTest(unittest.TestCase):
     # {
     #   責務: [test_rejects_invalid_definitions: 不正なキー・型・範囲・既定値の定義を拒否することを確かめる]
@@ -63,6 +67,10 @@ class SettingSpecTest(unittest.TestCase):
         self.assertEqual(spec.choices, ("a", "b"))
 
 
+# {
+# 責務: [ ValidateValueTest: 設定値の型・範囲・選択肢の検証を確かめる ]
+# フィールド: [ なし: unittest.TestCaseの標準状態のみを使う ]
+# }
 class ValidateValueTest(unittest.TestCase):
     # {
     #   責務: [test_bool_is_not_accepted_as_int: int 指定の設定に bool を渡すと拒否されることを確かめる]
@@ -95,6 +103,10 @@ class ValidateValueTest(unittest.TestCase):
         self.assertIsNotNone(validate_value(mode, "c"))
 
 
+# {
+# 責務: [ CheckSettingsTest: 設定値の検査が問題を例外でなくデータとして返すことを確かめる ]
+# フィールド: [ なし: unittest.TestCaseの標準状態のみを使う ]
+# }
 class CheckSettingsTest(unittest.TestCase):
     # {
     #   責務: [test_reports_unknown_and_invalid_as_data: 未知のキーと不正な値を例外でなくデータとして返すことを確かめる]
@@ -132,6 +144,10 @@ class CheckSettingsTest(unittest.TestCase):
             check_settings(specs, {})
 
 
+# {
+# 責務: [ ResolveSettingsTest: 既定値の解決と入力の不変性を確かめる ]
+# フィールド: [ なし: unittest.TestCaseの標準状態のみを使う ]
+# }
 class ResolveSettingsTest(unittest.TestCase):
     # {
     #   責務: [test_fills_defaults_in_spec_order: 省いたキーに既定値が入り、定義の登録順になることを確かめる]
@@ -174,6 +190,10 @@ class ResolveSettingsTest(unittest.TestCase):
             resolve_settings(_sample_specs(), {"touka.mode": "other"})
 
 
+# {
+# 責務: [ DiffSettingsTest: 設定の差分算出を確かめる ]
+# フィールド: [ なし: unittest.TestCaseの標準状態のみを使う ]
+# }
 class DiffSettingsTest(unittest.TestCase):
     # {
     #   責務: [test_reports_changed_added_and_removed_keys: 変わった・増えた・消えた項目だけを差分として返すことを確かめる]
@@ -209,6 +229,10 @@ class DiffSettingsTest(unittest.TestCase):
         self.assertEqual(diff_settings(config, dict(config)), ())
 
 
+# {
+# 責務: [ FakeSettingExtensionTest: 偽の設定項目の追加が解決と検査に載ることを確かめる ]
+# フィールド: [ なし: unittest.TestCaseの標準状態のみを使う ]
+# }
 class FakeSettingExtensionTest(unittest.TestCase):
     # {
     #   責務: [test_added_fake_setting_is_resolved_and_checked: 偽の設定項目を1つ足すだけで解決と検査に載ることを確かめる]

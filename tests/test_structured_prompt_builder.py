@@ -35,6 +35,7 @@ def _valid_output() -> dict:
 
 # {
 #   責務: [NormalizeTagsTest: normalize_tags の正規化と順序保持を検証する]
+#   フィールド: [unittest.TestCaseのassertion機能]
 #   処理: [テストクラスとしてテストを集約する]
 # }
 class NormalizeTagsTest(unittest.TestCase):
@@ -62,6 +63,7 @@ class NormalizeTagsTest(unittest.TestCase):
 
 # {
 #   責務: [AssemblePositivePromptTest: assemble_positive_prompt の組み立て規則を検証する]
+#   フィールド: [unittest.TestCaseのassertion機能]
 #   処理: [テストクラスとしてテストを集約する]
 # }
 class AssemblePositivePromptTest(unittest.TestCase):
@@ -128,6 +130,7 @@ class AssemblePositivePromptTest(unittest.TestCase):
 
 # {
 #   責務: [BuildStructuredPromptTest: build_structured_prompt の組み立て結果を検証する]
+#   フィールド: [unittest.TestCaseのassertion機能]
 #   処理: [テストクラスとしてテストを集約する]
 # }
 class BuildStructuredPromptTest(unittest.TestCase):
@@ -184,6 +187,7 @@ class BuildStructuredPromptTest(unittest.TestCase):
 
 # {
 #   責務: [StructuredPromptContractTest: StructuredPrompt の型検証を確認する]
+#   フィールド: [unittest.TestCaseのassertion機能]
 #   処理: [テストクラスとしてテストを集約する]
 # }
 class StructuredPromptContractTest(unittest.TestCase):
@@ -220,6 +224,7 @@ class StructuredPromptContractTest(unittest.TestCase):
 
 # {
 #   責務: [ValidateStructuredOutputTest: validate_structured_output の検証規則を確認する]
+#   フィールド: [unittest.TestCaseのassertion機能]
 #   処理: [テストクラスとしてテストを集約する]
 # }
 class ValidateStructuredOutputTest(unittest.TestCase):
@@ -322,6 +327,7 @@ class ValidateStructuredOutputTest(unittest.TestCase):
 
 # {
 #   責務: [StructuredPromptFromOutputTest: structured_prompt_from_output の変換と失敗を確認する]
+#   フィールド: [unittest.TestCaseのassertion機能]
 #   処理: [テストクラスとしてテストを集約する]
 # }
 class StructuredPromptFromOutputTest(unittest.TestCase):

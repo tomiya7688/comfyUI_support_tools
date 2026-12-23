@@ -44,6 +44,7 @@
 | [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
 | [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
 | [モデル学習（LoRA）](モデル学習.md) | [Model training (LoRA)](en/model_training.md) |
+| [ダンス動画からの人物別 MMD VMD 生成](ダンスモーション生成.md) | [Per-person MMD VMD generation from dance videos](en/dance_motion_generation.md) |
 
 ### 既存文書の移行
 

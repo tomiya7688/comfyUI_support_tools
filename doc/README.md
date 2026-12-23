@@ -44,6 +44,7 @@
 | [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
 | [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
 | [モデル学習（LoRA）](モデル学習.md) | [Model training (LoRA)](en/model_training.md) |
+| [モデル学習の検証と結果評価](モデル学習_検証と結果評価.md) | [Model training validation and result evaluation](en/model_training_validation.md) |
 
 ### 既存文書の移行
 

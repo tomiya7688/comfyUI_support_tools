@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, field
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 # スキーマの版。Preset の定義形式を変えたら値を上げる。
 SCHEMA_VERSION = 1

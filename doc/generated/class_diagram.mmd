@@ -252,6 +252,21 @@ classDiagram
         +image_count()
         +values()
     }
+    class EvaluationRecord {
+        +__post_init__()
+        +parameter()
+        +to_dict()
+        +from_dict()
+    }
+    class GroupStats {
+    }
+    class EvaluationHistory {
+        +__len__()
+        +append()
+        +filter_input()
+        +to_dicts()
+        +from_dicts()
+    }
     class ToukaEvaluationReport {
         +read()
         +summarize()
@@ -265,6 +280,8 @@ classDiagram
         +write_history()
     }
     class ReferenceSuggestion {
+    }
+    class SearchBudget {
     }
     class FolderCheck {
     }

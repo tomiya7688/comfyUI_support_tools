@@ -28,6 +28,8 @@
 | [Character Registry タグ取り込み](character_registry/tag_intake.md) | [Character Registry Tag Intake](character_registry/tag-intake.en.md) |
 | [Character Registry Profile schema](character_registry/profile_schema.md) | [Character Registry Profile Schema](character_registry/profile-schema.en.md) |
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
+| [Txt2GIF Anime（短尺ループアニメGIF）](txt2gif_anime/README.md) | [Txt2GIF Anime (short looping animated GIF)](en/txt2gif_anime/README.md) |
+| [Txt2GIF Anime フレーム計画（純粋ロジック）](txt2gif_anime/frame_plan.md) | [Txt2GIF Anime frame plan (pure logic)](en/txt2gif_anime/frame_plan.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
 | [長尺動画からのダイジェスト区間選択（第1段階・純粋ロジック）](video_digest/README.md) | [Digest Segment Selection from Long Videos (Stage 1, pure logic)](en/video_digest/README.md) |
 | [処理設定契約（GUI状態との分離）](gui/settings_contract.md) | [Processing Settings Contract](en/settings_contract.md) |
@@ -71,6 +73,8 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [Character Registry タグ取り込み](character_registry/tag_intake.md) | [Character Registry Tag Intake](character_registry/tag-intake.en.md) |
 | [Character Registry Profile schema](character_registry/profile_schema.md) | [Character Registry Profile Schema](character_registry/profile-schema.en.md) |
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
+| [Txt2GIF Anime（短尺ループアニメGIF）](txt2gif_anime/README.md) | [Txt2GIF Anime (short looping animated GIF)](en/txt2gif_anime/README.md) |
+| [Txt2GIF Anime フレーム計画（純粋ロジック）](txt2gif_anime/frame_plan.md) | [Txt2GIF Anime frame plan (pure logic)](en/txt2gif_anime/frame_plan.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
 | [長尺動画からのダイジェスト区間選択（第1段階・純粋ロジック）](video_digest/README.md) | [Digest Segment Selection from Long Videos (Stage 1, pure logic)](en/video_digest/README.md) |
 | [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |

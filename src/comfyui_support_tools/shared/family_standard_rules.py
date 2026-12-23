@@ -212,10 +212,14 @@ def _flux_base_rule(prefix: str) -> SignatureRule:
         family="flux",
         version=1,
         clauses=(
-            SignatureClause(prefix + r"img_in\.weight", (3072, 64)),
-            SignatureClause(prefix + r"txt_in\.weight", (3072, 4096)),
-            SignatureClause(prefix + r"double_blocks\.0\.img_attn\.qkv\.weight", (9216, 3072)),
-            SignatureClause(prefix + r"double_blocks\.0\.txt_attn\.qkv\.weight", (9216, 3072)),
+            SignatureClause(re.escape(prefix) + r"img_in\.weight", (3072, 64)),
+            SignatureClause(re.escape(prefix) + r"txt_in\.weight", (3072, 4096)),
+            SignatureClause(
+                re.escape(prefix) + r"double_blocks\.0\.img_attn\.qkv\.weight", (9216, 3072)
+            ),
+            SignatureClause(
+                re.escape(prefix) + r"double_blocks\.0\.txt_attn\.qkv\.weight", (9216, 3072)
+            ),
         ),
         description="FLUX.1 base image/text projections and double-stream QKV shapes",
     )
@@ -243,7 +247,9 @@ def _chroma_rule(prefix: str) -> SignatureRule:
         family="unknown",
         version=1,
         clauses=(
-            SignatureClause(prefix + r"distilled_guidance_layer\..*\.weight", (ANY_DIM, ANY_DIM)),
+            SignatureClause(
+                re.escape(prefix) + r"distilled_guidance_layer\..*\.weight", (ANY_DIM, ANY_DIM)
+            ),
         ),
         description="Chroma-specific distilled guidance layer; FLUX-like layout is ambiguous",
     )
@@ -301,8 +307,13 @@ def _anima_rule(prefix: str) -> SignatureRule:
         family="anima",
         version=1,
         clauses=(
-            *(SignatureClause(prefix + key, shape) for key, shape in _ANIMA_BACKBONE_KEYS),
-            SignatureClause(prefix + _ANIMA_ADAPTER_KEY, _ANIMA_ADAPTER_SHAPE),
+            *(
+                SignatureClause(re.escape(prefix) + re.escape(key), shape)
+                for key, shape in _ANIMA_BACKBONE_KEYS
+            ),
+            SignatureClause(
+                re.escape(prefix) + re.escape(_ANIMA_ADAPTER_KEY), _ANIMA_ADAPTER_SHAPE
+            ),
         ),
         description="Anima 2B backbone combined with the LLM adapter signature",
     )

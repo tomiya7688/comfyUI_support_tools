@@ -333,6 +333,32 @@ class StandardRuleRegressionTest(unittest.TestCase):
         }
         self._assert_same_family(shapes, "sd1.5")
 
+    # {
+    # 責務: [ test_anima_near_match_names_are_unknown: "."を任意1文字と誤認しうる近似名のAnimaがunknownになることを確かめる ]
+    # 処理: [ 1: 正例のtensor名の「.」を「X」に置き換えたshapesを用意する, 2: 標準ルールの家族がunknownであることを確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_anima_near_match_names_are_unknown(self) -> None:
+        """「.」を任意1文字とみなすと一致してしまう近似名は、標準ルールでunknownになる。"""
+        shapes = {
+            "blocksX0XmlpXlayer1Xweight": [8192, 2048],
+            "x_embedderXprojX1Xweight": [2048, 68],
+            "llm_adapterXblocksX0Xcross_attnXq_projXweight": [1024, 1024],
+        }
+        self.assertEqual(self.registry.evaluate(shapes, _KIND).family, UNKNOWN_FAMILY)
+
+    # {
+    # 責務: [ test_flux_prefix_dot_is_literal: FLUXの接頭辞「net.」の「.」が任意1文字として一致しないことを確かめる ]
+    # 処理: [ 1: 接頭辞の「.」を「X」に置き換えた全tensorのshapesを用意する, 2: 標準ルールの家族がunknownであることを確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_flux_prefix_dot_is_literal(self) -> None:
+        """接頭辞「net.」の「.」は任意1文字として一致せず、netXで揃ったFLUXはunknownになる。"""
+        shapes = {f"netX{name}": shape for name, shape in _flux_shapes().items()}
+        self.assertEqual(self.registry.evaluate(shapes, _KIND).family, UNKNOWN_FAMILY)
+
 
 # {
 # 責務: [ StandardRuleRegistryTest: 標準ルールの登録内容と拡張性を確かめる ]

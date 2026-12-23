@@ -4,7 +4,7 @@
 
 ## Summary
 
-As stage 1 of MMD Character Creator (Issue #375), this provides only the **rig (bone), morph, and physics (rigid body / joint) specification data** that precedes PMX generation, along with its **validation logic**. Model generation, PMX writing, GUI, and external backends are out of scope. Everything is a pure function over immutable data; no real model or PMX is used.
+As stage 1 of MMD Character Creator (Issue #375), this provides only the **rig (bone), morph, and physics (rigid body / joint) specification data** that precedes PMX generation, along with its **validation logic**. As stage 2, it adds **validation logic for the bone mapping** between source model bones and MMD standard bones, checked against this spec. Model generation, PMX writing, GUI, and external backends are out of scope. Everything is a pure function over immutable data; no real model or PMX is used.
 
 ## Scope
 
@@ -56,13 +56,50 @@ As stage 1 of MMD Character Creator (Issue #375), this provides only the **rig (
 
 - This stage handles no file paths. If later stages handle files, use logical paths via `PurePosixPath`.
 
+## Stage 2: bone mapping validation (pure logic)
+
+### Scope
+
+| Item | Stage 2 handling |
+| --- | --- |
+| Validation of the mapping between source bone names and MMD bone names (`shared/mmd_bone_mapping.py`) | Implemented (`collect_bone_mapping_errors` / `validate_bone_mapping`) |
+| Existence and duplicates (source and target) of mapping entries | Implemented |
+| Check that mapped parent-child pairs keep the ancestor relation of the MMD spec | Implemented |
+| Check that every required MMD standard bone has a source bone mapped to it (rig spec matching) | Implemented |
+| Automatic creation of the mapping table (inference from names and hierarchy) | Out of scope (later stage) |
+| Skinning weight validation | Out of scope (later stage) |
+| Reading source models and reading/writing PMX/VMD | Out of scope (later stage) |
+
+### Inputs and outputs
+
+- Input: the source model bones (a sequence of `BoneSpec`), a sequence of `(source bone name, MMD bone name)` pairs, and the target `MmdRigSpec`.
+- Output: a tuple of error messages (`collect_bone_mapping_errors`). `validate_bone_mapping` raises one `ValueError` that joins every error with newlines when there is at least one error.
+
+### Validation rules
+
+- Source bone names are unique.
+- A mapping source must exist among the source bones. The same source bone is not mapped twice.
+- A mapping target must exist among the `MmdRigSpec` bones. Two source bones are not mapped to the same MMD bone.
+- When both a source bone and its source parent are mapped, the child's target must be a descendant of the parent's target in the spec (the ancestor relation is kept). If the parent is unmapped, this check is skipped.
+- Every required MMD standard bone (all names from `standard_bone_specs`) has a mapped source bone.
+- Extra source bones that are not mapped are not errors.
+
+### Determinism and side effects
+
+- The result depends only on the input. No random numbers, clocks, or file I/O are used. The input is not modified.
+
+### Tests
+
+- `tests/test_mmd_bone_mapping.py`: renamed and identity normal cases, extra bones, missing required bones, unknown and duplicate sources and targets, broken parent-child relations, handling of unmapped parents, and error aggregation.
+
 ## Tests
 
 - `tests/test_mmd_rig_spec.py`: properties of standard data, valid cases, each error kind for bones, morphs, IK, rigid bodies, and joints, error aggregation, and immutability.
+- `tests/test_mmd_bone_mapping.py` (stage 2): bone mapping validation.
 
 ## Later stages
 
 1. An input path for bones and weights from model generation adapters (3D generation and autorig).
-2. MMD bone mapper and skinning weight validation, using this spec as input.
+2. Automatic mapping table creation (MMD bone mapper) and skinning weight validation, using this validation logic and spec as input.
 3. Morph generation (あいうえお and expressions) and automatic physics setup.
 4. PMX writing and PMX validation, preview, and GUI.

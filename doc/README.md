@@ -42,6 +42,7 @@
 | [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
 | [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
 | [モデル学習（LoRA）](モデル学習.md) | [Model training (LoRA)](en/model_training.md) |
+| [東華の探索予算と評価履歴（段階1・純粋ロジック）](touka_search_budget.md) | [Touka search budget and evaluation history (stage 1, pure logic)](en/touka_search_budget.md) |
 
 ### 既存文書の移行
 
@@ -83,6 +84,7 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [NovelAI 参考機能の設計](NovelAI参考機能の設計.md) | [NovelAI reference features design](en/novelai_reference_features.md) |
 | [Character Registry 取り込み画面](character_registry/ui.md) | [Character Registry intake screen](en/character_registry/ui.md) |
 | [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
+| [東華の探索予算と評価履歴（段階1・純粋ロジック）](touka_search_budget.md) | [Touka search budget and evaluation history (stage 1, pure logic)](en/touka_search_budget.md) |
 
 ### Legacy migration
 

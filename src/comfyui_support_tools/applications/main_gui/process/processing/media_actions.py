@@ -20,6 +20,12 @@ ACTIONS = (
 )
 
 
+# {
+# 責務: [ Tagger設定（URL・モデル・閾値・timeout）が安全な値かを検証する ]
+# 処理: [ 1: URLのスキーム・認証情報・query・portを確認する, 2: backendを解決する, 3: モデル名と閾値の範囲を確認する, 4: timeoutの範囲を確認する ]
+# 引数: [ settings: Tagger設定 ]
+# 戻り値: [ なし（不正なら値エラー） ]
+# }
 def validate_settings(settings: TaggerSettings) -> None:
     url = settings.url
     parts = urlsplit(url)
@@ -42,6 +48,12 @@ def validate_settings(settings: TaggerSettings) -> None:
         raise ValueError("timeoutは1〜120秒で指定してください")
 
 
+# {
+# 責務: [ Action一覧ごとに実行可否と理由を決める ]
+# 処理: [ 1: 未実装・選択なし・件数・種別・実行中・接続未確認の順に理由を決める, 2: 理由が無ければ実行可能とする ]
+# 引数: [ items: 選択項目, ready: Tagger接続確認済みか, busy: Action実行中か ]
+# 戻り値: [ tuple[ActionAvailability]: Actionごとの可否と理由 ]
+# }
 def action_options(items, ready: bool, busy: bool):
     results = []
     for action in ACTIONS:

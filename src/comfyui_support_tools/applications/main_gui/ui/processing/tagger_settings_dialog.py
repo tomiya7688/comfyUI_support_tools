@@ -10,7 +10,18 @@ from comfyui_support_tools.shared.contracts.tagger_backend import (
 )
 
 
+# {
+# 責務: [ Tagger Backend・URL・モデル・閾値・timeoutを設定するダイアログです（開いただけでは通信しない） ]
+# フィールド: [ commander: Inspectorの命令部品, log: ログ出力の関数, _seen_models: 前回表示したモデル一覧, _last_status: 前回表示した状態, values: 項目名別の入力変数, backend: Backend選択の変数, models: モデル入力欄, apply_button: 反映ボタン, probe_button: 接続確認ボタン, message: 表示メッセージの変数 ]
+# 処理: [ 1: 現在の設定を入力欄へ表示する, 2: 入力を検証して設定へ反映する, 3: 接続確認を依頼する, 4: 実行状態に応じてボタンと表示を更新する ]
+# }
 class TaggerSettingsDialog(tk.Toplevel):
+    # {
+    # 責務: [ 親ウィンドウ・命令部品・ログ関数を受け取り、設定画面を組み立てる ]
+    # 処理: [ 1: 現在の設定を取得する, 2: Backend・URL・モデル・閾値・timeoutの入力欄を作る, 3: 説明と反映・接続確認・閉じるボタンを配置する, 4: 状態を反映する ]
+    # 引数: [ parent: 親ウィンドウ, commander: Inspectorの命令部品, log: ログ出力の関数 ]
+    # 戻り値: [ なし ]
+    # }
     def __init__(self, parent, commander, log):
         super().__init__(parent)
         self.commander, self.log = commander, log
@@ -77,6 +88,12 @@ class TaggerSettingsDialog(tk.Toplevel):
         ttk.Label(body, textvariable=self.message, wraplength=630).pack(anchor="w", pady=8)
         self.refresh(commander.status())
 
+    # {
+    # 責務: [ 入力値を検証して設定へ反映する ]
+    # 処理: [ 1: 文字列を取り出す, 2: 閾値とtimeoutを数値にする, 3: Backend表示名をIDに変換する, 4: 設定をcommanderへ渡し、表示を更新する ]
+    # 引数: [ なし ]
+    # 戻り値: [ bool: 反映できたか（失敗時はメッセージとログへ出す） ]
+    # }
     def apply(self):
         try:
             values = {key: value.get().strip() for key, value in self.values.items()}
@@ -91,6 +108,12 @@ class TaggerSettingsDialog(tk.Toplevel):
             self.log(str(exc))
             return False
 
+    # {
+    # 責務: [ 設定を反映してから接続確認（モデル一覧の取得）を依頼する ]
+    # 処理: [ 1: applyで反映できたら接続確認を開始する, 2: 失敗は表示メッセージへ出す ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
     def probe(self):
         if self.apply():
             try:
@@ -99,6 +122,12 @@ class TaggerSettingsDialog(tk.Toplevel):
             except ValueError as exc:
                 self.message.set(str(exc))
 
+    # {
+    # 責務: [ 実行状態・モデル一覧・メッセージを画面へ反映する ]
+    # 処理: [ 1: 実行中はボタンを無効にする, 2: モデル一覧が変わった時だけ選択肢を更新する, 3: 状態が変わった時だけメッセージを更新する ]
+    # 引数: [ status: Inspectorの状態 ]
+    # 戻り値: [ なし ]
+    # }
     def refresh(self, status):
         self.apply_button.configure(state="disabled" if status.busy else "normal")
         self.probe_button.configure(state="disabled" if status.busy else "normal")

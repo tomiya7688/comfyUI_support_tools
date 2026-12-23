@@ -10,6 +10,12 @@ from comfyui_support_tools.shared.contracts.inspector_contracts import ExportSet
 MAX_EXPORT_RECORDS = 60
 
 
+# {
+# 責務: [ 分析結果からキャプション文字列を作る ]
+# 処理: [ 1: 手入力のcaptionがあればそれを返す, 2: 内容・キャラクター・作品のタグを連結する, 3: 指定時はスタイルタグも加え、重複と空を除く ]
+# 引数: [ notes: 分析結果, include_style: スタイルタグを含めるか ]
+# 戻り値: [ str: キャプション ]
+# }
 def _caption(notes, include_style):
     if notes.caption.strip():
         return notes.caption.strip()
@@ -19,6 +25,12 @@ def _caption(notes, include_style):
     return ", ".join(dict.fromkeys(tag.strip() for tag in tags if tag.strip()))
 
 
+# {
+# 責務: [ 1件分の分析結果とメタデータをJSON化できる辞書にする ]
+# 処理: [ 1: 元画像の情報を入れる, 2: 分析タグ・スコア・メモを入れる, 3: schema_versionを付けて返す ]
+# 引数: [ record: 対象の出力レコード ]
+# 戻り値: [ dict: メタデータ辞書 ]
+# }
 def _metadata(record):
     item, notes = record.item, record.notes
     return {
@@ -54,6 +66,12 @@ def _metadata(record):
     }
 
 
+# {
+# 責務: [ 出力元画像が現在も有効かを確認する ]
+# 処理: [ 1: 絶対パス・非symlink・ファイルであることを確認する, 2: サイズと更新時刻が一覧時と一致するか確認する ]
+# 引数: [ record: 対象の出力レコード ]
+# 戻り値: [ なし ]
+# }
 def _source_ok(record):
     path = Path(record.item.path)
     if not path.is_absolute() or path.is_symlink() or not path.is_file():
@@ -63,6 +81,12 @@ def _source_ok(record):
         raise ValueError(f"Sourceが変更されています。Browserを再読込してください: {record.item.name}")
 
 
+# {
+# 責務: [ 1つのファイルを安全に書き出す（既存は上書きしない、上書き時は一時ファイル経由） ]
+# 処理: [ 1: symlinkと出力先フォルダを確認する, 2: 上書き不可なら排他作成で書く, 3: 上書きなら一時ファイルへ書いてfsync後に置き換える ]
+# 引数: [ path: 出力先, content: 書く内容, overwrite: 上書きを許すか ]
+# 戻り値: [ なし ]
+# }
 def _write(path, content, overwrite):
     if path.is_symlink():
         raise ValueError(f"symlinkへの出力は拒否しました: {path}")
@@ -84,6 +108,12 @@ def _write(path, content, overwrite):
             temporary.unlink()
 
 
+# {
+# 責務: [ 選択した画像の分析結果を、指定形式で明示的に出力する ]
+# 処理: [ 1: 件数と出力形式を検証する, 2: 元画像の状態と画像種別を確認する, 3: 出力予定（キャプション・メタデータ・Batch TXT）を作る, 4: 出力先の重複・元画像との衝突・既存を確認する, 5: 1ファイルずつ書き出し進捗を通知する ]
+# 引数: [ records: 出力対象レコード, settings: 出力設定, progress: 進捗通知関数（省略可） ]
+# 戻り値: [ tuple: 書き出したパスの配列 ]
+# }
 def export_records(records, settings: ExportSettings, progress=None):
     records = tuple(records)
     if not records or len(records) > MAX_EXPORT_RECORDS:

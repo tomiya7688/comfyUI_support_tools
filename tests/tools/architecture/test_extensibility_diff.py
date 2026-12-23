@@ -90,6 +90,52 @@ class ParseAddedLinesTests(unittest.TestCase):
         diff_text = "--- a/scripts/gone.py\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a = 1\n-b = 2\n"
         self.assertEqual(extensibility_diff.parse_added_lines(diff_text), {})
 
+    # {
+    # 責務: [ test_quoted_non_ascii_path_is_unquoted: 非ASCIIを含む引用付きパスを元の名前へ戻すことを検査する ]
+    # 処理: [ 1: git が8進エスケープで出力した +++ 行を解析する, 2: 対象パスが元の日本語名と一致することを比べる ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
+    def test_quoted_non_ascii_path_is_unquoted(self):
+        diff_text = (
+            '--- "a/scripts/tabs/\\346\\227\\245\\346\\234\\254\\350\\252\\236.py"\n'
+            '+++ "b/scripts/tabs/\\346\\227\\245\\346\\234\\254\\350\\252\\236.py"\n'
+            "@@ -1,1 +1,2 @@\n"
+            " import subprocess\n"
+            "+subprocess.run(['ls'])\n"
+        )
+        added = extensibility_diff.parse_added_lines(diff_text)
+        self.assertEqual(added, {"scripts/tabs/日本語.py": {2}})
+
+    # {
+    # 責務: [ test_quoted_path_escapes_are_decoded: 引用符と円記号のエスケープを元の文字へ戻すことを検査する ]
+    # 処理: [ 1: 引用符と円記号をエスケープした +++ 行を解析する, 2: 復元されたパスを比べる ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
+    def test_quoted_path_escapes_are_decoded(self):
+        diff_text = '+++ "b/scripts/a\\"b\\\\c.py"\n@@ -0,0 +1,1 @@\n+x = 1\n'
+        added = extensibility_diff.parse_added_lines(diff_text)
+        self.assertEqual(added, {'scripts/a"b\\c.py': {1}})
+
+    # {
+    # 責務: [ test_unicode_line_separator_does_not_split_record: 文字列中のU+2028で差分の1レコードが分かれないことを検査する ]
+    # 処理: [ 1: 追加行にU+2028を含む hunk を解析する, 2: 後続の追加行の行番号が崩れないことを比べる ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
+    def test_unicode_line_separator_does_not_split_record(self):
+        diff_text = (
+            "--- a/scripts/x.py\n"
+            "+++ b/scripts/x.py\n"
+            "@@ -1,1 +1,3 @@\n"
+            " base = 1\n"
+            '+x = "a\u2028b"\n'
+            "+y = 2\n"
+        )
+        added = extensibility_diff.parse_added_lines(diff_text)
+        self.assertEqual(added, {"scripts/x.py": {2, 3}})
+
 
 # {
 # 責務: [ EvaluateDiffTests: 追加行に基づく差し戻しと監査の判定を検査する ]
@@ -115,6 +161,25 @@ class EvaluateDiffTests(unittest.TestCase):
         blocking, audit = _scan_and_diff("scripts/tabs/t.py", source, diff_text)
         self.assertEqual([item.rule for item in blocking], ["XQG201"])
         self.assertEqual(audit, [])
+
+    # {
+    # 責務: [ test_quoted_non_ascii_path_blocks_added_call: 引用付きの非ASCIIパスでも追加行の外部呼出しを差し戻すことを検査する ]
+    # 処理: [ 1: 日本語名のUI層ファイルへ subprocess 呼出しを追加する差分を評価する, 2: 差し戻し規則が XQG201 であることを比べる ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
+    def test_quoted_non_ascii_path_blocks_added_call(self):
+        source = "import subprocess\nname = 1\nsubprocess.run(['ls'])\n"
+        diff_text = (
+            '--- "a/scripts/tabs/\\346\\227\\245\\346\\234\\254\\350\\252\\236.py"\n'
+            '+++ "b/scripts/tabs/\\346\\227\\245\\346\\234\\254\\350\\252\\236.py"\n'
+            "@@ -1,1 +1,3 @@\n"
+            " import subprocess\n"
+            "+name = 1\n"
+            "+subprocess.run(['ls'])\n"
+        )
+        blocking, _ = _scan_and_diff("scripts/tabs/日本語.py", source, diff_text)
+        self.assertEqual([item.rule for item in blocking], ["XQG201"])
 
     # {
     # 責務: [ test_existing_violation_on_unchanged_line_does_not_block: 既存違反の行を変えなければ差し戻さないことを検査する ]

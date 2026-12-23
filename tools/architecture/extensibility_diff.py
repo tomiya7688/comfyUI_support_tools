@@ -12,11 +12,51 @@ BLOCKING_LINE_RULES = frozenset({"XQG101", "XQG102", "XQG201"})
 AUDIT_FILE_RULE = "XQG301"
 # unified diff の hunk 見出し（旧・新の開始行と行数。行数の省略時は1）
 HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+# git が引用付きパスで使う C 形式のエスケープ（8進数3桁はバイト値、それ以外は1文字）
+GIT_PATH_ESCAPE = re.compile(r"\\([0-7]{3}|.)")
+# git の引用付きパスで1文字に対応するエスケープ文字
+GIT_PATH_CHARS = {
+    '"': '"',
+    "\\": "\\",
+    "a": "\a",
+    "b": "\b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "v": "\v",
+}
+
+
+# {
+# 責務: [ _unquote_git_path: git が引用符で囲んだパスを元のパス文字列へ戻す ]
+# 処理: [ 1: 引用符で囲まれていなければそのまま返す, 2: 8進数エスケープを UTF-8 のバイト列へ戻す, 3: 1文字エスケープを元の文字へ戻す, 4: バイト列を UTF-8 として復号する ]
+# 引数: [ text: git diff の +++ 行に書かれたパス（前後の空白は除去済み）]
+# 戻り値: [ path: 引用符とエスケープを解いたパス文字列 ]
+# }
+def _unquote_git_path(text: str) -> str:
+    if len(text) < 2 or text[0] != '"' or text[-1] != '"':
+        return text
+    body = text[1:-1]
+    data = bytearray()
+    pos = 0
+    for match in GIT_PATH_ESCAPE.finditer(body):
+        data.extend(body[pos : match.start()].encode("utf-8"))
+        token = match.group(1)
+        if len(token) == 3:
+            # 8進数3桁は1バイト（非ASCII文字の UTF-8 バイト列）
+            data.append(int(token, 8))
+        else:
+            # 未知のエスケープは文字をそのまま残す
+            data.extend(GIT_PATH_CHARS.get(token, token).encode("utf-8"))
+        pos = match.end()
+    data.extend(body[pos:].encode("utf-8"))
+    return data.decode("utf-8", errors="surrogateescape")
 
 
 # {
 # 責務: [ parse_added_lines: unified diff から追加された行番号を抽出する ]
-# 処理: [ 1: hunk見出しで旧新の残り行数を設定する, 2: hunk内の+行を新ファイルの行番号として集める, 3: hunk外の+++行で対象パスを切り替える ]
+# 処理: [ 1: LF だけで行に分けて文字列中の改行記号に影響されないようにする, 2: hunk見出しで旧新の残り行数を設定する, 3: hunk内の+行を新ファイルの行番号として集める, 4: hunk外の+++行で引用付きパスを解いて対象パスを切り替える ]
 # 引数: [ diff_text: git diff 相当の unified diff 全文（外部コマンドは起動しない）]
 # 戻り値: [ added: 対象パス（b/ 接頭辞を除いた相対パス）から追加行番号の集合への対応 ]
 # }
@@ -26,7 +66,8 @@ def parse_added_lines(diff_text: str) -> dict[str, set[int]]:
     new_line = 0
     remaining_old = 0
     remaining_new = 0
-    for raw in diff_text.splitlines():
+    # unified diff の区切りは LF だけ。splitlines() は U+2028 等でも分割してしまう
+    for raw in diff_text.split("\n"):
         # hunk の内側では、追加行の内容が +++ や --- に見えても見出しとして扱わない
         if remaining_old > 0 or remaining_new > 0:
             if raw.startswith("+"):
@@ -50,7 +91,8 @@ def parse_added_lines(diff_text: str) -> dict[str, set[int]]:
             remaining_new = int(match.group(4) or 1)
             continue
         if raw.startswith("+++ "):
-            target = raw[4:].strip()
+            # 引用付きパスは接頭辞を正規化する前に解く（b/ が引用符の内側に入るため）
+            target = _unquote_git_path(raw[4:].strip())
             if target == "/dev/null":
                 current = None
             else:

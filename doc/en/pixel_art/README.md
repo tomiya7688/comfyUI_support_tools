@@ -4,7 +4,7 @@
 
 ## Summary
 
-This provides only the deterministic pure logic of the shared foundation for Pixel Art Creator (Issue #377): grid determination (mapping to target cells and reducing each cell to one representative color), palette-limit quantization, size validation, and a conversion plan expressed as data (stage 2). Model calls, UI, Application wiring, preview, and export are handled by later issues. Pillow loading and conversion live in a thin adapter; the core takes only pixel arrays as input.
+This provides only the deterministic pure logic of the shared foundation for Pixel Art Creator (Issue #377): grid determination (mapping to target cells and reducing each cell to one representative color), palette-limit quantization, size validation, and a conversion plan expressed as data (stage 2), and validation and adoption of candidates (stage 3). Model calls, UI, Application wiring, preview, and export are handled by later issues. Pillow loading and conversion live in a thin adapter; the core takes only pixel arrays as input.
 
 ## Scope
 
@@ -16,6 +16,7 @@ This provides only the deterministic pure logic of the shared foundation for Pix
 | Palette-limit quantization (median cut) | Implemented |
 | Pillow load/convert adapter | Implemented (`shared/pixel_art_image_io.py`) |
 | Conversion plan (target size and palette limit as data) and its application | Implemented (`shared/pixel_art_plan.py`, stage 2) |
+| Candidate validation and adoption (selecting a candidate that meets the plan) | Implemented (`shared/pixel_art_candidate.py`, stage 3) |
 | Nearest-neighbor preview scaling (1x to 32x) | Out of scope (later) |
 | Generation model calls (#372/#373) | Out of scope |
 | UI, Application wiring, preview, export | Out of scope |
@@ -58,6 +59,15 @@ This provides only the deterministic pure logic of the shared foundation for Pix
 - A plan holds no image or pixels. The same input and plan always give the same result. The input `PixelGrid` is never modified.
 - The target size must be in the range 8-256 (follows the validation in `downsample_grid`).
 
+## Candidate validation and adoption (stage 3)
+
+- Pure logic that decides which candidates (a list of `PixelGrid`, for example generated or converted results) meet a conversion plan (`shared/pixel_art_candidate.py`).
+- `validate_candidate(grid, plan)`: checks whether the candidate's width and height match the plan and whether the number of distinct opaque colors is within the limit. Returns `CandidateCheck` (`size_ok`, `palette_ok`, `color_count`; `conforms` is true when both hold). The candidate is not changed. Transparent pixels (alpha 0) are not counted as colors.
+- `select_candidate(candidates, plan)`: returns the index of the first candidate in input order that `conforms`, or `None` if none does.
+- `adopt_candidate(candidates, plan)`: returns the first conforming candidate as is. If none conforms, it returns `apply_conversion_plan` applied to the first candidate. Empty input raises `ValueError`.
+- Selection depends only on input order; no randomness or time. The input `PixelGrid` is never modified.
+- Alpha quality (handling of semi-transparent pixels) and structure estimation from images (grid detection) are out of scope for stage 3.
+
 ## Determinism and side effects
 
 - The same input always gives the same output. No randomness, time, or dict insertion order affects the result.
@@ -67,6 +77,7 @@ This provides only the deterministic pure logic of the shared foundation for Pix
 
 - `tests/test_pixel_art_core.py`: size validation, cell bounds, reduction majority/tie/transparency, palette limit, determinism.
 - `tests/test_pixel_art_plan.py`: plan creation and validation, immutability, output size, color limit and transparency after application, determinism.
+- `tests/test_pixel_art_candidate.py`: candidate size and color checks, selection of the first conforming candidate, adoption with fallback conversion, empty input, determinism.
 - `tests/test_pixel_art_image_io.py`: Pillow round trip and file loading.
 
 ## Follow-up issues

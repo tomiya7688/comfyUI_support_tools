@@ -224,12 +224,39 @@ def _stable_seed(source_sample_id: str, variation_axis: str, variation_round: in
 
 
 # {
+#   責務: [_unique_candidate_id: 擬似サンプルのIDを既存IDと衝突しないよう決定的に割り当てる]
+#   処理: [
+#     1: 生成元・連番から基本のIDを作る
+#     2: 既に使用中のIDと衝突する間、-1, -2 … の接尾辞を付けて候補を変える
+#   ]
+#   引数: [
+#     source_sample_id: 生成元の元画像ID
+#     variation_round: 元画像ごとの連番
+#     used_ids: 元画像IDと既に割り当て済みの擬似IDの集合
+#   ]
+#   戻り値: [
+#     candidate_id: used_ids に含まれない擬似サンプルID
+#   ]
+# }
+def _unique_candidate_id(source_sample_id: str, variation_round: int, used_ids: set[str]) -> str:
+    # 同じ入力・同じ順序なら同じIDになるよう、接尾辞は1から順に試す
+    base = f"{source_sample_id}-syn-{variation_round:02d}"
+    candidate_id = base
+    suffix = 1
+    while candidate_id in used_ids:
+        candidate_id = f"{base}-{suffix}"
+        suffix += 1
+    return candidate_id
+
+
+# {
 #   責務: [plan_pseudo_expansion: 元画像と方針から擬似サンプルの計画を決定的に作る]
 #   処理: [
 #     1: 元画像IDの件数と形式を検証する
 #     2: 拡張がOFFなら空の計画を返す
 #     3: 比率制御と総数上限から予算を求める
 #     4: 連番ごとに元画像を順番に巡回し、予算に達するまで擬似サンプルを追加する
+#     5: 擬似サンプルのIDは元画像IDと既存の擬似IDに衝突しないよう割り当てる
 #   ]
 #   引数: [
 #     original_sample_ids: 元画像IDの列（1〜5枚、重複なし）
@@ -248,15 +275,19 @@ def plan_pseudo_expansion(
         return ()
     budget = _synthetic_budget(len(original_sample_ids), policy)
     candidates: list[SyntheticCandidate] = []
+    # 元画像IDと割り当て済みの擬似IDを集め、擬似IDが既存IDと衝突しないようにする
+    used_ids: set[str] = set(original_sample_ids)
     # 連番を外側、元画像を内側にして、枚数が少なくても元画像ごとに偏らないようにする
     for variation_round in range(policy.max_per_original):
         for source_sample_id in original_sample_ids:
             if len(candidates) >= budget:
                 return tuple(candidates)
             axis = policy.variation_axes[variation_round % len(policy.variation_axes)]
+            candidate_id = _unique_candidate_id(source_sample_id, variation_round, used_ids)
+            used_ids.add(candidate_id)
             candidates.append(
                 SyntheticCandidate(
-                    candidate_id=f"{source_sample_id}-syn-{variation_round:02d}",
+                    candidate_id=candidate_id,
                     source_sample_id=source_sample_id,
                     variation_axis=axis,
                     variation_round=variation_round,
@@ -281,7 +312,7 @@ def plan_pseudo_expansion(
 #   戻り値: [
 #     entries: 元画像・擬似サンプルの順に並んだデータセット項目のタプル
 #   ]
-#   エラー: [ValueError: 元画像IDが不正、または生成元が元画像に無い場合]
+#   エラー: [ValueError: 元画像IDが不正、生成元が元画像に無い、またはIDが重複する場合]
 # }
 def assemble_pseudo_dataset(
     original_sample_ids: Sequence[str], candidates: Sequence[SyntheticCandidate]
@@ -299,9 +330,14 @@ def assemble_pseudo_dataset(
         )
         for sample_id in original_sample_ids
     ]
+    # 元画像IDと擬似IDを合わせて一意であることを、外部から渡された候補でも保証する
+    used_ids = set(original_sample_ids)
     for candidate in candidates:
         if candidate.source_sample_id not in known_ids:
             raise ValueError(f"生成元が元画像に含まれていません: {candidate.source_sample_id!r}")
+        if candidate.candidate_id in used_ids:
+            raise ValueError(f"データセット内でIDが重複しています: {candidate.candidate_id!r}")
+        used_ids.add(candidate.candidate_id)
         entries.append(
             DatasetEntry(
                 entry_id=candidate.candidate_id,

@@ -6,6 +6,7 @@ from comfyui_support_tools.shared.pseudo_dataset.expansion_plan import (
     ORIGIN_ORIGINAL,
     ORIGIN_SYNTHETIC,
     PseudoExpansionPolicy,
+    SyntheticCandidate,
     assemble_pseudo_dataset,
     original_share_percent,
     plan_pseudo_expansion,
@@ -214,3 +215,46 @@ class PseudoDatasetExpansionPlanTests(unittest.TestCase):
         entries = assemble_pseudo_dataset(["a"], candidates)
         self.assertEqual(original_share_percent(entries), 25)
         self.assertEqual(original_share_percent(()), 0)
+
+    # {
+    #   責務: [test_synthetic_ids_do_not_collide_with_originals: 元IDに「<id>-syn-00」を含んでも全entry_idが一意で決定的なことを確認する]
+    #   処理: [
+    #     1: 元画像 a と a-syn-00 で擬似サンプルを計画し、2回計画して結果が一致することを確認する
+    #     2: 組み立て結果の全 entry_id が一意で、元画像IDと擬似IDが衝突しないことを確認する
+    #     3: 元画像 a 由来の擬似IDが a-syn-00 と衝突せず、接尾辞で区別されることを確認する
+    #   ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_synthetic_ids_do_not_collide_with_originals(self) -> None:
+        originals = ["a", "a-syn-00"]
+        policy = PseudoExpansionPolicy(enabled=True)
+        first = plan_pseudo_expansion(originals, policy)
+        second = plan_pseudo_expansion(originals, policy)
+        self.assertEqual(first, second)
+        entries = assemble_pseudo_dataset(originals, first)
+        entry_ids = [entry.entry_id for entry in entries]
+        self.assertEqual(len(set(entry_ids)), len(entry_ids))
+        synthetic_ids = [entry.entry_id for entry in entries if entry.origin == ORIGIN_SYNTHETIC]
+        self.assertTrue(set(synthetic_ids).isdisjoint(originals))
+        self.assertEqual(first[0].candidate_id, "a-syn-00-1")
+
+    # {
+    #   責務: [test_assemble_rejects_duplicate_entry_ids: 外部から渡された擬似IDが元IDと重複する場合に拒否することを確認する]
+    #   処理: [
+    #     1: 元画像 a と a-syn-00 に、元画像 a-syn-00 と同じIDの擬似サンプルを組み合わせる
+    #     2: ValueError になることを確認する
+    #   ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_assemble_rejects_duplicate_entry_ids(self) -> None:
+        candidate = SyntheticCandidate(
+            candidate_id="a-syn-00",
+            source_sample_id="a",
+            variation_axis="composition",
+            variation_round=0,
+            seed=1,
+        )
+        with self.assertRaises(ValueError):
+            assemble_pseudo_dataset(["a", "a-syn-00"], [candidate])

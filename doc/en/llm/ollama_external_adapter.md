@@ -51,6 +51,8 @@ The generation request body defaults to `stream: false`. `options` (for example 
 
 A malformed response raises `LLMAdapterError` (kind `invalid_response`).
 
+When a streaming line contains `{"error": "..."}` (Ollama reports a mid-generation failure this way without changing the HTTP status), `parse_stream_line` does not return a normal increment. It raises `LLMAdapterError` (kind `server_error`, with the failure reason in the message). The failure is never swallowed as an empty increment.
+
 ### Failure classification: LLMErrorKind
 
 | Kind | Source |

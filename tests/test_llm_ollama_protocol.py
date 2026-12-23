@@ -194,6 +194,37 @@ class OllamaProtocolTests(unittest.TestCase):
         self.assertEqual(ctx.exception.kind, LLMErrorKind.INVALID_RESPONSE)
 
     # {
+    #   責務: [test_parse_stream_line_raises_on_error_record: ストリーム中の error 行を例外として扱うことを検証する]
+    #   処理: [error を含む NDJSON 行で SERVER_ERROR の LLMAdapterError が送出され、説明に失敗理由が含まれることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_parse_stream_line_raises_on_error_record(self):
+        with self.assertRaises(LLMAdapterError) as ctx:
+            parse_stream_line('{"error":"model runner has unexpectedly stopped"}')
+        self.assertEqual(ctx.exception.kind, LLMErrorKind.SERVER_ERROR)
+        self.assertIn("model runner has unexpectedly stopped", ctx.exception.message)
+
+    # {
+    #   責務: [test_parse_stream_line_keeps_normal_chunks: 通常のチャンクと完了行が error 対応の後も従来どおり解析されることを検証する]
+    #   処理: [response・message.content の増分行と done 行を解析し、従来の StreamChunk と比較する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_parse_stream_line_keeps_normal_chunks(self):
+        self.assertEqual(
+            parse_stream_line('{"response":"x","done":false}'), StreamChunk("x", False)
+        )
+        self.assertEqual(
+            parse_stream_line('{"message":{"role":"assistant","content":"y"},"done":false}'),
+            StreamChunk("y", False),
+        )
+        self.assertEqual(
+            parse_stream_line('{"response":"","done":true,"done_reason":"stop"}'),
+            StreamChunk("", True),
+        )
+
+    # {
     #   責務: [test_classify_status: HTTPステータスの分類を検証する]
     #   処理: [404、他の4xx、5xx、想定外の値をそれぞれ分類し、結果を比較する]
     #   引数: [self: テストcase]

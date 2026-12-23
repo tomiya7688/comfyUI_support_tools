@@ -273,8 +273,9 @@ class StreamChunk:
 #   処理: [
 #     1: 空行は増分なしとして扱う
 #     2: JSON として読み、dict であることを確認する
-#     3: generate の response と chat の message.content のどちらかを文字列として取り出す
-#     4: done を真偽値として取り出す
+#     3: error キーがあれば生成途中の失敗として SERVER_ERROR の例外を送出する
+#     4: generate の response と chat の message.content のどちらかを文字列として取り出す
+#     5: done を真偽値として取り出す
 #   ]
 #   引数: [line: ストリーミング応答の1行]
 #   戻り値: [StreamChunk: この行の増分と完了フラグ]
@@ -288,6 +289,10 @@ def parse_stream_line(line: str) -> StreamChunk:
         raise LLMAdapterError(LLMErrorKind.INVALID_RESPONSE, "stream line is not JSON") from exc
     if not isinstance(data, Mapping):
         raise LLMAdapterError(LLMErrorKind.INVALID_RESPONSE, "stream line must be an object")
+    # Ollama は生成途中の失敗を HTTP ステータスを変えずに {"error": "..."} として送る。
+    if data.get("error") is not None:
+        error_text = str(data.get("error")).strip() or "stream reported an error"
+        raise LLMAdapterError(LLMErrorKind.SERVER_ERROR, f"stream failed: {error_text}")
     text = data.get("response")
     if not isinstance(text, str):
         message = data.get("message")

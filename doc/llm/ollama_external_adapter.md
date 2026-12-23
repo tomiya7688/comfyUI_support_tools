@@ -51,6 +51,8 @@ Ollama 連携を External LLM Adapter として整理するための第1段階�
 
 形が不正な応答は `LLMAdapterError`（分類 `invalid_response`）にします。
 
+ストリーミング中に `{"error": "..."}` を含む行が届いた場合（Ollama は生成途中の失敗を HTTP ステータスを変えずに送ります）、`parse_stream_line` は正常な増分を返さず `LLMAdapterError`（分類 `server_error`、説明に失敗理由を含む）を送出します。失敗を空の増分として握りつぶしません。
+
 ### 失敗の分類: LLMErrorKind
 
 | 分類 | 由来 |

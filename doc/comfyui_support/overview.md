@@ -165,6 +165,13 @@ flowchart LR
 - **名前空間の規則**: バックエンド固有のパラメータ名は `namespace + "."`（例: `vendor.`）で始めます。名前空間を要さない共有名は `core_names` で宣言し、この接頭辞を付けません。登録に無い名前や、名前空間外の非 core 名は `ValueError` にします。
 - 現時点では、全バックエンド共通の core 名の一覧をコードで固定していません。core 名は各 `BackendBinding` が宣言します。
 
+#### データからの仕様登録（スキーマ駆動）
+
+- `parameter_schema.py` は、仕様をデータ（mapping）から作ります。`build_spec` は1件を、`registry_from_data` は列を `ParameterRegistry` にします。
+- 種類（kind）と必須項目・生成関数は `SpecKind` の表（既定は `DEFAULT_SPEC_KINDS`: `fixed`・`number_range`・`integer_range`・`candidate`・`choice`）で与えます。種類を増やすときは、呼び出し側で表を1件足した新しい表を渡します。core の検証・変換の本体は変更しません。
+- 検証: 仕様データは mapping、`name` は空でない文字列、`kind` は表にある種類、必須項目の欠落と未知の項目は拒否します。候補と選択肢は list または tuple だけを受け付け（文字列の分解を防ぐ）、値の整合性（範囲・既定値・重複）は各 `ParameterSpec` の検証に任せます。違反はすべて `ValueError` です。
+- 登録は `ParameterRegistry.register` を使うため、同名の重複は拒否されます。既存の `resolve()` の出力と既存の仕様クラスの挙動は変えていません。
+
 #### ResolvedParameterSet（確定値の組）
 
 - 各要素は `ParameterValue`（`value`・`kind`・`source`）です。`value` は JSON 互換の値だけを許し、タプルは保存時にリストへ変換します。
@@ -179,8 +186,10 @@ flowchart LR
 
 #### 現時点で未実装のこと
 
-- UI（GUI の設定契約）とプリセットスキーマ（workflow の sidecar の `bindings`）への結び付けは未実装です。
-- seed と scheduler は、正式な core パラメータとしてはまだ登録していません。
+- UI（GUI の設定契約）とプリセットスキーマ（workflow の sidecar の `bindings`）への結び付けは未実装です。UI は同じ仕様データから入力欄を作る必要があります（未実装）。
+- seed と scheduler は、正式な core パラメータとしてはまだ登録していません（データ登録の仕組みはあるが、標準の登録簿への追加は未実施）。
+- 旧 #8 設定の移行（legacy preset migration）は、仕様データ経由ではまだ接続していません。
+- Run Manifest への保存は既存の `to_manifest_settings` まで。生成・実行フローから resolved 値を書き出す配線は未実装です。
 - 既存の `resolve()` の出力は変更していません。新しい `resolve_set()` を追加しただけです。既存の公開出力は従来どおりです。
 
 ## 動作フロー

@@ -4,8 +4,8 @@ from collections.abc import Sequence
 
 from .pixel_art_core import (
     MAX_PALETTE_LIMIT,
-    PixelGrid,
     RGBA,
+    PixelGrid,
     limit_palette,
     validate_palette_limit,
 )

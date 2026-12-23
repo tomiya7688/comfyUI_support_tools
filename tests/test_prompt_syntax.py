@@ -197,6 +197,33 @@ class PromptParserTests(unittest.TestCase):
         parsed = parse_prompt("__a__, {x|__b__}, __a__, <lora:__c__:0.5>")
         self.assertEqual(collect_wildcard_names(parsed), ("a", "b"))
 
+    # {
+    #   責務: [test_wildcard_inside_lora_choice_stays_literal: LoRA内の選択肢の中の__が参照にならないことを確認する]
+    #   処理: [1: <lora:{__model__|fallback}:0.5> を解析する, 2: __model__ が通常の文字として残り、名前収集に現れないことを確認する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_wildcard_inside_lora_choice_stays_literal(self) -> None:
+        parsed = parse_prompt("<lora:{__model__|fallback}:0.5>")
+        self.assertEqual(
+            parsed.nodes,
+            (
+                LoraTag(
+                    (
+                        Literal("lora:"),
+                        Choice(
+                            (
+                                (Literal("__model__"),),
+                                (Literal("fallback"),),
+                            )
+                        ),
+                        Literal(":0.5"),
+                    )
+                ),
+            ),
+        )
+        self.assertEqual(collect_wildcard_names(parsed), ())
+
 
 # {
 #   責務: [PromptExpanderTests: 解析済みPromptの展開結果と選択・入れ子の規則を確認する]
@@ -251,6 +278,18 @@ class PromptExpanderTests(unittest.TestCase):
         self.assertEqual(
             expand_prompt_text("<lora:__x__:0.5>", _no_wildcard, _first),
             "<lora:__x__:0.5>",
+        )
+
+    # {
+    #   責務: [test_wildcard_in_lora_choice_is_not_resolved: LoRA内の選択肢で先頭が選ばれても__が展開されないことを確認する]
+    #   処理: [1: <lora:{__model__|fallback}:0.5> を先頭選択で展開する, 2: resolverを呼ばず__model__が残ることを確認する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_wildcard_in_lora_choice_is_not_resolved(self) -> None:
+        self.assertEqual(
+            expand_prompt_text("<lora:{__model__|fallback}:0.5>", _no_wildcard, _first),
+            "<lora:__model__:0.5>",
         )
 
     # {

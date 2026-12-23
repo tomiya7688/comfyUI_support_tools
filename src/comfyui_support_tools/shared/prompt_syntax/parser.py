@@ -21,9 +21,15 @@ from .nodes import (
 
 # 文脈。どの文字で子ノード列を終えるか、どの記法を有効にするかを決める。
 # 最上位は }、選択肢内は | と }、LoRAタグ内は > で列を終える。
+# LoRAタグ内の選択肢は、LoRAの外側の文脈を引き継ぎ、ワイルドカードを無効のまま保つ。
 CONTEXT_TOP = "top"
 CONTEXT_CHOICE = "choice"
 CONTEXT_LORA = "lora"
+CONTEXT_LORA_CHOICE = "lora_choice"
+# 選択肢として | と } で列を終える文脈
+CHOICE_CONTEXTS = frozenset({CONTEXT_CHOICE, CONTEXT_LORA_CHOICE})
+# ワイルドカード参照を無効にする文脈（LoRAタグ内と、その中の選択肢）
+WILDCARD_DISABLED_CONTEXTS = frozenset({CONTEXT_LORA, CONTEXT_LORA_CHOICE})
 
 # <lora: で始まるタグの開始（大文字小文字は区別しない）
 LORA_TAG_START = re.compile(r"<lora:", re.IGNORECASE)
@@ -72,12 +78,12 @@ class _PromptParser:
     #   責務: [_parse_sequence: 文脈の停止文字まで子ノード列を読む]
     #   処理: [
     #     1: 停止文字（文脈に応じた } | >）なら列を終える
-    #     2: { は選択肢として読む
+    #     2: { は選択肢として読む（文脈を選択肢へ引き継ぐ）
     #     3: <lora: は LoRAタグとして試し、失敗すれば < を通常の文字にする
-    #     4: __ はワイルドカード参照として試し、失敗すれば _ を通常の文字にする
+    #     4: __ はワイルドカード参照として試し、失敗すれば _ を通常の文字にする（LoRA内・LoRA内の選択肢では読まない）
     #     5: 残りの文字を通常の文字として溜める
     #   ]
-    #   引数: [context: 文脈（CONTEXT_TOP / CONTEXT_CHOICE / CONTEXT_LORA）]
+    #   引数: [context: 文脈（CONTEXT_TOP / CONTEXT_CHOICE / CONTEXT_LORA / CONTEXT_LORA_CHOICE）。LoRA内の選択肢は CONTEXT_LORA_CHOICE で、| と } で終わりつつワイルドカードを読まない]
     #   戻り値: [tuple[list[PromptNode], str | None]: 子ノード列と、列を終えた停止文字（末尾なら None）]
     #   エラー: [PromptSyntaxError: 最上位で対応しない } を読んだ場合]
     # }
@@ -93,7 +99,7 @@ class _PromptParser:
                     raise PromptSyntaxError("対応する { がありません", self.text, self.pos)
                 _flush_pending(nodes, pending)
                 return nodes, "}"
-            if char == "|" and context == CONTEXT_CHOICE:
+            if char == "|" and context in CHOICE_CONTEXTS:
                 _flush_pending(nodes, pending)
                 return nodes, "|"
             if char == ">" and context == CONTEXT_LORA:
@@ -101,7 +107,7 @@ class _PromptParser:
                 return nodes, ">"
             if char == "{":
                 _flush_pending(nodes, pending)
-                nodes.append(self._parse_choice())
+                nodes.append(self._parse_choice(context))
                 continue
             if (
                 char == "<"
@@ -115,7 +121,7 @@ class _PromptParser:
                     continue
             if (
                 char == "_"
-                and context != CONTEXT_LORA
+                and context not in WILDCARD_DISABLED_CONTEXTS
                 and self.text.startswith(WILDCARD_DELIMITER, self.pos)
             ):
                 reference = self._try_parse_wildcard()
@@ -132,21 +138,26 @@ class _PromptParser:
     #   責務: [_parse_choice: { から対応する } までを選択肢の列として読む]
     #   処理: [
     #     1: 開き記号の位置を覚えて読み位置を進める
-    #     2: | で区切られた各選択肢を選択肢の文脈で読む
-    #     3: } で選択肢の列を終える
-    #     4: 選択肢が1つで中身が空の場合は誤りにする
+    #     2: 親の文脈がLoRA（内の選択肢を含む）なら LoRA内の選択肢、それ以外は通常の選択肢の文脈を決める
+    #     3: | で区切られた各選択肢を決めた文脈で読む
+    #     4: } で選択肢の列を終える
+    #     5: 選択肢が1つで中身が空の場合は誤りにする
     #   ]
-    #   引数: []
+    #   引数: [context: 選択肢を囲む親の文脈。CONTEXT_LORA または CONTEXT_LORA_CHOICE なら、中の選択肢もワイルドカードを読まない]
     #   戻り値: [Choice: 選択肢の列]
     #   エラー: [PromptSyntaxError: 閉じ記号が無い、または選択肢が空の場合]
     # }
-    def _parse_choice(self) -> Choice:
+    def _parse_choice(self, context: str) -> Choice:
         start = self.pos
         # 開き記号 { を読み飛ばす
         self.pos += 1
+        # LoRAの内側なら、選択肢もLoRA内の文脈として読みワイルドカードを無効に保つ
+        option_context = (
+            CONTEXT_LORA_CHOICE if context in WILDCARD_DISABLED_CONTEXTS else CONTEXT_CHOICE
+        )
         options: list[tuple[PromptNode, ...]] = []
         while True:
-            nodes, stop = self._parse_sequence(CONTEXT_CHOICE)
+            nodes, stop = self._parse_sequence(option_context)
             if stop is None:
                 raise PromptSyntaxError("閉じ } がありません", self.text, start)
             # 区切りの | または閉じ記号 } を読み飛ばす

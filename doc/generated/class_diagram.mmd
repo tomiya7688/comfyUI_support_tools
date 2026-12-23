@@ -182,6 +182,22 @@ classDiagram
     }
     class DataCheck {
     }
+    class FailureReason {
+    }
+    str <|-- FailureReason
+    Enum <|-- FailureReason
+    class RetrainKnob {
+    }
+    str <|-- RetrainKnob
+    Enum <|-- RetrainKnob
+    class MetricSpec {
+    }
+    class MetricJudgement {
+    }
+    class ValidationSummary {
+    }
+    class RetrainingSuggestion {
+    }
     class OllamaPromptCorrector {
         +models()
         +payload()

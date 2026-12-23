@@ -98,7 +98,9 @@ def compute_action_timelines(
         frames: list[FrameTiming] = []
         start_ms = 0
         for frame_index, duration_ms in enumerate(durations):
-            frames.append(FrameTiming(frame_index=frame_index, duration_ms=duration_ms, start_ms=start_ms))
+            frames.append(
+                FrameTiming(frame_index=frame_index, duration_ms=duration_ms, start_ms=start_ms)
+            )
             start_ms += duration_ms
         timelines.append(ActionTimeline(action=action, total_ms=total_ms, frames=tuple(frames)))
     return tuple(timelines)
@@ -129,7 +131,9 @@ def expected_row_assignment(spec: SpriteSheetSpec) -> dict[tuple[str, str], int]
 # エラー: [ ValueError: 組の過不足、行番号の型不正・重複・欠番のいずれかがある場合 ]
 # 補足: [ 対応表の検証のみを行い、画像や座標は扱わない ]
 # }
-def validate_row_assignment(spec: SpriteSheetSpec, assignment: Mapping[tuple[str, str], int]) -> None:
+def validate_row_assignment(
+    spec: SpriteSheetSpec, assignment: Mapping[tuple[str, str], int]
+) -> None:
     expected_keys = set(expected_row_assignment(spec).keys())
     given_keys = set(assignment.keys())
     if given_keys != expected_keys:

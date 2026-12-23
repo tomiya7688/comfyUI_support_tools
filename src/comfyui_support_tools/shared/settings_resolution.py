@@ -193,10 +193,11 @@ def check_settings(specs, values) -> tuple[SettingIssue, ...]:
 # {
 #   責務: [resolve_settings: 既定値に設定値を重ねた有効な設定を作る。不正な入力は例外にする]
 #   処理: [
-#     1: check_settings で未知のキーと不正な値が無いか確かめる
-#     2: 問題があれば、その説明を連ねて ValueError にする
-#     3: 定義の登録順に既定値を入れた辞書を作り、設定値で上書きする
-#     4: 引数の辞書は変えず、新しい辞書を返す
+#     1: specs を list に一度だけ読み込み、以降の検査と既定値の組み立てで共有する（iterator の消費を防ぐ）
+#     2: check_settings で未知のキーと不正な値が無いか確かめる
+#     3: 問題があれば、その説明を連ねて ValueError にする
+#     4: 定義の登録順に既定値を入れた辞書を作り、設定値で上書きする
+#     5: 引数の辞書は変えず、新しい辞書を返す
 #   ]
 #   引数: [
 #     specs: 設定項目の定義の列
@@ -206,10 +207,12 @@ def check_settings(specs, values) -> tuple[SettingIssue, ...]:
 #   エラー: [ValueError: 未知のキー・不正な値・定義の重複がある場合]
 # }
 def resolve_settings(specs, values) -> dict[str, Any]:
-    issues = check_settings(specs, values)
+    # iterator や generator は一度しか読めないため、先に list にして両方の処理で共有する
+    spec_list = list(specs)
+    issues = check_settings(spec_list, values)
     if issues:
         raise ValueError("; ".join(issue.detail for issue in issues))
-    resolved = {spec.key: spec.default for spec in specs}
+    resolved = {spec.key: spec.default for spec in spec_list}
     resolved.update(values)
     return resolved
 
@@ -217,9 +220,10 @@ def resolve_settings(specs, values) -> dict[str, Any]:
 # {
 #   責務: [diff_settings: 変更前と変更後の設定を比べ、値が変わったキーの一覧を返す]
 #   処理: [
-#     1: 変更前のキーを順に見て、後で値が違うか無くなったものを記録する
+#     1: 変更前のキーを順に見て、後で値・型が違うか無くなったものを記録する
 #     2: 変更後にだけあるキーを順に見て、新しく増えたものを記録する
-#     3: 値が同じキーは含めない。無いキーは None として比べる
+#     3: 値と型が同じキーは含めない。無いキーは None として比べる
+#     4: 型も比べるため、True と 1 や False と 0 は変更として扱う
 #   ]
 #   引数: [
 #     before: 変更前の設定（キーから値への辞書）
@@ -231,7 +235,8 @@ def diff_settings(before, after) -> tuple[SettingChange, ...]:
     changes: list[SettingChange] = []
     for key, old in before.items():
         new = after.get(key)
-        if old != new:
+        # Python の == は True と 1 を等しいとみなすため、型が違えば変更として扱う
+        if type(old) is not type(new) or old != new:
             changes.append(SettingChange(key, old, new))
     for key, new in after.items():
         if key not in before and new is not None:

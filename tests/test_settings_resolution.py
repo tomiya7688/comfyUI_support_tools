@@ -253,5 +253,65 @@ class FakeSettingExtensionTest(unittest.TestCase):
             resolve_settings(specs, {"fake.level": 9})
 
 
+# {
+# 責務: [ IteratorSpecsAndTypedDiffTest: iterator の定義の扱いと、型違いの差分検出を確かめる ]
+# フィールド: [ なし: unittest.TestCaseの標準状態のみを使う ]
+# }
+class IteratorSpecsAndTypedDiffTest(unittest.TestCase):
+    # {
+    #   責務: [test_iterator_specs_fill_defaults: iterator で渡された定義でも既定値が抜けないことを確かめる]
+    #   処理: [
+    #     1: 1件の定義を iterator にして解決する
+    #     2: 既定値が解決結果に入ることを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 期待どおりなら何も返さない]
+    # }
+    def test_iterator_specs_fill_defaults(self) -> None:
+        resolved = resolve_settings(iter([SettingSpec("enabled", bool, True)]), {})
+        self.assertEqual(resolved, {"enabled": True})
+
+    # {
+    #   責務: [test_generator_specs_are_read_once: generator の定義を一度だけ読んで検査と既定値に共有することを確かめる]
+    #   処理: [
+    #     1: 2件の定義を generator にして、値を指定して解決する
+    #     2: 両方の既定値が入り、指定値で上書きされることを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 期待どおりなら何も返さない]
+    # }
+    def test_generator_specs_are_read_once(self) -> None:
+        specs = (spec for spec in _sample_specs())
+        resolved = resolve_settings(specs, {"touka.threshold": 7})
+        self.assertEqual(resolved["touka.enabled"], True)
+        self.assertEqual(resolved["touka.threshold"], 7)
+        self.assertEqual(resolved["touka.mode"], "auto")
+
+    # {
+    #   責務: [test_bool_to_int_change_is_detected: True から 1 への型違いを変更として検出することを確かめる]
+    #   処理: [
+    #     1: 値は == で等しいが型が違う組を比べる
+    #     2: SettingChange が1件だけ返ることを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 期待どおりなら何も返さない]
+    # }
+    def test_bool_to_int_change_is_detected(self) -> None:
+        changes = diff_settings({"k": True}, {"k": 1})
+        self.assertEqual(changes, (SettingChange("k", True, 1),))
+
+    # {
+    #   責務: [test_none_to_none_is_not_a_change: None と None が変更にならないことを確かめる]
+    #   処理: [
+    #     1: 両方に None が入った同じキーを比べる
+    #     2: 変更が空であることを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 期待どおりなら何も返さない]
+    # }
+    def test_none_to_none_is_not_a_change(self) -> None:
+        self.assertEqual(diff_settings({"k": None}, {"k": None}), ())
+
+
 if __name__ == "__main__":
     unittest.main()

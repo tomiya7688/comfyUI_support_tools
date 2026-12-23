@@ -158,6 +158,26 @@ class StandardRuleRegressionTest(unittest.TestCase):
         self._assert_same_family(shapes, UNKNOWN_FAMILY)
 
     # {
+    # 責務: [ test_supported_and_unsupported_cross_attention_conflict_is_unknown: 対応済みと対応外のcross-attentionが同居する時にunknownになり、対応外の証拠が残ることを確かめる ]
+    # 処理: [ 1: 768（対応済み）と1024（対応外）のcross-attentionを含むshapesを用意する, 2: _assert_same_family で両方の家族を確かめる, 3: 一致一覧に対応済みと対応外の両方のルールが残ることを確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_supported_and_unsupported_cross_attention_conflict_is_unknown(self) -> None:
+        """対応済み（768）と対応外（1024）のcross-attentionが同居すると両方でunknownになり、対応外の証拠も残る。"""
+        shapes = {
+            **_sd_shapes(320, 768),
+            "model.diffusion_model.middle_block.1.transformer_blocks.0.attn2.to_v.weight": [
+                640,
+                1024,
+            ],
+        }
+        self._assert_same_family(shapes, UNKNOWN_FAMILY)
+        rule_ids = {match.rule_id for match in self.registry.evaluate(shapes, _KIND).matches}
+        self.assertIn("sd1.5-unet-attn2-320x768", rule_ids)
+        self.assertIn("unet-cross-attn-unsupported", rule_ids)
+
+    # {
     # 責務: [ test_flux_positive_matches_legacy: FLUX.1 baseの正例が両方の判定でfluxになることを確かめる ]
     # 処理: [ 1: 対象のshapesを用意する, 2: _assert_same_family で標準ルールと既存判定の家族を確かめる ]
     # 引数: [ なし ]

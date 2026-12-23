@@ -7,11 +7,18 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
+
 from src.comfyui_support_tools.shared.family_signature_rules import (
     ANY_DIM,
+    UNKNOWN_FAMILY,
+    FamilyRuleResult,
+    RuleMatch,
     SignatureClause,
     SignatureRule,
     SignatureRuleRegistry,
+    resolve_rule_matches,
 )
 
 # 既存の判定と同じく、checkpoint と LoRA の接頭辞のうち checkpoint 側だけを表す
@@ -29,6 +36,10 @@ _TRANSFORMER_PREFIX = r"(?:(?:model\.diffusion_model\.|diffusion_model\.|net\.|t
 _UNET_FAMILIES = ((768, "sd1.5"), (2048, "sdxl"))
 # SD系の cross-attention 出力次元として認める値（既存の判定と同じ）
 _UNET_OUTPUT_DIMS = (320, 640, 1280)
+# 対応済みの cross-attention 文脈次元の集合（対応外の次元の判定に使う）
+_SUPPORTED_CONTEXT_DIMS = frozenset(dimension for dimension, _ in _UNET_FAMILIES)
+# 対応外の SD cross-attention 証拠を表すルールID（家族はunknown）
+_UNSUPPORTED_UNET_RULE_ID = "unet-cross-attn-unsupported"
 
 
 # {
@@ -149,18 +160,140 @@ def _anima_rules() -> tuple[SignatureRule, ...]:
 
 # {
 #   責務: [
+#     _shape_of: tensor名に対応する正の整数のshapeを取り出す
+#   ]
+#   処理: [
+#     1: shapesから名前を引き、list/tupleでなければ空を返す
+#     2: boolや非整数・0以下の次元が含まれる場合は空を返す
+#     3: 全次元が正の整数ならtupleにして返す
+#   ]
+#   引数: [
+#     shapes: tensor名からshapeへの対応
+#     name: 取り出すtensor名
+#   ]
+#   戻り値: [
+#     shape: 有効なshape、無効なら空のtuple
+#   ]
+# }
+def _shape_of(shapes: Mapping[str, object], name: str) -> tuple[int, ...]:
+    """tensor名のshapeを正の整数tupleとして取り出す。"""
+    value = shapes.get(name)
+    if not isinstance(value, (list, tuple)) or not value:
+        return ()
+    for dimension in value:
+        if isinstance(dimension, bool) or not isinstance(dimension, int) or dimension <= 0:
+            return ()
+    return tuple(value)
+
+
+# {
+#   責務: [
+#     _unsupported_unet_match: 対応外のSD cross-attentionを、入力畳み込みと同居する場合だけunknownの一致として作る
+#   ]
+#   処理: [
+#     1: 320チャネルの入力畳み込みが無ければ一致しないとして None を返す
+#     2: 出力次元が320/640/1280で文脈次元が対応外のcross-attentionを名前順に集める
+#     3: 1つも無ければNoneを返し、あれば未対応の証拠としてRuleMatchを作る
+#   ]
+#   引数: [
+#     shapes: tensor名からshapeへの対応（Noneなら空）
+#   ]
+#   戻り値: [
+#     match: 対応外の証拠のRuleMatch、無ければNone
+#   ]
+# }
+def _unsupported_unet_match(shapes: Mapping[str, object] | None) -> RuleMatch | None:
+    """対応外のSD cross-attention証拠をunknownの一致として作る。"""
+    if not shapes:
+        return None
+    names = sorted(name for name in shapes if isinstance(name, str))
+    # 入力畳み込みは既存の判定と同じく、320チャネルの3x3を要求する
+    has_input_conv = False
+    unsupported: list[str] = []
+    for name in names:
+        shape = _shape_of(shapes, name)
+        if (
+            re.fullmatch(_UNET_INPUT_CONV_KEY, name)
+            and len(shape) == 4
+            and shape[0] == 320
+            and shape[2:] == (3, 3)
+        ):
+            has_input_conv = True
+        if (
+            re.fullmatch(_UNET_CROSS_ATTN_KEY, name)
+            and len(shape) == 2
+            and shape[0] in _UNET_OUTPUT_DIMS
+            and shape[1] not in _SUPPORTED_CONTEXT_DIMS
+        ):
+            unsupported.append(name)
+    if not has_input_conv or not unsupported:
+        return None
+    return RuleMatch(
+        rule_id=_UNSUPPORTED_UNET_RULE_ID,
+        family=UNKNOWN_FAMILY,
+        version=1,
+        matched_keys=tuple(unsupported),
+    )
+
+
+# {
+#   責務: [
+#     _StandardSignatureRegistry: 標準ルールの一致に、対応外のSD cross-attention証拠を競合として加えるregistry
+#   ]
+#   処理: [
+#     1: 登録済みルールの評価結果（一致一覧）を得る
+#     2: 対応外のSD cross-attention証拠があれば一致一覧へ加える
+#     3: 合わせた一致をresolve_rule_matchesで1つの家族判定へ解決する
+#   ]
+#   フィールド: [ なし（SignatureRuleRegistryの_rulesを継承する） ]
+#   補足: [
+#     対応外の証拠は種別に依らず扱う（標準のSD系ルールが全種別に適用されるのと同じ）
+#     対応済みの一致と並ぶことで、競合解決から消えず unknown になる
+#   ]
+# }
+class _StandardSignatureRegistry(SignatureRuleRegistry):
+    """標準ルールの評価に、対応外のSD cross-attention証拠を保持するregistry。"""
+
+    # {
+    #   責務: [
+    #     evaluate: 標準ルールと対応外の証拠を合わせて家族を判定する
+    #   ]
+    #   処理: [
+    #     1: 親registryのevaluateで登録済みルールの評価結果を得る
+    #     2: 対応外の証拠が無ければその結果を返す
+    #     3: 対応外の証拠があれば一致一覧に加え、resolve_rule_matchesで解決する
+    #   ]
+    #   引数: [
+    #     shapes: tensor名からshapeへの対応（Noneなら空）
+    #     kind: 判定対象のモデル種別の値
+    #   ]
+    #   戻り値: [
+    #     result: 解決後の家族・理由・一致一覧
+    #   ]
+    # }
+    def evaluate(self, shapes: Mapping[str, object] | None, kind: str) -> FamilyRuleResult:
+        """標準ルールの一致と対応外の証拠を合わせて家族を判定する。"""
+        base = super().evaluate(shapes, kind)
+        unsupported = _unsupported_unet_match(shapes)
+        if unsupported is None:
+            return base
+        return resolve_rule_matches((*base.matches, unsupported))
+
+
+# {
+#   責務: [
 #     build_standard_registry: 標準の署名ルールを登録したregistryを作る
 #   ]
 #   処理: [
 #     1: SD系・FLUX系・Anima のルールを順に並べる
-#     2: SignatureRuleRegistry へ登録した結果を返す
+#     2: 対応外の証拠を保持する_StandardSignatureRegistryへ登録した結果を返す
 #   ]
 #   引数: []
 #   戻り値: [
-#     registry: 標準ルールを登録済みの SignatureRuleRegistry
+#     registry: 標準ルールを登録済みの SignatureRuleRegistry（実体は _StandardSignatureRegistry）
 #   ]
 #   エラー: [ ValueError: rule_idが重複する場合（標準ルールの定義誤り） ]
 # }
 def build_standard_registry() -> SignatureRuleRegistry:
     """標準の署名ルールを登録したregistryを作る。"""
-    return SignatureRuleRegistry(_sd_unet_rules() + _flux_rules() + _anima_rules())
+    return _StandardSignatureRegistry(_sd_unet_rules() + _flux_rules() + _anima_rules())

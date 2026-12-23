@@ -17,6 +17,8 @@ Pixel Art Creator（Issue #377）の共通基盤のうち、決定的に動く�
 | Pillow の読込・変換アダプタ | 実装済み（`shared/pixel_art_image_io.py`） |
 | 生成モデル呼び出し（#372/#373） | 範囲外 |
 | UI・Application 化・プレビュー・書き出し | 範囲外 |
+| Text to Pixel Art の段階1計画（サイズ選択・戦略名・パレット指定・縮約適用、`shared/pixel_art_plan.py`） | 実装済み（#372 段階1） |
+| 生成モデル呼び出し（#372 段階2以降） | 範囲外 |
 | monochrome・custom palette・palette import/export | 範囲外（後続） |
 | 評価器（silhouette、cluster など） | 範囲外（後続） |
 
@@ -45,6 +47,18 @@ Pixel Art Creator（Issue #377）の共通基盤のうち、決定的に動く�
 - 各画素は最も近い代表色（RGB二乗距離、同距離は先頭）へ置き換えます。alpha は元の値を保ちます。
 - 透明画素は色数に数えず、そのまま残します。
 
+## Text to Pixel Art 段階1の計画（#372）
+
+`shared/pixel_art_plan.py` は、生成モデルを呼ばずに変換計画を決める純粋ロジックです。
+
+- `select_size_preset(size)`: 1辺が `SIZE_PRESETS`（256〜8）のいずれかかを確認します。プリセット外の値は受け付けません。
+- `strategy_for_size(size)`: サイズ帯ごとの戦略名を返します。256/192/128 は `illustration`、96/64 は `character`、32 は `rpg_sprite`、16 は `tiny_icon`、8 は `symbol` です。段階2以降の生成と評価がこの名前で分岐します。
+- `resolve_palette_limit(palette)`: パレット指定名を色数上限へ変換します。`auto`（制限なし）、`32`、`16`、`8`、`4` を受け付けます。`monochrome` と custom palette は未対応です。
+- `build_plan(size, palette="auto")`: 上の結果を `PixelArtPlan`（width、height、strategy、palette、max_colors の不変オブジェクト）にまとめます。
+- `apply_plan(plan, grid)`: 既存コアの `downsample_grid` で目標サイズへ縮約し、その後 `limit_palette` で色数を制限します。サイズ検証と量子化は既存の関数を再利用し、再実装しません。
+
+透明背景、Best-of-N、評価器、プレビュー・書き出し、生成モデル呼び出しは段階1の範囲外です。
+
 ## 決定性と副作用
 
 - 同じ入力には常に同じ出力を返します。乱数・時刻・辞書の挿入順に依存しない順序付けを使います。
@@ -54,6 +68,7 @@ Pixel Art Creator（Issue #377）の共通基盤のうち、決定的に動く�
 
 - `tests/test_pixel_art_core.py`: サイズ検証、区間割当、縮約の多数決・同数・透明の扱い、色数制限、決定性。
 - `tests/test_pixel_art_image_io.py`: Pillow との相互変換とファイル読込。
+- `tests/test_pixel_art_plan.py`: 標準サイズの受理、サイズ帯ごとの戦略、パレット指定の変換、計画の適用（縮約と色数制限）、決定性。
 
 ## 後続 Issue
 

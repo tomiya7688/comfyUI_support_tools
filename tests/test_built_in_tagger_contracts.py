@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -73,6 +73,7 @@ class BuiltInTaggerContractTests(unittest.TestCase):
     # {
     # 責務: [ test_thresholds_default_and_bounds: 既定値と範囲境界を検証する ]
     # 処理: [ 1: 既定値を確認する, 2: 境界値0と1を許可する, 3: 範囲外を拒否する ]
+    # 引数: [ なし ]
     # 戻り値: [ なし ]
     # }
     def test_thresholds_default_and_bounds(self) -> None:
@@ -86,6 +87,7 @@ class BuiltInTaggerContractTests(unittest.TestCase):
     # {
     # 責務: [ test_spec_and_request_reject_empty_fields: 仕様と要求の必須項目を検証する ]
     # 処理: [ 1: 空の仕様項目を拒否する, 2: 空の画像参照とbackend_idを拒否する, 3: 閾値型の誤りを拒否する ]
+    # 引数: [ なし ]
     # 戻り値: [ なし ]
     # }
     def test_spec_and_request_reject_empty_fields(self) -> None:
@@ -105,6 +107,7 @@ class BuiltInTaggerContractTests(unittest.TestCase):
     # {
     # 責務: [ test_registry_rejects_duplicates_and_unknown_ids: 登録簿の重複と未登録を検証する ]
     # 処理: [ 1: 登録順を確認する, 2: 重複登録を拒否する, 3: 未登録idを拒否する, 4: 仕様の無いbackendを拒否する ]
+    # 引数: [ なし ]
     # 戻り値: [ なし ]
     # }
     def test_registry_rejects_duplicates_and_unknown_ids(self) -> None:
@@ -122,6 +125,7 @@ class BuiltInTaggerContractTests(unittest.TestCase):
     # {
     # 責務: [ test_service_resolves_request_to_registered_backend: 要求のbackend解決を検証する ]
     # 処理: [ 1: 登録済みidの仕様を返すことを確認する, 2: 未登録idを拒否する, 3: 要求型の誤りを拒否する ]
+    # 引数: [ なし ]
     # 戻り値: [ なし ]
     # }
     def test_service_resolves_request_to_registered_backend(self) -> None:
@@ -137,6 +141,7 @@ class BuiltInTaggerContractTests(unittest.TestCase):
     # {
     # 責務: [ test_normalize_applies_thresholds_and_metadata: 閾値適用と版情報付与を検証する ]
     # 処理: [ 1: 一般タグを一般閾値で絞る, 2: キャラクタータグをキャラクター閾値で絞る, 3: backend/モデル/版を付与する ]
+    # 引数: [ なし ]
     # 戻り値: [ なし ]
     # }
     def test_normalize_applies_thresholds_and_metadata(self) -> None:
@@ -158,6 +163,7 @@ class BuiltInTaggerContractTests(unittest.TestCase):
     # {
     # 責務: [ test_backend_swap_keeps_caller_code: backend差し替えで呼び出し側が変わらないことを検証する ]
     # 処理: [ 1: 同じ要求処理を2つのbackendに対して実行する, 2: 同じ形の結果が返ることを確認する ]
+    # 引数: [ なし ]
     # 戻り値: [ なし ]
     # }
     def test_backend_swap_keeps_caller_code(self) -> None:
@@ -175,6 +181,7 @@ class BuiltInTaggerContractTests(unittest.TestCase):
     # {
     # 責務: [ test_normalize_rejects_invalid_payload: 不正な生応答を拒否することを検証する ]
     # 処理: [ 1: error応答を拒否する, 2: 未対応形式を拒否する ]
+    # 引数: [ なし ]
     # 戻り値: [ なし ]
     # }
     def test_normalize_rejects_invalid_payload(self) -> None:

@@ -22,6 +22,7 @@ class TaggerThresholds:
     # {
     # 責務: [ __post_init__: 閾値の型と範囲を検証する ]
     # 処理: [ 1: 各閾値を走査する, 2: 有限かつ0〜1の数値か判定する ]
+    # 引数: [ なし ]
     # 戻り値: [ なし: 不正時は ValueError ]
     # エラー: [ ValueError: 閾値が不正 ]
     # }
@@ -52,6 +53,7 @@ class TaggerBackendSpec:
     # {
     # 責務: [ __post_init__: backend仕様の必須文字列を検証する ]
     # 処理: [ 1: 各フィールドを走査する, 2: 空文字・空白のみを拒否する ]
+    # 引数: [ なし ]
     # 戻り値: [ なし: 不正時は ValueError ]
     # エラー: [ ValueError: 必須フィールドが空 ]
     # }
@@ -77,6 +79,7 @@ class TaggerRequest:
     # {
     # 責務: [ __post_init__: 要求の必須項目を検証する ]
     # 処理: [ 1: image_refを確認する, 2: backend_idを確認する, 3: thresholdsの型を確認する ]
+    # 引数: [ なし ]
     # 戻り値: [ なし: 不正時は ValueError ]
     # エラー: [ ValueError: 必須項目が空または型不正 ]
     # }

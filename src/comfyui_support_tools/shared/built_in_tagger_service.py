@@ -40,6 +40,7 @@ class BuiltInTaggerRegistry:
     # {
     # 責務: [ __init__: 空のbackend登録簿を作る ]
     # 処理: [ 1: 空の辞書を作る ]
+    # 引数: [ なし ]
     # 戻り値: [ なし ]
     # }
     def __init__(self) -> None:
@@ -77,6 +78,7 @@ class BuiltInTaggerRegistry:
     # {
     # 責務: [ backend_ids: 登録済みbackend識別子を登録順で返す ]
     # 処理: [ 1: 登録簿のキーを取り出す, 2: タプルにする ]
+    # 引数: [ なし ]
     # 戻り値: [ ids: backend識別子のタプル ]
     # }
     def backend_ids(self) -> tuple[str, ...]:

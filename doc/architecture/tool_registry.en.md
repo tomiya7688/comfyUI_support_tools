@@ -23,6 +23,16 @@ This defines a pure data model in which each tool's stable ID, label key, enable
 - To add a fake tool, add one `ToolEntry`; it then appears in lookup and passes the check (covered by tests).
 - Renaming an ID keeps the settings key unchanged; only the owner ID changes. `settings_keys` is the source of truth for persisted keys.
 
+## Stage 2: pure settings computation (`shared/settings_resolution.py`)
+- Summary: Using a list of setting definitions `SettingSpec` (key, type, default, choices, integer range) as the source of truth, value validation, default resolution, and diff calculation are done by pure functions. GUI, file storage, and external calls are not included.
+- `SettingSpec` (immutable): `key`, `value_type` (bool / int / str), `default`, optional `choices`, and `minimum` / `maximum` (int only). Construction validates the definition and its default, and raises `ValueError` if either is invalid.
+- `validate_value(spec, value)`: returns a problem description, or None if there is no problem. bool is not accepted as int.
+- `check_settings(specs, values)`: returns unknown keys (`unknown_key`) and invalid values (`invalid_value`) as `SettingIssue` data. It never raises.
+- `resolve_settings(specs, values)`: raises `ValueError` if there is any problem. Otherwise returns a new dict with defaults filled in registration order and overridden by the given values. The arguments are not changed.
+- `diff_settings(before, after)`: returns changed, added, and removed keys as `SettingChange` (key, old, new) in a sequence. Order: keys of `before` first, then new keys of `after`. Missing keys are compared as None.
+- Decision: unknown keys are rejected during resolution, so that a typo is not silently replaced by a default. Persistence format and GUI wiring are outside stage 2.
+- Tests: `tests/test_settings_resolution.py` (rejection of definitions, bool vs int, ranges and choices, checks returned as data, default filling, input immutability, diff, adding a fake setting).
+
 ## Not implemented (remaining work)
 - GUI wiring (legacy UI / new GUI): reading the legacy tab list and order from `ToolRegistry`.
 - `scripts/app.py` still has a hand-written registration list. A legacy registration adapter is later work.

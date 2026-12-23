@@ -23,6 +23,16 @@
 - 偽ツールを追加するには `ToolEntry` を1件足すだけで、検索と検査に載ります（テストで確認）。
 - IDを改名しても、settingsキーは同じキーのまま持ち主だけが新しいIDになります。settingsの保存キーは `settings_keys` が正本です。
 
+## 段階2: 設定の純粋計算（`shared/settings_resolution.py`）
+- 要約: 設定項目の定義 `SettingSpec`（キー・型・既定値・選択肢・整数の範囲）の列を正本として、値の検証・既定値の解決・差分の算出を純粋な関数で行います。GUI・ファイル保存・外部呼出しは含みません。
+- `SettingSpec`（不変）: `key`・`value_type`（bool / int / str）・`default`・`choices`（任意）・`minimum` / `maximum`（int のみ）。生成時に定義自身と既定値を検証し、不正なら `ValueError` にします。
+- `validate_value(spec, value)`: 問題があれば説明文、無ければ None を返します。bool は int として受け付けません。
+- `check_settings(specs, values)`: 未知のキー（`unknown_key`）と不正な値（`invalid_value`）を `SettingIssue` のデータとして返します。例外は投げません。
+- `resolve_settings(specs, values)`: 問題があれば `ValueError` にします。問題が無ければ、定義の登録順に既定値を入れ、設定値で上書きした新しい辞書を返します。引数は変えません。
+- `diff_settings(before, after)`: 値が変わった・増えた・無くなったキーを `SettingChange`（key・old・new）の列で返します。順序は変更前のキー順、続けて新規のキー順です。無いキーは None として比べます。
+- 残す判断: 未知のキーは解決時に拒否します（typo を既定値で黙って流さないため）。保存形式・GUI への反映は段階2の対象外です。
+- テスト: `tests/test_settings_resolution.py`（定義の拒否、bool と int の区別、範囲と選択肢、検査の問題のデータ化、既定値の補完、入力の不変性、差分、偽の設定項目の追加）。
+
 ## 未実装（残作業）
 - GUI（legacy UI / 新GUI）の接続: 旧タブ一覧と順序を `ToolRegistry` から引くこと。
 - `scripts/app.py` の登録は手で並べたままです。legacy registration adapter を後続で作ります。

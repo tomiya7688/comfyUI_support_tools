@@ -10,6 +10,12 @@ from comfyui_support_tools.applications.main_gui.ui.messenger.media_messenger im
 from comfyui_support_tools.applications.main_gui.ui.commander.media_commander import MediaUiCommander
 
 
+# {
+# 責務: [ create_media_browser: メディアブラウザのUI Commanderを組み立てる ]
+# 処理: [ 1: MediaIOからData層を作る, 2: MediaSessionとMediaCommanderからProcess層を作る, 3: UI Commanderを返す ]
+# 引数: [ jobs: 共有Job Queue（省略可） ]
+# 戻り値: [ commander: MediaUiCommander ]
+# }
 def create_media_browser(jobs=None) -> MediaUiCommander:
     data = MediaDataRequests(MediaDataMessenger(MediaDataCommander(MediaIO(jobs))))
     process = MediaProcessMessenger(MediaCommander(MediaSession(), data))

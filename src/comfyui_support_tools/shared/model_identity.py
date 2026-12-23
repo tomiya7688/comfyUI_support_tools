@@ -18,6 +18,10 @@ from .model_family_registry import (
 from .tensor_model_signals import tensor_family_signals
 
 
+# {
+# 責務: [ ModelFamily: 判定できるモデル家族の列挙 ]
+# フィールド: [ SD_1_5: sd1.5, SDXL: sdxl, FLUX: flux, ANIMA: anima, UNKNOWN: 判定できない ]
+# }
 class ModelFamily(str, Enum):
     SD_1_5 = "sd1.5"
     SDXL = "sdxl"
@@ -26,6 +30,10 @@ class ModelFamily(str, Enum):
     UNKNOWN = "unknown"
 
 
+# {
+# 責務: [ ModelKind: モデル種別の列挙 ]
+# フィールド: [ CHECKPOINT: checkpoint, UNET: unet, LORA: lora, VAE: vae, UNKNOWN: 判定できない ]
+# }
 class ModelKind(str, Enum):
     CHECKPOINT = "checkpoint"
     UNET = "unet"
@@ -81,10 +89,22 @@ _KIND_DIRECTORY_NAMES = {
 }
 
 
+# {
+# 責務: [ _path_parts: モデルパスを小文字の要素列に分解する ]
+# 処理: [ 1: 区切りを/に統一する, 2: 空の要素を除き小文字にする ]
+# 引数: [ model_path: モデルのパス ]
+# 戻り値: [ parts: 要素のtuple ]
+# }
 def _path_parts(model_path: str | Path) -> tuple[str, ...]:
     return tuple(part.casefold() for part in str(model_path).replace("\\", "/").split("/") if part)
 
 
+# {
+# 責務: [ _family_candidates: 値に一致する家族候補を集める ]
+# 処理: [ 1: 家族ごとのパターンで検索する, 2: 一致した家族を集合にする ]
+# 引数: [ value: 検索する文字列 ]
+# 戻り値: [ families: ModelFamilyの集合 ]
+# }
 def _family_candidates(value: str) -> set[ModelFamily]:
     return {family for family, pattern in _FAMILY_PATTERNS.items() if pattern.search(value)}
 
@@ -274,6 +294,12 @@ def _family_from_signals(signals: Sequence[FamilyEvidence]) -> tuple[ModelFamily
     )
 
 
+# {
+# 責務: [ _infer_kind: 宣言された種別またはディレクトリ名からモデル種別を決める ]
+# 処理: [ 1: 宣言種別が有効ならそれを採用する, 2: 親ディレクトリ名から種別候補を集める, 3: 候補が1つなら採用し、複数なら競合としてUNKNOWNにする, 4: 候補がなければUNKNOWNにする ]
+# 引数: [ model_path: モデルのパス, declared_kind: 宣言された種別（None可） ]
+# 戻り値: [ result: (ModelKind, 理由文) ]
+# }
 def _infer_kind(model_path: str | Path, declared_kind: ModelKind | str | None) -> tuple[ModelKind, str]:
     if declared_kind is not None:
         try:

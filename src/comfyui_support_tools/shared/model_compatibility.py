@@ -8,18 +8,32 @@ from enum import Enum
 from .model_identity import ModelClassification, ModelFamily, ModelKind
 
 
+# {
+# 責務: [ CompatibilityStatus: LoRAと基底モデルの互換判定結果の列挙 ]
+# フィールド: [ COMPATIBLE: 家族が一致, INCOMPATIBLE: 家族が不一致, UNKNOWN: 判定できない ]
+# }
 class CompatibilityStatus(str, Enum):
     COMPATIBLE = "compatible"
     INCOMPATIBLE = "incompatible"
     UNKNOWN = "unknown"
 
 
+# {
+# 責務: [ CompatibilityResult: 互換判定の状態と理由文を保持する ]
+# フィールド: [ status: 判定状態, reason: 理由文 ]
+# }
 @dataclass(frozen=True)
 class CompatibilityResult:
     status: CompatibilityStatus
     reason: str
 
 
+# {
+# 責務: [ check_lora_compatibility: LoRAと基底モデルの家族レベルの互換を判定する ]
+# 処理: [ 1: LoRAの種別がLORAでなければUNKNOWNにする, 2: 基底の種別がCHECKPOINTかUNETでなければUNKNOWNにする, 3: どちらかの家族がUNKNOWNならUNKNOWNにする, 4: 家族が異なればINCOMPATIBLEにする, 5: 一致すればCOMPATIBLEにする ]
+# 引数: [ lora: LoRAのModelClassification, base_model: 基底モデルのModelClassification ]
+# 戻り値: [ result: CompatibilityResult（不明を一致とみなさない） ]
+# }
 def check_lora_compatibility(
     lora: ModelClassification,
     base_model: ModelClassification,

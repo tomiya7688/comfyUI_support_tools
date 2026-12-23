@@ -109,6 +109,14 @@ This design adds a function that edits parts of generated images and illustratio
 3. Stage 3: free-text instructions and an expanded exclusion check.
 4. Stage 4: GUI (part selection, before and after comparison, accept or reject).
 
+### Range and instruction pure logic (Issue #489, Stage 1)
+
+- Scope: the range specification and instruction assembly for local body and hand edits of character images. Image processing and inference are not included.
+- Range types (`shared/contracts/body_retouch_region.py`): edit mode (structured or free instruction), rectangle or polygon, target character ID, and the margin for the edit-allowed area.
+- Range normalization (`shared/body_retouch_region_normalizer.py`): reverse rectangle coordinates are ordered and clipped to the image. Zero-area rectangles, polygons with fewer than 3 points, and collinear polygons are rejected. The selected range (target range) and the edit-allowed range (target plus margin) are returned separately. The margin ranges from 0 to 256 pixels. The edit-allowed range is the bounding box expanded by the margin, so the outline of a polygon is not represented exactly.
+- Instruction text (`shared/body_retouch_instruction.py`): a structured intent becomes an English instruction, and a free instruction is assembled as given after whitespace normalization. Both add a preserve line (default: identity, face, hair, outfit, pose, background). A Japanese description is returned for confirmation display. The same input always produces the same string.
+- Out of scope (later stages): automatic masks, image cropping, model calls, self-intersection checks for polygons, A1111/ComfyUI connection, and the GUI.
+
 ### Test plan
 
 - Exclusion: structured combinations and free-text excluded wording become `blocked`.

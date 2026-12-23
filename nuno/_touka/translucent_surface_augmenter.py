@@ -8,11 +8,23 @@ from random import Random
 from PIL import Image, ImageDraw, ImageFilter
 
 
+# {
+# 責務: [ surface_color: 単色の表面に使う明るさのRGB値を乱数で決める ]
+# 処理: [ 1: 基準の明るさを80〜210の乱数で決める, 2: RGBの各値に-38〜38の揺らぎを加えて0〜255へ収める ]
+# 引数: [ randomizer: 乱数生成器 ]
+# 戻り値: [ color: RGB各値のタプル ]
+# }
 def surface_color(randomizer: Random) -> tuple[int, int, int]:
     base = randomizer.randint(80, 210)
     return tuple(max(0, min(255, base + randomizer.randint(-38, 38))) for _ in range(3))
 
 
+# {
+# 責務: [ alpha_map: 波状の透過度マップを作る ]
+# 処理: [ 1: 透過度の下限と上限を乱数で決める, 2: 角度と周期を乱数で決める, 3: 各画素を正弦波で下限から上限の間に配置する, 4: ガウスぼかしを掛ける ]
+# 引数: [ size: 画像の大きさ（幅, 高さ）, randomizer: 乱数生成器 ]
+# 戻り値: [ image: 透過度を表すL画像 ]
+# }
 def alpha_map(size: tuple[int, int], randomizer: Random) -> Image.Image:
     width, height = size
     low = randomizer.randint(45, 95)
@@ -29,6 +41,12 @@ def alpha_map(size: tuple[int, int], randomizer: Random) -> Image.Image:
     return image.filter(ImageFilter.GaussianBlur(randomizer.uniform(0.4, 1.8)))
 
 
+# {
+# 責務: [ surface_shape: 表面が重なる領域の形を作る ]
+# 処理: [ 1: 縁の内側へのずれを乱数で決める, 2: 矩形か楕円のどちらかを塗る, 3: ガウスぼかしで縁をぼかす ]
+# 引数: [ size: 画像の大きさ（幅, 高さ）, randomizer: 乱数生成器 ]
+# 戻り値: [ image: 表面領域を表すL画像 ]
+# }
 def surface_shape(size: tuple[int, int], randomizer: Random) -> Image.Image:
     width, height = size
     mask = Image.new("L", size, 0)

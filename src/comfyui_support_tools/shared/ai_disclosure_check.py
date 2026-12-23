@@ -42,6 +42,7 @@ class SidecarCheckResult:
 
 # {
 # 責務: [ _DuplicateKeyError: JSONオブジェクト内の重複キーを表す例外 ]
+# フィールド: [ なし（例外の型だけを表す） ]
 # 処理: [ 1: ValueError として扱われ、検証結果の重複キーコードへ変換される ]
 # }
 class _DuplicateKeyError(ValueError):

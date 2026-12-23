@@ -147,7 +147,9 @@ class ValidationSummary:
 #   引数: [candidate: 新rankerの検証結果, baseline: 旧heuristicの検証結果]
 #   戻り値: [tuple[str, ...]: 悪化した指標名の列。空なら悪化なし]
 # }
-def adoption_violations(candidate: ValidationSummary, baseline: ValidationSummary) -> tuple[str, ...]:
+def adoption_violations(
+    candidate: ValidationSummary, baseline: ValidationSummary
+) -> tuple[str, ...]:
     violations: list[str] = []
     if candidate.pairwise_accuracy < baseline.pairwise_accuracy:
         violations.append("pairwise_accuracy")
@@ -239,9 +241,13 @@ def summarize_calibration_by_preset(
                 top_k=key[4],
                 record_count=len(group),
                 total_sample_count=total,
-                pairwise_accuracy=sum(item.pairwise_accuracy * item.sample_count for item in group) / total,
+                pairwise_accuracy=sum(item.pairwise_accuracy * item.sample_count for item in group)
+                / total,
                 top1_rate=sum(item.top1_rate * item.sample_count for item in group) / total,
-                top_k_inclusion_rate=sum(item.top_k_inclusion_rate * item.sample_count for item in group) / total,
+                top_k_inclusion_rate=sum(
+                    item.top_k_inclusion_rate * item.sample_count for item in group
+                )
+                / total,
             )
         )
     return tuple(summaries)

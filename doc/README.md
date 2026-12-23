@@ -30,6 +30,8 @@
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Txt2GIF Anime（短尺ループアニメGIF）](txt2gif_anime/README.md) | [Txt2GIF Anime (short looping animated GIF)](en/txt2gif_anime/README.md) |
 | [Txt2GIF Anime フレーム計画（純粋ロジック）](txt2gif_anime/frame_plan.md) | [Txt2GIF Anime frame plan (pure logic)](en/txt2gif_anime/frame_plan.md) |
+| [Music to MMD Dance（楽曲からMMD振付）](music_dance/README.md) | [Music to MMD Dance (music to MMD choreography)](en/music_dance/README.md) |
+| [拍格子と振付セグメント列（純粋ロジック）](music_dance/timing_and_sequence.md) | [Beat grid and choreography segment sequence (pure logic)](en/music_dance/timing_and_sequence.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
 | [東華候補評価契約（純粋ロジック・第1段階）](touka_evaluation/README.md) | [Touka Candidate Evaluation Contract (pure logic, stage 1)](en/touka_evaluation/README.md) |
 | [処理設定契約（GUI状態との分離）](gui/settings_contract.md) | [Processing Settings Contract](en/settings_contract.md) |
@@ -75,6 +77,8 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Txt2GIF Anime（短尺ループアニメGIF）](txt2gif_anime/README.md) | [Txt2GIF Anime (short looping animated GIF)](en/txt2gif_anime/README.md) |
 | [Txt2GIF Anime フレーム計画（純粋ロジック）](txt2gif_anime/frame_plan.md) | [Txt2GIF Anime frame plan (pure logic)](en/txt2gif_anime/frame_plan.md) |
+| [Music to MMD Dance（楽曲からMMD振付）](music_dance/README.md) | [Music to MMD Dance (music to MMD choreography)](en/music_dance/README.md) |
+| [拍格子と振付セグメント列（純粋ロジック）](music_dance/timing_and_sequence.md) | [Beat grid and choreography segment sequence (pure logic)](en/music_dance/timing_and_sequence.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
 | [東華候補評価契約（純粋ロジック・第1段階）](touka_evaluation/README.md) | [Touka Candidate Evaluation Contract (pure logic, stage 1)](en/touka_evaluation/README.md) |
 | [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |

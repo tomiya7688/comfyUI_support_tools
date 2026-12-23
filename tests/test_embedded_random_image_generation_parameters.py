@@ -10,6 +10,10 @@ from scripts.backend.embedded_random_image import EmbeddedRandomImage
 from scripts.backend.generation_capabilities import GenerationCapabilities
 
 
+# {
+# 責務: [ _Backend: 生成要求を記録する模擬バックエンドを表す ]
+# フィールド: [ ]
+# }
 class _Backend:
     # {
     #   責務: [_Backend: 生成テストでrequestを記録し, テスト画像を返すadapter]
@@ -20,10 +24,22 @@ class _Backend:
     #   引数: [self: backend stub]
     #   戻り値: []
     # }
+    # {
+    # 責務: [ __init__: 生成要求を記録する受け口を初期化する ]
+    # 処理: [ 1: 要求の記録を空にする ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def __init__(self):
         self.request = None
         self.capabilities = GenerationCapabilities(frozenset({"txt2img"}))
 
+    # {
+    # 責務: [ generate: 生成要求を記録し、模擬の生成結果を返す ]
+    # 処理: [ 1: 要求を記録する, 2: 模擬の生成結果を返す ]
+    # 引数: [ request: 生成要求, stop_event: 停止イベント ]
+    # 戻り値: [ result: 模擬の生成結果 ]
+    # }
     def generate(self, request, stop_event=None):
         self.request = request
         from io import BytesIO
@@ -33,6 +49,10 @@ class _Backend:
         return buffer.getvalue()
 
 
+# {
+# 責務: [ EmbeddedRandomImageGenerationParameterTests: 埋め込みのランダム画像生成で、解決された値の送信と保存、互換性による停止を検証する ]
+# フィールド: [ ]
+# }
 class EmbeddedRandomImageGenerationParameterTests(unittest.TestCase):
     # {
     #   責務: [EmbeddedRandomImageGenerationParameterTests: generation parameterとbackend capability routingを検証する]
@@ -53,6 +73,12 @@ class EmbeddedRandomImageGenerationParameterTests(unittest.TestCase):
 
     # {
     #   責務: [test_incompatible_lora_stops_before_backend_request: 非互換LoRAで生成APIを呼ばずに中止する]
+    # }
+    # {
+    # 責務: [ test_incompatible_lora_stops_before_backend_request: 非互換の LoRA があると、バックエンドへの要求の前に止まることを確認する ]
+    # 処理: [ 1: 非互換の LoRA を含む設定を用意する, 2: 生成を実行する, 3: バックエンドへ要求が送られないことを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
     # }
     def test_incompatible_lora_stops_before_backend_request(self):
         generator = EmbeddedRandomImage()
@@ -78,6 +104,12 @@ class EmbeddedRandomImageGenerationParameterTests(unittest.TestCase):
     #   責務: [test_model_override_ambiguity_uses_backend_capability: model override判定をadapter capabilityから行う]
     #   処理: [異なるcapabilityで生成し, LoRA検証へ渡るbase model情報を確認する]
     #   戻り値: []
+    # }
+    # {
+    # 責務: [ test_model_override_ambiguity_uses_backend_capability: モデルの上書きの曖昧さがバックエンドの機能によって判定されることを確認する ]
+    # 処理: [ 1: モデルの上書きを含む設定を用意する, 2: 機能に従って判定する, 3: 期待どおりの結果になることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
     # }
     def test_model_override_ambiguity_uses_backend_capability(self):
         cases = (({"txt2img", "model_overrides"}, None), ({"txt2img"}, "sdxl/base.safetensors"))
@@ -115,6 +147,12 @@ class EmbeddedRandomImageGenerationParameterTests(unittest.TestCase):
                     reason = validate_loras.call_args.kwargs["base_model_reason"]
                     self.assertEqual(reason is not None, expected_checkpoint is None)
 
+    # {
+    # 責務: [ test_resolved_values_are_sent_to_backend_and_saved_as_metadata: 解決された値がバックエンドへ送られ、メタデータとして保存されることを確認する ]
+    # 処理: [ 1: 設定の値を解決する, 2: バックエンドへ送る, 3: メタデータに保存されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_resolved_values_are_sent_to_backend_and_saved_as_metadata(self):
         backend = _Backend()
         messages = []

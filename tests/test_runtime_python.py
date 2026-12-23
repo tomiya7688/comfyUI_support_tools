@@ -9,7 +9,17 @@ from unittest.mock import patch
 from scripts import runtime_python
 
 
+# {
+# 責務: [ RuntimePythonTest: 実行用 Python の選択、外部 Python の設定、起動スクリプトの検証を行う ]
+# フィールド: [ ]
+# }
 class RuntimePythonTest(unittest.TestCase):
+    # {
+    # 責務: [ test_preferred_python_uses_current_interpreter_when_not_frozen: 凍結されていない時は現在の Python が優先されることを確認する ]
+    # 処理: [ 1: 凍結されていない状態を用意する, 2: 優先される Python を取得する, 3: 現在の Python であることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_preferred_python_uses_current_interpreter_when_not_frozen(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -23,6 +33,12 @@ class RuntimePythonTest(unittest.TestCase):
                     Path(r"C:\Python310\python.exe"),
                 )
 
+    # {
+    # 責務: [ test_preferred_python_does_not_use_frozen_application_executable: 凍結されたアプリの実行ファイルが Python として使われないことを確認する ]
+    # 処理: [ 1: 凍結された状態を用意する, 2: 優先される Python を取得する, 3: アプリ本体が使われないことを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_preferred_python_does_not_use_frozen_application_executable(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -36,10 +52,22 @@ class RuntimePythonTest(unittest.TestCase):
             ):
                 self.assertEqual(runtime_python.preferred_python(), expected)
 
+    # {
+    # 責務: [ test_python_root_is_missing_until_explicitly_configured: Python のルートは明示的に設定されるまで不在のままであることを確認する ]
+    # 処理: [ 1: 設定の無い状態を用意する, 2: ルートを取得する, 3: 不在であることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_python_root_is_missing_until_explicitly_configured(self):
         with patch.dict(os.environ, {"KADOKA_PYTHON_ROOT": ""}):
             self.assertIsNone(runtime_python.python_root())
 
+    # {
+    # 責務: [ test_frozen_app_requires_a_configured_external_python: 凍結されたアプリは外部 Python の設定を必要とすることを確認する ]
+    # 処理: [ 1: 凍結された状態で設定無しに実行する, 2: 設定を要求されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_frozen_app_requires_a_configured_external_python(self):
         with (
             patch.object(runtime_python, "python_root", return_value=None),
@@ -48,6 +76,12 @@ class RuntimePythonTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "KADOKA_PYTHON_ROOT"):
                 runtime_python.preferred_python()
 
+    # {
+    # 責務: [ test_setup_launchers_do_not_contain_machine_specific_python_roots: セットアップの起動スクリプトに機器固有の Python ルートが含まれないことを確認する ]
+    # 処理: [ 1: 起動スクリプトを読み込む, 2: 機器固有のパスが無いことを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_setup_launchers_do_not_contain_machine_specific_python_roots(self):
         repository = Path(__file__).resolve().parents[1]
         launchers = (
@@ -58,6 +92,12 @@ class RuntimePythonTest(unittest.TestCase):
             with self.subTest(launcher=launcher.name):
                 self.assertNotIn("E:\\program_files", launcher.read_text(encoding="utf-8").lower())
 
+    # {
+    # 責務: [ test_kadoka_setup_requires_supported_cpython_without_unversioned_fallback: セットアップが対応する CPython を必要とし、版の無い代替を使わないことを確認する ]
+    # 処理: [ 1: セットアップの内容を読み込む, 2: 対応版の要求を確認する, 3: 版の無い代替が無いことを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_kadoka_setup_requires_supported_cpython_without_unversioned_fallback(self):
         setup = (
             (Path(__file__).resolve().parents[1] / "setup_kadoka_tools.bat")
@@ -140,6 +180,12 @@ class RuntimePythonTest(unittest.TestCase):
         self.assertIn("$bootstrappipversion", workflow)
         self.assertIn('[version]"24.2"', workflow)
 
+    # {
+    # 責務: [ test_onedir_batch_falls_back_to_supported_cpython_launcher: onedir のバッチが対応する CPython の起動子へ退避することを確認する ]
+    # 処理: [ 1: バッチの内容を読み込む, 2: 退避の経路を確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_onedir_batch_falls_back_to_supported_cpython_launcher(self):
         batch = (
             (Path(__file__).resolve().parents[1] / "tools" / "build" / "build_onedir.bat")
@@ -153,6 +199,12 @@ class RuntimePythonTest(unittest.TestCase):
         self.assertIn("sys.version_info < (3, 13)", batch)
         self.assertIn(":try_python_launcher", batch)
 
+    # {
+    # 責務: [ test_venv_python_prefers_existing_venv_interpreter: 仮想環境の Python が既存の場合に優先されることを確認する ]
+    # 処理: [ 1: 仮想環境を用意する, 2: 優先される Python を取得する, 3: 仮想環境の Python であることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_venv_python_prefers_existing_venv_interpreter(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             venv_dir = Path(temp_dir)

@@ -1,10 +1,12 @@
-# Movie Frame Low-information Filter (Stage 1)
+# Movie Frame Low-information Filter (Stages 1 and 2)
 
 [日本語](../../movie_frames/README.md)
 
 ## Summary
 
 This is a pure logic that judges frames extracted from a movie as low-information (fully dark, blown-out, or nearly single-colored) using only pixel statistics. Stage 1 places only the luma statistics calculation (`compute_frame_stats`) and the threshold judgement (`judge_low_info`) in `shared/low_info_frame_filter.py`. File reading, GUI, and model inference are not included. Frames that contain only text are hard to tell apart with luma statistics alone, so a judgement using edges and texture is handled in a later stage.
+
+Stage 2 adds `summarize_verdicts`, which counts judgement results, and `sweep_thresholds`, which compares counts for each threshold candidate, in `shared/low_info_frame_summary.py`. Both are pure functions that take only pixel sequences or statistics as input; movie reading is not included.
 
 ## Scope
 
@@ -41,14 +43,22 @@ The default values of `LowInfoThresholds` are as follows.
 - The matched reasons appear in `reasons` in judgement order (dark, blown-out, flat). If no reason matches, `is_low_info` is `False`.
 - `LowInfoVerdict` keeps the `FrameStats` used for the judgement in `stats`.
 
+## Summarizing and threshold sweep (Stage 2)
+
+- `summarize_verdicts` collects a list of verdicts into a `LowInfoSummary`: the frame count, the low-information count, the keep count, the low-information ratio (0 to 1), and the per-reason counts. Per-reason counts follow `REASON_ORDER` (dark, blown-out, flat). A frame that matches several reasons is counted once in the frame totals.
+- An empty verdict list, or a verdict whose `is_low_info` and `reasons` disagree, raises `ValueError`.
+- `sweep_thresholds` applies a list of threshold candidates in turn to the same list of statistics and returns one `LowInfoSummary` per candidate, in candidate order. It is used to compare how many frames each threshold would exclude without reading the images again.
+- An empty candidate list or an empty statistics list raises `ValueError`.
+
 ## Determinism and side effects
 
 - The same input and thresholds always give the same result. It does not depend on random numbers, time, or I/O.
-- The input pixel sequence is not modified.
+- The input pixel sequences, statistics, and verdict lists are not modified.
 
 ## Tests
 
-- `tests/test_low_info_frame_filter.py`: statistics for all-black, all-white, single-color, and half-and-half frames; Rec.601 weights; histogram total; judgement boundaries; effect of thresholds; input validation.
+- `tests/test_low_info_frame_filter.py` (Stage 1): statistics for all-black, all-white, single-color, and half-and-half frames; Rec.601 weights; histogram total; judgement boundaries; effect of thresholds; input validation.
+- `tests/test_low_info_frame_summary.py` (Stage 2): counts, ratios, and per-reason counts; counting of multiple reasons; input validation; order and counts of the threshold sweep; determinism.
 
 ## Later stages
 

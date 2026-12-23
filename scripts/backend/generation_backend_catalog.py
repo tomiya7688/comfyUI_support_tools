@@ -65,6 +65,12 @@ class GenerationBackendCatalog(Protocol):
     #   責務: [runtime_checkpoint_folders: backend runtime内でcheckpointが配置されるフォルダ名を公開する]
     #   戻り値: [tuple[str, ...]: checkpoint検索対象フォルダ名]
     # }
+    # {
+    # 責務: [ runtime_checkpoint_folders: バックエンドが実行時に使うcheckpointフォルダ名を返す ]
+    # 処理: [ 1: 実装側のフォルダ名定義を返す ]
+    # 引数: []
+    # 戻り値: [ folders: フォルダ名のタプル ]
+    # }
     @property
     def runtime_checkpoint_folders(self) -> tuple[str, ...]:
         """Return checkpoint folders used by this backend runtime."""
@@ -74,11 +80,23 @@ class GenerationBackendCatalog(Protocol):
     #   責務: [capabilities: backendが対応する生成機能を呼び出し側へ公開する]
     #   戻り値: [GenerationCapabilities: workflow等の機能対応情報]
     # }
+    # {
+    # 責務: [ capabilities: バックエンドの対応機能を返す ]
+    # 処理: [ 1: 実装側の機能定義を返す ]
+    # 引数: []
+    # 戻り値: [ capabilities: 生成機能の定義 ]
+    # }
     @property
     def capabilities(self) -> GenerationCapabilities:
         """Return the backend features used by generation UI and callers."""
         ...
 
+    # {
+    # 責務: [ query_choices: バックエンドAPIから選択肢と取得失敗の警告を得る ]
+    # 処理: [ 1: 接続先URLとGET要求関数を受け取る, 2: 実装側でendpointごとに選択肢を集める, 3: 取得できた選択肢と警告を返す ]
+    # 引数: [ base_url: 接続先URL, request_get: GET要求を行う関数 ]
+    # 戻り値: [ choices: カテゴリごとの選択肢, warnings: endpointごとの非致命的な警告一覧 ]
+    # }
     def query_choices(self, base_url: str, request_get: RequestGet) -> tuple[ChoiceMap, list[str]]:
         """Return API choices and non-fatal per-endpoint warnings."""
         ...

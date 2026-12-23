@@ -3,17 +3,41 @@ from __future__ import annotations
 from pathlib import Path
 
 
+# {
+# 責務: [ TagTextMerger: 複数のタグTXTを1つのファイルへ統合する ]
+# フィールド: []
+# 処理: [ 1: タグを比較用キーへ正規化する, 2: 既存出力の重複を集める, 3: 各TXTのタグを追加または重複除外する, 4: 結果を出力末尾へ追記する ]
+# }
 class TagTextMerger:
     """Merge text files while optionally retaining only the first occurrence of each tag."""
 
+    # {
+    # 責務: [ _key: タグを重複判定用の比較キーにする ]
+    # 処理: [ 1: 前後空白を除き小文字化する, 2: _を空白に置換する, 3: 連続空白を1つにそろえる ]
+    # 引数: [ tag: タグ文字列 ]
+    # 戻り値: [ key: 比較キー ]
+    # }
     @staticmethod
     def _key(tag: str) -> str:
         return " ".join(tag.strip().casefold().replace("_", " ").split())
 
+    # {
+    # 責務: [ _tags: テキストをカンマと改行で区切ったタグ一覧にする ]
+    # 処理: [ 1: 改行をカンマに置換する, 2: カンマで分割する, 3: 前後空白を除き空を除く ]
+    # 引数: [ text: タグテキスト ]
+    # 戻り値: [ tags: タグ一覧 ]
+    # }
     @staticmethod
     def _tags(text: str) -> list[str]:
         return [tag.strip() for tag in text.replace("\n", ",").split(",") if tag.strip()]
 
+    # {
+    # 責務: [ merge: フォルダ内のTXTタグを出力ファイルへ統合する ]
+    # 処理: [ 1: 出力先と既存タグを読み込む, 2: 重複除外時は既存タグを既出として集める, 3: TXTを名前順に読み、未出のタグを追加する, 4: 追加分を出力末尾へ書き足す, 5: ファイル数・追加数・除外数を返す ]
+    # 引数: [ folder: 入力TXTのフォルダ, output: 出力ファイル, deduplicate: 重複を除外するか ]
+    # 戻り値: [ counts: files・added・skippedを持つ辞書 ]
+    # 副作用: [ ファイル: 出力ファイルを作成または追記する ]
+    # }
     def merge(self, folder: str, output: str, deduplicate: bool) -> dict[str, int]:
         source = Path(folder)
         destination = Path(output)

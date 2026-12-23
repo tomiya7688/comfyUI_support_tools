@@ -3,6 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 
 
+# {
+# 責務: [ TagCategorySplitter: タグ行を用途別カテゴリと複合カテゴリへ分けて書き出す ]
+# フィールド: [ CATEGORIES: 出力カテゴリの順序, _KEYWORDS: カテゴリごとの判定キーワード ]
+# 処理: [ 1: タグ行を分割する, 2: 各タグを用途カテゴリへ振り分ける, 3: 複合カテゴリを組み立てる, 4: カテゴリ別ファイルへ書き出す ]
+# }
 class TagCategorySplitter:
     """タグ行を用途別カテゴリと複合カテゴリへ分けて書き出す。"""
 
@@ -20,10 +25,22 @@ class TagCategorySplitter:
         "image_style": ("masterpiece", "best quality", "high quality", "quality", "detailed", "anime", "illustration", "realistic", "photorealistic", "style", "artist", "render", "watercolor", "sketch", "lineart", "8k", "4k", "美麗", "高品質"),
     }
 
+    # {
+    # 責務: [ split_tags: カンマ区切りのタグ行を空でないタグ一覧にする ]
+    # 処理: [ 1: カンマで分割する, 2: 前後空白を除く, 3: 空でないタグを返す ]
+    # 引数: [ line: タグ行 ]
+    # 戻り値: [ tags: タグの一覧 ]
+    # }
     @staticmethod
     def split_tags(line: str) -> list[str]:
         return [tag.strip() for tag in line.split(",") if tag.strip()]
 
+    # {
+    # 責務: [ classify: タグ一覧を用途別カテゴリと複合カテゴリへ振り分ける ]
+    # 処理: [ 1: 基本カテゴリの器を作る, 2: 各タグのカテゴリを判定して追加する, 3: 基本カテゴリを組み合わせて複合カテゴリを作る, 4: 全カテゴリの辞書を返す ]
+    # 引数: [ tags: タグ一覧 ]
+    # 戻り値: [ groups: カテゴリ名からタグ一覧への辞書 ]
+    # }
     def classify(self, tags: list[str]) -> dict[str, list[str]]:
         groups = {category: [] for category in self.CATEGORIES[:7]}
         for tag in tags:
@@ -36,6 +53,12 @@ class TagCategorySplitter:
         groups["background_image_style"] = [*groups["background"], *groups["image_style"]]
         return groups
 
+    # {
+    # 責務: [ _category_for: 1つのタグの用途カテゴリを判定する ]
+    # 処理: [ 1: 小文字化と_の空白置換をする, 2: 判定順にキーワードを含むか調べる, 3: 一致したカテゴリを返す, 4: 一致しなければcharacterを返す ]
+    # 引数: [ tag: 判定するタグ ]
+    # 戻り値: [ category: 用途カテゴリ名 ]
+    # }
     def _category_for(self, tag: str) -> str:
         normalized = tag.casefold().replace("_", " ")
         for category in ("clothes", "expression", "pose", "background", "situation", "image_style"):
@@ -43,6 +66,13 @@ class TagCategorySplitter:
                 return category
         return "character"
 
+    # {
+    # 責務: [ process_file: 1つのタグファイルを分類し、カテゴリ別ファイルへ書き出す ]
+    # 処理: [ 1: 入力ファイルの相対位置を求める, 2: 各行を分類して行を集める, 3: カテゴリごとに出力先を作って書き込む, 4: 出力先の辞書を返す ]
+    # 引数: [ source: 入力ファイル, input_root: 入力の基準フォルダ, output_root: 出力の基準フォルダ ]
+    # 戻り値: [ outputs: カテゴリ名から出力パスへの辞書 ]
+    # 副作用: [ ファイル: カテゴリごとのtxtを作成または上書きする ]
+    # }
     def process_file(self, source: Path, input_root: Path, output_root: Path) -> dict[str, Path]:
         relative = source.relative_to(input_root)
         category_lines = {category: [] for category in self.CATEGORIES}
@@ -58,6 +88,13 @@ class TagCategorySplitter:
             outputs[category] = target
         return outputs
 
+    # {
+    # 責務: [ write_category_lines: 分類済みのカテゴリ行をカテゴリ別txtへ書き出す ]
+    # 処理: [ 1: カテゴリごとの出力パスを作る, 2: 行が無ければ空の内容にする, 3: 書き込んで出力先を記録する, 4: 出力先の辞書を返す ]
+    # 引数: [ category_lines: カテゴリ名から行一覧への辞書, output_root: 出力フォルダ ]
+    # 戻り値: [ outputs: カテゴリ名から出力パスへの辞書 ]
+    # 副作用: [ ファイル: カテゴリごとのtxtを作成または上書きする ]
+    # }
     def write_category_lines(self, category_lines: dict[str, list[str]], output_root: Path) -> dict[str, Path]:
         outputs = {}
         for category in self.CATEGORIES:

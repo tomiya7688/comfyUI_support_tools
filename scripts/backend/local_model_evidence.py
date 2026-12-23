@@ -14,6 +14,12 @@ from src.comfyui_support_tools.shared.safetensors_metadata import (
 )
 
 
+# {
+# 責務: [ _model_roots: 種類に応じてローカルモデルを探すフォルダ一覧を作る ]
+# 処理: [ 1: 共有と実行時のモデルフォルダを用意する, 2: checkpointならバックエンドの候補フォルダを加える, 3: UNET・LoRA・VAEは種類に対応するフォルダ名を組み合わせる, 4: フォルダ一覧を返す ]
+# 引数: [ kind: モデルの種類 ]
+# 戻り値: [ roots: 探索対象フォルダの一覧 ]
+# }
 def _model_roots(kind: ModelKind) -> list[Path]:
     from scripts import context
 
@@ -31,6 +37,13 @@ def _model_roots(kind: ModelKind) -> list[Path]:
     return [root / folder for root in [*shared, runtime] for folder in folders]
 
 
+# {
+# 責務: [ _matching_files: カタログ上のモデル名に対応するローカルファイルを探す ]
+# 処理: [ 1: checkpointの末尾ハッシュを除く, 2: 絶対パスや..を含む名前を除外する, 3: 各フォルダで同名ファイルを探す, 4: LoRAでは拡張子なしの名前から対応ファイルを探す, 5: 重複を除いて並べて返す ]
+# 引数: [ name: カタログ上のモデル名, kind: モデルの種類 ]
+# 戻り値: [ files: 一致したファイルの解決済みパス一覧 ]
+# 副作用: [ ファイル: 探索のためフォルダを列挙する ]
+# }
 def _matching_files(name: str, kind: ModelKind) -> list[Path]:
     if kind is ModelKind.CHECKPOINT:
         name = re.sub(r" \[[0-9a-fA-F]{8,64}\]$", "", name)
@@ -59,6 +72,12 @@ def _matching_files(name: str, kind: ModelKind) -> list[Path]:
     return sorted(files, key=str)
 
 
+# {
+# 責務: [ _file_classification: safetensorsのヘッダー情報からファイルを分類する（結果をキャッシュ） ]
+# 処理: [ 1: safetensorsのメタデータと形状を読む, 2: メタデータが読めなければ警告を付けて推定する, 3: 読めた情報で分類する ]
+# 引数: [ path: ファイルパス, mtime_ns: 更新時刻, size: ファイルサイズ, kind: 宣言されたモデルの種類 ]
+# 戻り値: [ classification: 系統・種別と根拠を持つ分類結果 ]
+# }
 @lru_cache(maxsize=128)
 def _file_classification(path: str, mtime_ns: int, size: int, kind: ModelKind) -> ModelClassification:
     # Cache compact results, not large headers; the stat signature detects replacements.
@@ -73,6 +92,12 @@ def _file_classification(path: str, mtime_ns: int, size: int, kind: ModelKind) -
     return classify_model(path, metadata=metadata, tensor_shapes=shapes, declared_kind=kind)
 
 
+# {
+# 責務: [ classify_local_model_choice: カタログ上の選択肢をローカルファイルの情報で分類する ]
+# 処理: [ 1: 一致するローカルファイルを探す, 2: 複数一致なら系統を不明とする, 3: 1件のsafetensorsならヘッダーで分類する, 4: 読めなければ名前で推定し警告を加える ]
+# 引数: [ name: カタログ上のモデル名, kind: 宣言されたモデルの種類 ]
+# 戻り値: [ classification: 系統・種別と根拠を持つ分類結果 ]
+# }
 def classify_local_model_choice(name: str, kind: ModelKind) -> ModelClassification:
     """Use local header evidence, retaining uncertainty for duplicate filenames."""
     files = _matching_files(name, kind)

@@ -4,9 +4,20 @@ from ..services import *
 from ..widgets.preset_store import PresetStore
 from comfyui_support_tools.shared.contracts.tag_deleter_settings import TagDeleterSettings
 
+# {
+# 責務: [ TagDeleterTab: プロンプトから削除タグを取り除くタブを管理する ]
+# フィールド: [ delete_tag_path: 削除タグ一覧のパス, prompt_target_path: 対象プロンプトのパス, preset_store: プリセット保存先, preset_name: 選択中プリセット名 ]
+# 処理: [ 1: 画面部品を配置する, 2: 削除タグ一覧を読み込む, 3: 対象プロンプトからタグを除く ]
+# }
 class TagDeleterTab(ttk.Frame):
     DEFAULT_DELETE_TAG = str(INPUT_MODELS_DIR / "tag_deleter" / "tagger_ng_tags_for_character.txt")
 
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力値の変数を作る, 3: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.delete_tag_path = tk.StringVar(value=self.DEFAULT_DELETE_TAG)
@@ -15,6 +26,12 @@ class TagDeleterTab(ttk.Frame):
         self.preset_name = tk.StringVar()
         self._build()
 
+    # {
+    # 責務: [ _build: タブの画面部品を配置する ]
+    # 処理: [ 1: 削除タグ一覧の欄を置く, 2: 対象プロンプトの欄と参照ボタンを置く, 3: 実行ボタンとプリセット欄を置く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _build(self):
         LabeledPathRow(self, "delete_tag_input", self.delete_tag_path, mode="file", filetypes=[("Text files", "*.txt"), ("All files", "*.*")]).pack(fill="x", pady=4)
 
@@ -33,6 +50,12 @@ class TagDeleterTab(ttk.Frame):
         self.logbox.log(f"delete_tag_input 初期値: {self.DEFAULT_DELETE_TAG}")
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self): self.preset_combo.configure(values=self.preset_store.names())
 
     # {
@@ -44,38 +67,87 @@ class TagDeleterTab(ttk.Frame):
     def settings(self):
         return TagDeleterSettings(delete_tag_path=self.delete_tag_path.get(), prompt_target_path=self.prompt_target_path.get())
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset()); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             s = TagDeleterSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings()); self.delete_tag_path.set(s.delete_tag_path); self.prompt_target_path.set(s.prompt_target_path); self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ select_prompt_file: 対象プロンプトのファイルを選択する ]
+    # 処理: [ 1: ファイル選択ダイアログを開く, 2: 選択されたら対象欄へ設定する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def select_prompt_file(self):
         path = filedialog.askopenfilename(filetypes=[("Text files", "*.txt"), ("All files", "*.*")])
         if path:
             self.prompt_target_path.set(path)
 
+    # {
+    # 責務: [ select_prompt_dir: 対象プロンプトのフォルダを選択する ]
+    # 処理: [ 1: フォルダ選択ダイアログを開く, 2: 選択されたら対象欄へ設定する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def select_prompt_dir(self):
         path = filedialog.askdirectory()
         if path:
             self.prompt_target_path.set(path)
 
+    # {
+    # 責務: [ run_thread: タグ削除処理を別スレッドで開始する ]
+    # 処理: [ 1: 処理をdaemonスレッドへ渡す, 2: スレッドを開始する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def run_thread(self):
         threading.Thread(target=self.process_files, daemon=True).start()
 
+    # {
+    # 責務: [ normalize_tag: タグを比較用の表記へ正規化する ]
+    # 処理: [ 1: 前後の空白を除く, 2: 空白と下線を単一の空白へ置換する, 3: 大文字小文字を区別しない形にする ]
+    # 引数: [ tag: 正規化するタグ ]
+    # 戻り値: [ normalized: 正規化後のタグ ]
+    # }
     @staticmethod
     def normalize_tag(tag: str) -> str:
         return re.sub(r"[\s_]+", " ", tag.strip().casefold())
 
+    # {
+    # 責務: [ is_protected_prompt_token: 削除から保護すべきトークンかを判定する ]
+    # 処理: [ 1: 前後の空白を除く, 2: 特殊トークンか照合する, 3: 結果を返す ]
+    # 引数: [ tag: 判定するトークン ]
+    # 戻り値: [ protected: 保護対象ならtrue ]
+    # }
     @staticmethod
     def is_protected_prompt_token(tag: str) -> bool:
         token = tag.strip()
         return bool(re.fullmatch(r"__.+__", token) or re.fullmatch(r"<\s*(?:lora|lyco|hypernet|embedding)\s*:[^>]+>", token, re.IGNORECASE))
 
+    # {
+    # 責務: [ load_delete_tags: 削除タグ一覧ファイルを読み込み正規化した集合を作る ]
+    # 処理: [ 1: ファイルをUTF-8で開く, 2: 空行を読み飛ばす, 3: 末尾のカンマを除く, 4: 正規化して集合へ入れる ]
+    # 引数: [ file_path: 削除タグ一覧のパス ]
+    # 戻り値: [ tags: 正規化済み削除タグの集合 ]
+    # エラー: [ OSError: ファイルを開けない場合 ]
+    # }
     @staticmethod
     def load_delete_tags(file_path: str) -> set[str]:
         tags: set[str] = set()
@@ -90,6 +162,12 @@ class TagDeleterTab(ttk.Frame):
                     tags.add(TagDeleterTab.normalize_tag(tag))
         return tags
 
+    # {
+    # 責務: [ clean_prompt_line: 1行のプロンプトから削除対象タグを取り除く ]
+    # 処理: [ 1: 改行の有無を保持する, 2: 空行ならそのまま返す, 3: カンマ区切りに分ける, 4: 削除対象と保護対象を除外する, 5: 残りを結合して返す ]
+    # 引数: [ line: 対象の1行, delete_tags: 削除タグの集合 ]
+    # 戻り値: [ new_line: 処理後の行 ]
+    # }
     @staticmethod
     def clean_prompt_line(line: str, delete_tags: set[str]) -> str:
         has_newline = line.endswith("\n")
@@ -106,6 +184,12 @@ class TagDeleterTab(ttk.Frame):
             new_line += "\n"
         return new_line
 
+    # {
+    # 責務: [ get_target_txt_files: 対象パスからtxtファイルの一覧を得る ]
+    # 処理: [ 1: パスがファイルなら拡張子を確認する, 2: フォルダならtxtを列挙する, 3: それ以外は空を返す ]
+    # 引数: [ target_path: ファイルまたはフォルダのパス ]
+    # 戻り値: [ files: 対象txtの一覧 ]
+    # }
     @staticmethod
     def get_target_txt_files(target_path: str) -> list[Path]:
         path = Path(target_path)
@@ -115,6 +199,13 @@ class TagDeleterTab(ttk.Frame):
             return sorted([p for p in path.iterdir() if p.is_file() and p.suffix.lower() == ".txt"])
         return []
 
+    # {
+    # 責務: [ process_files: 対象txtから削除タグを取り除いて書き戻す ]
+    # 処理: [ 1: 削除タグ一覧と対象の指定を検証する, 2: 削除タグ一覧を読み込む, 3: 対象txtを列挙する, 4: 各行を処理して書き戻す, 5: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 対象のtxtファイルを上書きする ]
+    # }
     def process_files(self):
         s = self.settings()
         delete_tag_file = s.delete_tag_path.strip()

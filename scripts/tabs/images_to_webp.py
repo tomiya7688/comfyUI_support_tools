@@ -5,8 +5,19 @@ from ..widgets.preset_store import PresetStore
 from ..backend.webp_conversion_options import parse_webp_quality, webp_save_kwargs
 from comfyui_support_tools.shared.contracts.images_to_webp_settings import ImagesToWebpSettings
 
+# {
+# 責務: [ ImagesToWebpTab: 画像をWebPへ変換するタブを管理する ]
+# フィールド: [ input_dir: 入力画像フォルダ, quality: WebP品質, lossless: ロスレス指定の有無, worker_thread: 変換スレッド, preset_store: プリセット保存先, preset_name: 選択中プリセット名 ]
+# 処理: [ 1: 画面部品を配置する, 2: 画像を順にWebPへ変換する ]
+# }
 class ImagesToWebpTab(ttk.Frame):
     DEFAULT_INPUT_DIR = USER_PATHS["images_to_webp_input_dir"]
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力値の変数を作る, 3: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.input_dir = tk.StringVar(value=self.DEFAULT_INPUT_DIR)
@@ -34,6 +45,12 @@ class ImagesToWebpTab(ttk.Frame):
         self.logbox.pack(fill="both", expand=True)
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
@@ -46,6 +63,12 @@ class ImagesToWebpTab(ttk.Frame):
     def settings(self):
         return ImagesToWebpSettings(input_dir=self.input_dir.get(), quality=self.quality.get(), lossless=self.lossless.get())
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する, 4: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
@@ -55,6 +78,12 @@ class ImagesToWebpTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             s = ImagesToWebpSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
@@ -65,9 +94,21 @@ class ImagesToWebpTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ clear_log: ログ欄の内容を消す ]
+    # 処理: [ 1: ログ欄の全文を削除する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def clear_log(self):
         self.logbox.delete("1.0", "end")
 
+    # {
+    # 責務: [ start: 変換処理を別スレッドで開始する ]
+    # 処理: [ 1: 実行中の変換がないか確認する, 2: 開始ログを出す, 3: 変換スレッドを起動する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def start(self):
         if self.worker_thread and self.worker_thread.is_alive():
             self.logbox.log("すでに変換中です。停止してから再実行してください。")
@@ -76,6 +117,12 @@ class ImagesToWebpTab(ttk.Frame):
         self.worker_thread = threading.Thread(target=self.run_safe, daemon=True)
         self.worker_thread.start()
 
+    # {
+    # 責務: [ run_safe: 変換処理を実行し、例外をログへ出す ]
+    # 処理: [ 1: run を呼ぶ, 2: 例外時はエラー内容をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def run_safe(self):
         try:
             self.run()
@@ -84,6 +131,13 @@ class ImagesToWebpTab(ttk.Frame):
             self.logbox.log("❌ 画像変換エラー:")
             self.logbox.log("".join(traceback.format_exception_only(type(e), e)).strip())
 
+    # {
+    # 責務: [ _save_webp: 画像をWebPとして保存し、元画像を削除する ]
+    # 処理: [ 1: Pillowを読み込む, 2: 画像を開く, 3: WebP保存オプションを作る, 4: WebPとして保存する, 5: 元画像を削除する ]
+    # 引数: [ path: 変換元画像のパス, s: 変換設定 ]
+    # 戻り値: [ out_path: 保存したWebPのパス ]
+    # 副作用: [ 元画像ファイルを削除する ]
+    # }
     def _save_webp(self, path: Path, s: ImagesToWebpSettings) -> Path:
         pillow_image = _load_pillow_image()
         with pillow_image.open(path) as im:
@@ -93,6 +147,13 @@ class ImagesToWebpTab(ttk.Frame):
         path.unlink()
         return out_path
 
+    # {
+    # 責務: [ run: 入力フォルダの画像をWebPへ変換する ]
+    # 処理: [ 1: Pillowの存在を確認する, 2: 入力フォルダを検証する, 3: 対象画像を列挙して変換する, 4: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 画像ファイルをWebPへ変換し、元画像を削除する ]
+    # }
     def run(self):
         try:
             _load_pillow_image()

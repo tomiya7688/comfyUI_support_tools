@@ -8,9 +8,20 @@ from ..backend.youtube_download_command import build_download_command
 from comfyui_support_tools.shared.contracts.youtube_downloader_settings import YouTubeDownloaderSettings
 
 
+# {
+# 責務: [ YouTubeDownloaderTab: URLリストからの動画ダウンロードタブを管理する ]
+# フィールド: [ process: 実行中の子プロセス, preset_store: プリセット保存先, url_file: URLリストのパス, output_dir: 出力先フォルダ, max_height: 最大縦解像度 ]
+# 処理: [ 1: 画面部品を配置する, 2: URLリストを読み込みダウンロードを開始する, 3: 実行中の処理を停止する ]
+# }
 class YouTubeDownloaderTab(ttk.Frame):
     """URLリストからYouTube動画をダウンロードするタブ。"""
 
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力値の変数を作る, 3: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.process = None
@@ -23,6 +34,12 @@ class YouTubeDownloaderTab(ttk.Frame):
         self.remove_downloaded = tk.BooleanVar(value=False)
         self._build()
 
+    # {
+    # 責務: [ _build: タブの画面部品を配置する ]
+    # 処理: [ 1: 注意文を置く, 2: URLリストと出力先の欄を置く, 3: 最大解像度の欄を置く, 4: 操作ボタンを置く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _build(self):
         ttk.Label(self, text="URL以外の行（コメント・空行を含む）は自動的に無視します。").pack(anchor="w", pady=(0, 6))
         LabeledPathRow(self, "URLリスト", self.url_file, mode="file", filetypes=[("Text files", "*.txt"), ("All files", "*.*")]).pack(fill="x", pady=3)
@@ -43,6 +60,12 @@ class YouTubeDownloaderTab(ttk.Frame):
         self.logbox = LogBox(self); self.logbox.pack(fill="both", expand=True)
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self): self.preset_combo.configure(values=self.preset_store.names())
 
     # {
@@ -54,17 +77,36 @@ class YouTubeDownloaderTab(ttk.Frame):
     def settings(self):
         return YouTubeDownloaderSettings(url_file=self.url_file.get(), output_dir=self.output_dir.get(), max_height=self.max_height.get(), cpu_cores=self.cpu_cores.get(), remove_downloaded=self.remove_downloaded.get())
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset()); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             s = YouTubeDownloaderSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
             self.url_file.set(s.url_file); self.output_dir.set(s.output_dir); self.max_height.set(s.max_height); self.cpu_cores.set(s.cpu_cores); self.remove_downloaded.set(s.remove_downloaded); self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ start: URLリストを検証し、ダウンロードを別プロセスで開始する ]
+    # 処理: [ 1: 実行中でないか確認する, 2: URLリストと出力先を検証する, 3: コマンドを組み立てる, 4: ワーカースレッドを開始する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ ダウンロードした動画を出力先へ保存する ]
+    # }
     def start(self):
         if self.process and self.process.poll() is None:
             self.logbox.log("実行中です。停止してから再開してください。"); return
@@ -83,6 +125,13 @@ class YouTubeDownloaderTab(ttk.Frame):
             self.logbox.log(f"YouTube Downloader が未導入です: {executable}"); return
         command = build_download_command(executable, url_path, out_path, s.max_height, s.remove_downloaded)
         self.logbox.log("CPU制限: なし" if cpu_count is None else f"CPU制限: 論理CPU 0-{cpu_count - 1}")
+        # {
+        # 責務: [ worker: ダウンロード子プロセスを実行し、出力をログへ流す ]
+        # 処理: [ 1: 子プロセスを起動する, 2: CPU使用数を適用する, 3: 出力を1行ずつログへ出す, 4: 終了コードをログへ出す ]
+        # 引数: [  ]
+        # 戻り値: [  ]
+        # エラー: [ Exception: 起動やログ出力に失敗した場合、エラー内容をログへ出す ]
+        # }
         def worker():
             try:
                 self.process = subprocess.Popen(command, cwd=str(executable.parent), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
@@ -92,6 +141,12 @@ class YouTubeDownloaderTab(ttk.Frame):
             except Exception as exc: self.logbox.log(f"起動エラー: {exc}")
         _safe_thread(self.logbox, worker)
 
+    # {
+    # 責務: [ stop: 実行中のダウンロードを停止要求する ]
+    # 処理: [ 1: 実行中の子プロセスを確認する, 2: 終了を要求する, 3: 停止要求をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def stop(self):
         if self.process and self.process.poll() is None:
             self.process.terminate(); self.logbox.log("停止要求を送信しました")

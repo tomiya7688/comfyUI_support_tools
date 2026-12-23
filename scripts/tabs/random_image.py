@@ -11,6 +11,11 @@ from ..services import *
 from ..widgets.preset_store import PresetStore
 from ..widgets.responsive_button_row import ResponsiveButtonRow
 
+# {
+# 責務: [ RandomImageTab: ランダム画像生成の設定と実行を管理するタブ ]
+# フィールド: [ mod: 読み込んだランダム生成モジュール, preset_store: プリセット保存先, model_choices: モデル候補, additional_file_rows: 追加ワイルドカードの行, action_wildcard_rows: Actionワイルドカードの行, flow_model_vars: ワークフローのモデル欄, _queue: ログ受け渡し用のキュー ]
+# 処理: [ 1: 画面部品を配置する, 2: バックエンドの候補を読み込む, 3: 画像生成を開始・停止する, 4: ログを表示する ]
+# }
 class RandomImageTab(ttk.Frame):
     # {
     #   責務: [__init__: Random Imageタブを初期化し, backend capabilityを取得して画面を構築する]
@@ -220,6 +225,12 @@ class RandomImageTab(ttk.Frame):
         ttk.Label(mosaic, text="強度").pack(side="left", padx=(18, 4))
         ttk.Spinbox(mosaic, from_=1, to=10, textvariable=self.var_nsfw_mosaic_factor, width=5).pack(side="left")
 
+    # {
+    # 責務: [ _load_defaults: モジュールの既定値を画面へ読み込む ]
+    # 処理: [ 1: 読み込み済みモジュールを確認する, 2: 入出力とAPI URLの既定値を取得する, 3: 画面の変数へ設定する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _load_defaults(self):
         if isinstance(self.mod, Exception):
             return
@@ -261,12 +272,30 @@ class RandomImageTab(ttk.Frame):
         self._apply_flow_model_choices()
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ _preset_values: プリセットとして保存する入力値を集める ]
+    # 処理: [ 1: 入力欄の値を取り出す, 2: 辞書にまとめる ]
+    # 引数: [  ]
+    # 戻り値: [ values: プリセット用の入力値 ]
+    # }
     def _preset_values(self):
         return {"input_file": self.var_input_file.get(), "negative_input_file": self.var_negative_input_file.get(), "wildcard_root_dir": self.var_wildcard_root_dir.get(), "output_dir": self.var_output_dir.get(), "api_url": self.var_api_url.get(), "width": self.var_width.get(), "height": self.var_height.get(), "steps": self.var_steps.get(), "generation_parameter_input": self._generation_parameter_input(), "enable_hr": self.var_enable_hr.get(), "hr_scale": self.var_hr_scale.get(), "hr_upscaler": self.var_hr_upscaler.get(), "hr_second_pass_steps": self.var_hr_second_pass_steps.get(), "denoising_strength": self.var_denoising_strength.get(), "sampler_index": self.var_sampler_index.get(), "sd_model_checkpoint": self.var_sd_model_checkpoint.get(), "api_timeout": self.var_api_timeout.get(), "comfy_flow": self.var_comfy_flow.get(), "additional_position": self.var_additional_position.get(), "wildcard_cache_scope": self.var_wildcard_cache_scope.get(), "additional_files": self._additional_specs(), "action_wildcards": self._action_wildcard_specs(), "enable_nsfw_mosaic": self.var_enable_nsfw_mosaic.get(), "nsfw_mosaic_factor": self.var_nsfw_mosaic_factor.get(), "enable_failure_isolation": self.var_enable_failure_isolation.get(), "image_failure_min_variance": self.var_image_failure_min_variance.get(), "enable_prompt_correction": self.var_enable_prompt_correction.get(), "ollama_api_url": self.var_ollama_api_url.get(), "ollama_model": self.var_ollama_model.get(), "flow_model_overrides": {key: variable.get() for key, _, variable in self.flow_model_vars}}
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 入力値を集める, 2: 追加の設定を加える, 3: 保存する, 4: 候補を更新する, 5: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             values = self._preset_values()
@@ -281,6 +310,12 @@ class RandomImageTab(ttk.Frame):
             self.var_preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 入力欄へ反映する, 3: 行の一覧を作り直す, 4: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             values = self.preset_store.load(self.var_preset_name.get())
@@ -296,6 +331,12 @@ class RandomImageTab(ttk.Frame):
             self._apply_generation_parameter_input(values.get("generation_parameter_input", {}))
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ _add_additional_file_row: 追加ワイルドカードの行を1件追加する ]
+    # 処理: [ 1: 行のFrameを作る, 2: 追加ワイルドカードのパス・ラベル・位置・キャッシュ範囲の入力欄を作る, 3: 削除ボタンを置く, 4: 行の情報を登録する ]
+    # 引数: [ value: 初期値（省略可） ]
+    # 戻り値: [  ]
+    # }
     def _add_additional_file_row(self, value=None):
         value = value if isinstance(value, dict) else {"path": value or ""}
         row = ttk.LabelFrame(self.additional_files_frame, text="追加ワイルドカード", padding=4)
@@ -313,15 +354,33 @@ class RandomImageTab(ttk.Frame):
         ttk.Button(settings, text="削除", command=lambda: self._remove_additional_file_row(item)).pack(side="right")
         self.additional_file_rows.append(item)
 
+    # {
+    # 責務: [ _remove_additional_file_row: 追加ワイルドカードの行を1件削除する ]
+    # 処理: [ 1: 行の画面部品を破棄する, 2: 行の一覧から外す, 3: 行が無くなれば空の行を追加する ]
+    # 引数: [ item: 削除する行の情報 ]
+    # 戻り値: [  ]
+    # }
     def _remove_additional_file_row(self, item):
         item["row"].destroy()
         self.additional_file_rows = [current for current in self.additional_file_rows if current is not item]
         if not self.additional_file_rows:
             self._add_additional_file_row()
 
+    # {
+    # 責務: [ _additional_specs: 追加ワイルドカードの設定を一覧にする ]
+    # 処理: [ 1: 各行の値を取り出す ]
+    # 引数: [  ]
+    # 戻り値: [ specs: 追加ワイルドカードの設定一覧 ]
+    # }
     def _additional_specs(self):
         return [{key: item[key].get() for key in ("path", "label", "position", "cache_scope")} for item in self.additional_file_rows]
 
+    # {
+    # 責務: [ _set_additional_file_rows: 追加ワイルドカードの行を値から作り直す ]
+    # 処理: [ 1: 既存の行を破棄する, 2: 行の一覧を空にする, 3: 与えられた値から行を作る, 4: 行が無ければ空の行を追加する ]
+    # 引数: [ values: 追加ワイルドカードの設定一覧 ]
+    # 戻り値: [  ]
+    # }
     def _set_additional_file_rows(self, values):
         for item in self.additional_file_rows:
             item["row"].destroy()
@@ -331,6 +390,12 @@ class RandomImageTab(ttk.Frame):
         if not self.additional_file_rows:
             self._add_additional_file_row()
 
+    # {
+    # 責務: [ _add_action_wildcard_row: Actionワイルドカードの行を1件追加する ]
+    # 処理: [ 1: 行のFrameを作る, 2: 条件・パス・位置・キャッシュ範囲の入力欄を作る, 3: 削除ボタンを置く, 4: 行の情報を登録する ]
+    # 引数: [ value: 初期値（省略可） ]
+    # 戻り値: [  ]
+    # }
     def _add_action_wildcard_row(self, value=None):
         value = value or {}
         row = ttk.LabelFrame(self.action_wildcards_frame, text="Action", padding=4)
@@ -348,15 +413,33 @@ class RandomImageTab(ttk.Frame):
         ttk.Button(fields, text="削除", command=lambda: self._remove_action_wildcard_row(item)).pack(side="right")
         self.action_wildcard_rows.append(item)
 
+    # {
+    # 責務: [ _remove_action_wildcard_row: Actionワイルドカードの行を1件削除する ]
+    # 処理: [ 1: 行の画面部品を破棄する, 2: 行の一覧から外す, 3: 行が無くなれば空の行を追加する ]
+    # 引数: [ item: 削除する行の情報 ]
+    # 戻り値: [  ]
+    # }
     def _remove_action_wildcard_row(self, item):
         item["row"].destroy()
         self.action_wildcard_rows = [current for current in self.action_wildcard_rows if current is not item]
         if not self.action_wildcard_rows:
             self._add_action_wildcard_row()
 
+    # {
+    # 責務: [ _action_wildcard_specs: Actionワイルドカードの設定を一覧にする ]
+    # 処理: [ 1: 各行の値を取り出す ]
+    # 引数: [  ]
+    # 戻り値: [ specs: Actionワイルドカードの設定一覧 ]
+    # }
     def _action_wildcard_specs(self):
         return [{key: item[key].get() for key in ("condition", "path", "position", "cache_scope")} for item in self.action_wildcard_rows]
 
+    # {
+    # 責務: [ _set_action_wildcard_rows: Actionワイルドカードの行を値から作り直す ]
+    # 処理: [ 1: 既存の行を破棄する, 2: 行の一覧を空にする, 3: 与えられた値から行を作る, 4: 行が無ければ空の行を追加する ]
+    # 引数: [ values: Actionワイルドカードの設定一覧 ]
+    # 戻り値: [  ]
+    # }
     def _set_action_wildcard_rows(self, values):
         for item in self.action_wildcard_rows:
             item["row"].destroy()
@@ -366,6 +449,12 @@ class RandomImageTab(ttk.Frame):
         if not self.action_wildcard_rows:
             self._add_action_wildcard_row()
 
+    # {
+    # 責務: [ _apply_flow_model_choices: 選択中のワークフローに応じたモデル欄を作る ]
+    # 処理: [ 1: モデル欄の存在を確認する, 2: 既存のモデル欄を破棄する, 3: ワークフローのモデル一覧を取得する, 4: モデル欄を作って値を設定する ]
+    # 引数: [ values: 既存のモデル値（省略可） ]
+    # 戻り値: [  ]
+    # }
     def _apply_flow_model_choices(self, values=None):
         if not hasattr(self, "flow_models_frame"):
             return
@@ -403,9 +492,21 @@ class RandomImageTab(ttk.Frame):
         if not fields:
             ttk.Label(self.flow_models_frame, text="モデル入力は検出されませんでした。").pack(anchor="w")
 
+    # {
+    # 責務: [ _attach_backend_logger: バックエンドのログ出力を画面のキューへ接続する ]
+    # 処理: [ 1: 読み込み状態を確認する, 2: ログ関数を定義する, 3: キューへ入れる（満杯なら古いものを捨てる）, 4: バックエンドのログ関数へ登録する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _attach_backend_logger(self):
         if isinstance(self.mod, Exception):
             return
+        # {
+        # 責務: [ tab_log: バックエンドのログをキューへ入れる ]
+        # 処理: [ 1: メッセージを文字列にする, 2: キューへ入れる, 3: 満杯なら古いものを捨てて入れ直す ]
+        # 引数: [ msg: ログのメッセージ ]
+        # 戻り値: [  ]
+        # }
         def tab_log(msg: str):
             message = str(msg)
             try:
@@ -419,6 +520,12 @@ class RandomImageTab(ttk.Frame):
         self.mod._log = tab_log
         self.logbox.log("画像生成タブを起動しました")
 
+    # {
+    # 責務: [ _apply_backend_choices: バックエンドから得たモデル候補を画面へ反映する ]
+    # 処理: [ 1: 候補を種類ごとに整える, 2: チェックポイント欄の候補を更新する ]
+    # 引数: [ choices: バックエンドの候補一覧 ]
+    # 戻り値: [  ]
+    # }
     def _apply_backend_choices(self, choices):
         self.model_choices = {
             "checkpoints": list(choices.get("checkpoints", [])),
@@ -435,6 +542,12 @@ class RandomImageTab(ttk.Frame):
             self.flow_combo.configure(values=choices.get("flows", []))
             self._apply_flow_model_choices()
 
+    # {
+    # 責務: [ _update_model_classification: 選択中モデルの系統判定を表示へ反映する ]
+    # 処理: [ 1: 選択中モデルを取得する, 2: 未選択なら案内を出す, 3: 系統を判定して表示する ]
+    # 引数: [ _args: 変数変更時の引数 ]
+    # 戻り値: [  ]
+    # }
     def _update_model_classification(self, *_args):
         selected = self.var_sd_model_checkpoint.get().strip()
         if not selected:
@@ -443,20 +556,50 @@ class RandomImageTab(ttk.Frame):
         classification = classify_base_model_choice(selected, self.model_choices)
         self.model_classification_text.set(describe_model_classification(classification))
 
+    # {
+    # 責務: [ _load_local_backend_choices: ローカルのフォルダから候補を読み込む ]
+    # 処理: [ 1: 読み込み状態を確認する, 2: APIへ問い合わせず候補を読み込む, 3: 候補を画面へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _load_local_backend_choices(self):
         if isinstance(self.mod, Exception):
             return
         choices, _ = load_backend_choices(query_api=False)
         self._apply_backend_choices(choices)
 
+    # {
+    # 責務: [ refresh_backend_choices: モデル候補の更新を別スレッドで開始する ]
+    # 処理: [ 1: 候補取得をスレッドで実行する, 2: 完了時に画面へ反映する, 3: 開始をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def refresh_backend_choices(self):
+        # {
+        # 責務: [ worker: モデル候補をAPIから取得し、画面反映を予約する ]
+        # 処理: [ 1: 候補をAPIから取得する, 2: 画面反映を次の処理へ予約する ]
+        # 引数: [  ]
+        # 戻り値: [  ]
+        # }
         def worker():
             choices, warnings = load_backend_choices(self.var_api_url.get(), query_api=True)
             self.after(0, lambda: self._finish_backend_refresh(choices, warnings))
         threading.Thread(target=worker, daemon=True).start()
         self.logbox.log("🔄 モデル候補をフォルダとAPIから更新中...")
 
+    # {
+    # 責務: [ refresh_ollama_models: Ollamaのモデル一覧の取得を別スレッドで開始する ]
+    # 処理: [ 1: 取得処理をスレッドで実行する, 2: 失敗時はエラーを画面へ渡す, 3: 開始をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def refresh_ollama_models(self):
+        # {
+        # 責務: [ worker: Ollamaのモデル一覧を取得し、画面反映を予約する ]
+        # 処理: [ 1: Ollamaへ問い合わせる, 2: 成功時は一覧を、失敗時はエラーを画面へ渡す ]
+        # 引数: [  ]
+        # 戻り値: [  ]
+        # }
         def worker():
             try:
                 if requests is None: raise RuntimeError("requests がありません")
@@ -465,12 +608,24 @@ class RandomImageTab(ttk.Frame):
             except Exception as error: self.after(0, lambda error=error: self._finish_ollama_models([], error))
         threading.Thread(target=worker, daemon=True).start(); self.logbox.log("🔄 Ollamaモデルを更新中...")
 
+    # {
+    # 責務: [ _finish_ollama_models: Ollamaモデル一覧の取得結果を画面へ反映する ]
+    # 処理: [ 1: エラーなら内容をログへ出す, 2: モデル欄の候補を更新する, 3: 未設定なら先頭を設定する, 4: 件数をログへ出す ]
+    # 引数: [ models: モデル一覧, error: 取得時のエラー（無ければNone） ]
+    # 戻り値: [  ]
+    # }
     def _finish_ollama_models(self, models, error):
         if error is not None: self.logbox.log(f"Ollamaモデル取得エラー: {error}"); return
         self.ollama_model_combo.configure(values=models)
         if not self.var_ollama_model.get() and models: self.var_ollama_model.set(models[0])
         self.logbox.log(f"✅ Ollamaモデル候補: {len(models)}")
 
+    # {
+    # 責務: [ _finish_backend_refresh: 候補取得の完了時に画面へ反映する ]
+    # 処理: [ 1: モデル候補を画面へ反映する, 2: 件数と警告をログへ出す ]
+    # 引数: [ choices: 取得した候補, warnings: 取得時の警告一覧 ]
+    # 戻り値: [  ]
+    # }
     def _finish_backend_refresh(self, choices, warnings):
         self._apply_backend_choices(choices)
         self.logbox.log(
@@ -527,6 +682,12 @@ class RandomImageTab(ttk.Frame):
             "enable_failure_isolation": self.var_enable_failure_isolation.get(), "image_failure_min_variance": self.var_image_failure_min_variance.get(),
         })
 
+    # {
+    # 責務: [ _generation_parameter_input: 生成パラメータの入力値を辞書にまとめる ]
+    # 処理: [ 1: 各入力欄の値を取り出す, 2: 辞書にまとめる ]
+    # 引数: [  ]
+    # 戻り値: [ values: 生成パラメータの入力値 ]
+    # }
     def _generation_parameter_input(self):
         return {
             "cfg": self.var_cfg_spec.get().strip(),
@@ -538,6 +699,12 @@ class RandomImageTab(ttk.Frame):
             "sampler_candidates": self.var_sampler_candidates.get().strip(),
         }
 
+    # {
+    # 責務: [ _apply_generation_parameter_input: 生成パラメータの入力値を画面へ反映する ]
+    # 処理: [ 1: 既定値を補う, 2: 各入力欄へ設定する ]
+    # 引数: [ values: 生成パラメータの入力値 ]
+    # 戻り値: [  ]
+    # }
     def _apply_generation_parameter_input(self, values=None):
         values = values or {}
         self.var_cfg_spec.set(values.get("cfg", "7"))
@@ -548,6 +715,13 @@ class RandomImageTab(ttk.Frame):
         self.var_sampler_mode.set(values.get("sampler_mode", "fixed"))
         self.var_sampler_candidates.set(values.get("sampler_candidates", ""))
 
+    # {
+    # 責務: [ _generation_parameter_config: 画面の入力値から生成パラメータの設定を作る ]
+    # 処理: [ 1: CFGを範囲指定か固定値かで解釈する, 2: ステップ数・解像度・サンプラーを解釈する, 3: 設定辞書にまとめる ]
+    # 引数: [  ]
+    # 戻り値: [ config: 生成パラメータの設定 ]
+    # エラー: [ ValueError: 入力形式が不正な場合 ]
+    # }
     def _generation_parameter_config(self):
         cfg_text = self.var_cfg_spec.get().strip()
         if ".." in cfg_text:
@@ -597,6 +771,13 @@ class RandomImageTab(ttk.Frame):
             raise ValueError("samplerの選択方式が不正です")
         return {"cfg": cfg, "steps": steps, "resolution": resolution, "sampler": sampler}
 
+    # {
+    # 責務: [ _parse_range: min..max形式の文字列を範囲の値へ変換する ]
+    # 処理: [ 1: 区切り文字で分割する, 2: 2要素であることを確認する, 3: 両端を変換する ]
+    # 引数: [ value: min..max形式の文字列, label: 項目名, conversion: 数値への変換関数 ]
+    # 戻り値: [ range: 最小値と最大値 ]
+    # エラー: [ ValueError: 形式または数値が不正な場合 ]
+    # }
     @staticmethod
     def _parse_range(value, label, conversion):
         parts = value.strip().split("..")
@@ -631,6 +812,13 @@ class RandomImageTab(ttk.Frame):
         except Exception as e:
             self.logbox.log(f"設定更新エラー: {e}")
 
+    # {
+    # 責務: [ one: 1回だけ生成を開始する ]
+    # 処理: [ 1: 入力値を同期する, 2: 1回実行のスレッドを開始する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 画像生成の処理を開始する ]
+    # }
     def one(self):
         try:
             self._sync()
@@ -638,6 +826,13 @@ class RandomImageTab(ttk.Frame):
         except Exception as e:
             self.logbox.log(f"エラー: {e}")
 
+    # {
+    # 責務: [ infinite: 無限に生成を開始する ]
+    # 処理: [ 1: 入力値を同期する, 2: 無限実行のスレッドを開始する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 画像生成の処理を開始する ]
+    # }
     def infinite(self):
         try:
             self._sync()
@@ -645,6 +840,13 @@ class RandomImageTab(ttk.Frame):
         except Exception as e:
             self.logbox.log(f"エラー: {e}")
 
+    # {
+    # 責務: [ sequential: 順次生成を開始する ]
+    # 処理: [ 1: 入力値を同期する, 2: 順次実行のスレッドを開始する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 画像生成の処理を開始する ]
+    # }
     def sequential(self):
         try:
             self._sync()
@@ -652,12 +854,25 @@ class RandomImageTab(ttk.Frame):
         except Exception as e:
             self.logbox.log(f"エラー: {e}")
 
+    # {
+    # 責務: [ stop: 生成処理の停止を要求する ]
+    # 処理: [ 1: 停止要求を送る ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 生成処理へ停止を要求する ]
+    # }
     def stop(self):
         try:
             self.mod._stop()
         except Exception as e:
             self.logbox.log(f"エラー: {e}")
 
+    # {
+    # 責務: [ _poll: キューのログを画面へ流し、一定間隔で再実行する ]
+    # 処理: [ 1: 読み込み状態を確認する, 2: キューのログを表示する, 3: 100ms後に再実行を予約する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _poll(self):
         if not isinstance(self.mod, Exception):
             while not self._queue.empty():

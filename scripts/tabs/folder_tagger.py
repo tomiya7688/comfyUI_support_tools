@@ -19,6 +19,11 @@ from comfyui_support_tools.shared.contracts.folder_tagger_settings import (
 )
 
 
+# {
+# 責務: [ FolderTaggerTab: フォルダ内の画像にタガーでタグを付けるタブを管理する ]
+# フィールド: [ stop_event: 停止要求のイベント, worker_thread: 実行中のスレッド, taggui_controller: TagGUIの制御, preset_store: プリセット保存先, input_dir: 画像フォルダ, api_url: タガーAPIのURL, model: 使用モデル ]
+# 処理: [ 1: 画面部品を配置する, 2: 画像からタグを推論して出力する, 3: 停止要求を受け付ける ]
+# }
 class FolderTaggerTab(ttk.Frame):
     TAGGER_PRESETS = {
         "PixAI Tagger": (PIXAI_TAGGER_API_URL, PIXAI_TAGGER_MODEL),
@@ -26,6 +31,12 @@ class FolderTaggerTab(ttk.Frame):
     DEFAULT_OUTPUT = str(WILDCARDS_DIR / "many_prompt_by_artist" / "folder_tags.txt")
     DEFAULT_EXCLUDE = DEFAULT_EXCLUDE_TAGS
 
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 停止イベントと入力値を用意する, 3: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.stop_event = threading.Event()
@@ -54,6 +65,12 @@ class FolderTaggerTab(ttk.Frame):
         self.video_frames = tk.IntVar(value=8)
         self._build()
 
+    # {
+    # 責務: [ _build: タブの画面部品を配置する ]
+    # 処理: [ 1: 入出力欄を置く, 2: タガー設定欄を置く, 3: 操作ボタンとログ欄を置く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _build(self):
         paths = ttk.LabelFrame(self, text="入出力", padding=8)
         paths.pack(fill="x")
@@ -212,9 +229,21 @@ class FolderTaggerTab(ttk.Frame):
                 values[name] = getattr(defaults, name)
         return FolderTaggerSettings(**values)
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する, 4: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
@@ -224,6 +253,12 @@ class FolderTaggerTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             values = self.preset_store.load(self.preset_name.get())
@@ -253,14 +288,32 @@ class FolderTaggerTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ _apply_tagger_preset: 選択中のタガー種別に応じたAPI URLとモデルを反映する ]
+    # 処理: [ 1: タガー種別から既定値を取り出す, 2: API URLとモデルを設定する ]
+    # 引数: [ _event: イベント（省略可） ]
+    # 戻り値: [  ]
+    # }
     def _apply_tagger_preset(self, _event=None):
         api_url, model = self.TAGGER_PRESETS[self.tagger_kind.get()]
         self.api_url.set(api_url)
         self.model.set(model)
 
+    # {
+    # 責務: [ start_pixai_api: PixAIタグ付けAPIの起動を依頼する ]
+    # 処理: [ 1: API起動処理をログ付きで呼び出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def start_pixai_api(self):
         _safe_thread(self.logbox, PIXAI_TAGGER_SERVER.start, self.logbox.log)
 
+    # {
+    # 責務: [ start_taggui: TagGUIを画像フォルダを指定して起動する ]
+    # 処理: [ 1: 画像フォルダの指定を確認する, 2: TagGUIの起動を別スレッドで依頼する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def start_taggui(self):
         image_directory = self.input_dir.get().strip()
         if not image_directory:
@@ -268,15 +321,40 @@ class FolderTaggerTab(ttk.Frame):
             return
         _safe_thread(self.logbox, self.taggui_controller.start, image_directory, self.logbox.log)
 
+    # {
+    # 責務: [ stop_taggui: TagGUIの停止を依頼する ]
+    # 処理: [ 1: TagGUIの停止処理をログ付きで呼び出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def stop_taggui(self):
         _safe_thread(self.logbox, self.taggui_controller.stop, self.logbox.log)
 
+    # {
+    # 責務: [ stop_pixai_api: PixAIタグ付けAPIの停止を依頼する ]
+    # 処理: [ 1: API停止処理をログ付きで呼び出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def stop_pixai_api(self):
         _safe_thread(self.logbox, PIXAI_TAGGER_SERVER.stop, self.logbox.log)
 
+    # {
+    # 責務: [ refresh_models: タガーのモデル一覧の取得を別スレッドで依頼する ]
+    # 処理: [ 1: モデル一覧の取得処理をログ付きで呼び出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def refresh_models(self):
         _safe_thread(self.logbox, self._refresh_models)
 
+    # {
+    # 責務: [ _refresh_models: タガーAPIからモデル一覧を取得し、欄へ反映する ]
+    # 処理: [ 1: requestsの存在を確認する, 2: API URLの形式を検証する, 3: モデル一覧のURLを作る, 4: モデル一覧を取得する, 5: 候補を画面へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # エラー: [ RuntimeError: requestsが無い場合, ValueError: API URLの形式が不正な場合 ]
+    # }
     def _refresh_models(self):
         if requests is None:
             raise RuntimeError("requests がインストールされていません")
@@ -296,6 +374,12 @@ class FolderTaggerTab(ttk.Frame):
         if not models:
             raise RuntimeError(f"モデル一覧が空です: {result}")
 
+        # {
+        # 責務: [ update_combo: 取得したモデル一覧を選択欄へ反映する ]
+        # 処理: [ 1: モデル候補を選択欄へ設定する, 2: 現在のモデルが候補に無ければ先頭を設定する ]
+        # 引数: [  ]
+        # 戻り値: [  ]
+        # }
         def update_combo():
             self.model_combo.configure(values=models)
             if self.model.get() not in models:
@@ -304,6 +388,12 @@ class FolderTaggerTab(ttk.Frame):
         self.after(0, update_combo)
         self.logbox.log(f"✅ モデル一覧: {len(models)}件")
 
+    # {
+    # 責務: [ start: タグ付け処理を実行中でなければ開始する ]
+    # 処理: [ 1: 実行中でないか確認する, 2: 停止イベントを解除する, 3: ワーカースレッドを起動する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def start(self):
         if self.worker_thread and self.worker_thread.is_alive():
             self.logbox.log("⚠️ Folder Taggerは実行中です")
@@ -312,10 +402,22 @@ class FolderTaggerTab(ttk.Frame):
         self.worker_thread = threading.Thread(target=self.run_safe, daemon=True)
         self.worker_thread.start()
 
+    # {
+    # 責務: [ stop: タグ付け処理へ停止を要求する ]
+    # 処理: [ 1: 停止イベントを設定する, 2: 停止要求をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def stop(self):
         self.stop_event.set()
         self.logbox.log("停止要求を送信しました")
 
+    # {
+    # 責務: [ run_safe: タグ付け処理を実行し、例外をログへ出す ]
+    # 処理: [ 1: run を呼ぶ, 2: 例外時はエラー種別と内容をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def run_safe(self):
         try:
             self.run()
@@ -335,6 +437,12 @@ class FolderTaggerTab(ttk.Frame):
             return scores
         return {tag: 1.0 for tag in extract_tagger_tags(result)}
 
+    # {
+    # 責務: [ _interrogate_bytes: 画像のバイト列をタガーAPIへ送り、タグの確信度を得る ]
+    # 処理: [ 1: 画像をBase64へ変換する, 2: API形式に応じてペイロードを作る, 3: APIへ送信する, 4: 応答からタグの確信度を取り出す ]
+    # 引数: [ data: 画像のバイト列, api_url: 推論APIのURL, model: 使用モデル, threshold: タグの閾値, character_threshold: キャラクタータグの閾値, timeout: 通信のタイムアウト秒 ]
+    # 戻り値: [ scores: タグと確信度の辞書 ]
+    # }
     def _interrogate_bytes(self, data, api_url, model, threshold, character_threshold, timeout):
         encoded = base64.b64encode(data).decode("utf-8")
         if "/tagger/v1/" in api_url:
@@ -356,11 +464,23 @@ class FolderTaggerTab(ttk.Frame):
         response.raise_for_status()
         return self._tag_scores(response.json())
 
+    # {
+    # 責務: [ _interrogate: 画像ファイルをタガーAPIへ送り、タグの確信度を得る ]
+    # 処理: [ 1: 画像ファイルを読み込む, 2: バイト列の推論へ委ねる ]
+    # 引数: [ image_path: 画像ファイルのパス, api_url: 推論APIのURL, model: 使用モデル, threshold: タグの閾値, character_threshold: キャラクタータグの閾値, timeout: 通信のタイムアウト秒 ]
+    # 戻り値: [ scores: タグと確信度の辞書 ]
+    # }
     def _interrogate(self, image_path, api_url, model, threshold, character_threshold, timeout):
         return self._interrogate_bytes(
             image_path.read_bytes(), api_url, model, threshold, character_threshold, timeout
         )
 
+    # {
+    # 責務: [ _crop_character_image: キャラクター領域が透過で分かれている画像を切り抜く ]
+    # 処理: [ 1: 透過の有無を確認する, 2: 透過部分の範囲を求める, 3: 範囲で切り抜いて返す ]
+    # 引数: [ image: 対象の画像 ]
+    # 戻り値: [ image: 切り抜き後の画像, mode: 切り抜きの種類 ]
+    # }
     @staticmethod
     def _crop_character_image(image):
         import cv2
@@ -410,6 +530,12 @@ class FolderTaggerTab(ttk.Frame):
             pass
         return Image.fromarray(rgb), "original"
 
+    # {
+    # 責務: [ _interrogate_pil_image: PIL画像をPNGにしてタガーAPIへ送り、タグの確信度を得る ]
+    # 処理: [ 1: 必要なら切り抜く, 2: PNGへ変換する, 3: バイト列の推論へ委ねる ]
+    # 引数: [ image: PIL画像, api_url: 推論APIのURL, model: 使用モデル, threshold: タグの閾値, character_threshold: キャラクタータグの閾値, timeout: 通信のタイムアウト秒, character_crop: キャラクター切り抜きを行うか ]
+    # 戻り値: [ scores: タグと確信度の辞書 ]
+    # }
     def _interrogate_pil_image(
         self, image, api_url, model, threshold, character_threshold, timeout, character_crop
     ):
@@ -421,6 +547,12 @@ class FolderTaggerTab(ttk.Frame):
             buffer.getvalue(), api_url, model, threshold, character_threshold, timeout
         )
 
+    # {
+    # 責務: [ _interrogate_gif: GIFの各フレームを推論し、平均の確信度を得る ]
+    # 処理: [ 1: GIFのフレームを順に読む, 2: 停止要求があれば中断する, 3: 各フレームを推論する, 4: フレームごとの結果を平均する ]
+    # 引数: [ image_path: GIFファイルのパス, api_url: 推論APIのURL, model: 使用モデル, threshold: タグの閾値, character_threshold: キャラクタータグの閾値, timeout: 通信のタイムアウト秒, character_crop: キャラクター切り抜きを行うか ]
+    # 戻り値: [ scores: 平均のタグと確信度, frame_count: 推論したフレーム数 ]
+    # }
     def _interrogate_gif(
         self,
         image_path,
@@ -501,6 +633,14 @@ class FolderTaggerTab(ttk.Frame):
             raise RuntimeError("動画から処理可能なフレームを取得できませんでした")
         return average_gif_scores(scores), len(scores)
 
+    # {
+    # 責務: [ run: 入力フォルダの画像に順にタグを付けて出力する ]
+    # 処理: [ 1: 依存関係を確認する, 2: 処理開始時点の設定を固定する, 3: 画像フォルダを検証する, 4: 画像ごとに推論して結果を書き出す, 5: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 出力TXTを作成または上書きする ]
+    # エラー: [ RuntimeError: requestsが無い場合, FileNotFoundError: 画像フォルダが無い場合 ]
+    # }
     def run(self):
         if requests is None:
             raise RuntimeError("requests がインストールされていません")

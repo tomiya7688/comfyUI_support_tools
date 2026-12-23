@@ -219,7 +219,7 @@ def _synthetic_budget(original_count: int, policy: PseudoExpansionPolicy) -> int
 # }
 def _stable_seed(source_sample_id: str, variation_axis: str, variation_round: int) -> int:
     # Python標準のhash()は実行ごとに変わるため使わず、SHA-256で決定的にする
-    key = f"{source_sample_id}|{variation_axis}|{variation_round}".encode("utf-8")
+    key = f"{source_sample_id}|{variation_axis}|{variation_round}".encode()
     return int.from_bytes(hashlib.sha256(key).digest()[:4], "big")
 
 

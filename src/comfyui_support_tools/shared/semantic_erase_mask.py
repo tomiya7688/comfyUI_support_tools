@@ -139,8 +139,7 @@ def dilate_mask(mask: MaskSpec, radius: int) -> MaskSpec:
     height = mask.height
     # 横方向の膨張を各行に適用する
     horizontal = [
-        _dilate_line(mask.bits[row * width:(row + 1) * width], radius)
-        for row in range(height)
+        _dilate_line(mask.bits[row * width : (row + 1) * width], radius) for row in range(height)
     ]
     # 縦方向の膨張を各列に適用する（横と縦の組で正方形の膨張になる）
     columns = [
@@ -164,7 +163,6 @@ def exclude_protected_pixels(mask: MaskSpec, protected: MaskSpec) -> MaskSpec:
         raise ValueError("maskとprotectedはMaskSpecで指定してください")
     if (mask.width, mask.height) != (protected.width, protected.height):
         raise ValueError("保護マスクの寸法は消去マスクと一致させてください")
-    bits = tuple(
-        erase and not keep for erase, keep in zip(mask.bits, protected.bits)
-    )
+    # 寸法一致を確認済みなので、長さの違いは strict=True で検出する
+    bits = tuple(erase and not keep for erase, keep in zip(mask.bits, protected.bits, strict=True))
     return MaskSpec(width=mask.width, height=mask.height, bits=bits)

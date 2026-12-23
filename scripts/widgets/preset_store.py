@@ -14,9 +14,21 @@ SCHEMA_VERSION_KEY = "schema_version"
 #   処理: [schema_version付きで保存し、旧形式(キーなし)も読み込み、読込結果からschema_versionを除く]
 # }
 class PresetStore:
+    # {
+    #   責務: [タブ名に対応するプリセット保存先を決める]
+    #   処理: [1: USER_INPUT_DIR/preset/<タブ名>をdirectoryへ設定する]
+    #   引数: [tab_name: タブ名（フォルダ名）]
+    #   戻り値: [None]
+    # }
     def __init__(self, tab_name):
         self.directory = USER_INPUT_DIR / "preset" / tab_name
 
+    # {
+    #   責務: [保存済みプリセット名を一覧にする]
+    #   処理: [1: フォルダが無ければ空を返す, 2: *.jsonを名前の大小を無視して並べ、拡張子を除く]
+    #   引数: [self: PresetStore]
+    #   戻り値: [list[str]: プリセット名の一覧]
+    # }
     def names(self):
         if not self.directory.is_dir():
             return []

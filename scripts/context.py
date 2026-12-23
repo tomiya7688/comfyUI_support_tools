@@ -111,6 +111,12 @@ def _default_user_paths(app_dir=None):
     }
 
 
+# {
+#   責務: [利用者設定のパスを既定値へ重ねて読み込む]
+#   処理: [1: 既定値を作る, 2: user_dataのpaths.json（無ければ旧位置）を読む, 3: 読込失敗や非dictは空設定とする, 4: 旧キーinput_modelsをmodels_rootへ移す, 5: checkpointsとcomfy_flowsをmodels_root基準で補う]
+#   引数: [なし]
+#   戻り値: [dict: 解決済みのパス設定]
+# }
 def _load_user_paths():
     defaults = _default_user_paths()
     try:
@@ -134,6 +140,12 @@ def _load_user_paths():
 USER_PATHS = _load_user_paths()
 
 
+# {
+#   責務: [環境変数・設定値・既定値の順に従ってPathを解決する]
+#   処理: [1: 環境変数があればそれを使う, 2: 無ければUSER_PATHSのkeyを使い、なければfallbackを使う, 3: ~を展開して絶対pathにする]
+#   引数: [key: USER_PATHSの設定キー, environment_key: 上書き用の環境変数名, fallback: 既定のpath文字列]
+#   戻り値: [Path: 解決後の絶対path]
+# }
 def _configured_path(key, environment_key, fallback):
     return Path(os.environ.get(environment_key, USER_PATHS.get(key, fallback))).expanduser().resolve()
 
@@ -141,6 +153,12 @@ def _configured_path(key, environment_key, fallback):
 SD_ROOT = _configured_path("sd_root", "KADOKA_TOOLS_SD_ROOT", str(APP_DIR))
 
 
+# {
+#   責務: [コマンドライン引数から--backendの指定を取り出す]
+#   処理: [1: sys.argvを先頭から走査する, 2: '--backend X'と'--backend=X'の両形式を読む, 3: 小文字化と空白除去をする]
+#   引数: [なし]
+#   戻り値: [str: backend ID（指定が無ければ空文字）]
+# }
 def _backend_from_command_line():
     for index, value in enumerate(sys.argv):
         if value == "--backend" and index + 1 < len(sys.argv):
@@ -150,6 +168,12 @@ def _backend_from_command_line():
     return ""
 
 
+# {
+#   責務: [--api-only指定の有無を判定する]
+#   処理: [1: sys.argvに'--api-only'があるか確認する]
+#   引数: [なし]
+#   戻り値: [bool: 指定があればTrue]
+# }
 def _api_only_from_command_line():
     return any(value == "--api-only" for value in sys.argv)
 
@@ -186,6 +210,14 @@ PIXAI_TAGGER_API_URL = str(USER_PATHS.get("pixai_api_url", "http://127.0.0.1:786
 PIXAI_TAGGER_MODEL = "deepghs/pixai-tagger-v0.9-onnx"
 
 
+# {
+#   責務: [Pillowを使用時だけ読み込む]
+#   処理: [1: PIL.Imageをimportする, 2: 失敗時はRuntimeErrorへ変換する]
+#   引数: [なし]
+#   戻り値: [module: PIL.Image module]
+#   エラー: [RuntimeError: Pillowを読み込めない場合]
+#   補足: [WebUIの依存関係更新とDLLロックの競合を避けるため遅延importする]
+# }
 def _load_pillow_image():
     """WebUIの依存関係更新とDLLロックが競合しないよう、Pillowは使用時だけ読む。"""
     try:
@@ -197,6 +229,12 @@ def _load_pillow_image():
 MODEL_FILE_SUFFIXES = {".safetensors", ".ckpt", ".pt", ".pth", ".bin", ".onnx"}
 
 
+# {
+#   責務: [候補一覧を大小文字を無視して重複排除する]
+#   処理: [1: Noneを除く, 2: 文字列化して前後の空白を除く, 3: casefoldで重複を判定する, 4: 初出の順序を保つ]
+#   引数: [values: 候補の反復可能オブジェクト]
+#   戻り値: [list[str]: 重複を除いた候補]
+# }
 def _unique_choices(values):
     result = []
     seen = set()
@@ -211,6 +249,13 @@ def _unique_choices(values):
     return result
 
 
+# {
+#   責務: [フォルダ以下のモデルfileを相対pathの一覧にする]
+#   処理: [1: フォルダが無ければ空を返す, 2: rglobでfileを名前順に集める, 3: MODEL_FILE_SUFFIXESに一致するものだけ残す, 4: keep_suffix=Falseなら拡張子を除く]
+#   引数: [root: 走査先のフォルダ, keep_suffix: 拡張子を残すか]
+#   戻り値: [list[str]: POSIX形式の相対path]
+#   補足: [走査中のOSErrorは空の結果として扱う]
+# }
 def _scan_model_files(root, *, keep_suffix=True):
     root = Path(root)
     if not root.is_dir():
@@ -233,6 +278,13 @@ def _scan_model_files(root, *, keep_suffix=True):
     return result
 
 
+# {
+#   責務: [フォルダ以下のworkflow JSONを相対pathの一覧にする]
+#   処理: [1: フォルダが無ければ空を返す, 2: *.jsonを名前順に集める, 3: fileだけを残す]
+#   引数: [root: 走査先のフォルダ]
+#   戻り値: [list[str]: POSIX形式の相対path]
+#   補足: [OSErrorは空の結果として扱う]
+# }
 def _scan_flow_files(root):
     root = Path(root)
     if not root.is_dir():
@@ -243,6 +295,12 @@ def _scan_flow_files(root):
         return []
 
 
+# {
+#   責務: [指定workflowを設定フォルダ、次に旧位置の順で解決する]
+#   処理: [1: 絶対pathならそのまま返す, 2: COMFY_FLOWS_DIRにあれば採用する, 3: 旧flowsフォルダにあれば採用する, 4: どちらも無ければ設定側のpathを返す]
+#   引数: [flow_name: workflow名またはpath]
+#   戻り値: [Path: 解決後のpath]
+# }
 def resolve_comfy_flow_path(flow_name):
     """Resolve a workflow from the configured root, then its legacy location."""
     path = Path(flow_name)
@@ -488,6 +546,13 @@ def load_backend_choices(api_url: str = "", query_api: bool = False) -> tuple[Ch
     return merged, warnings
 
 
+# {
+#   責務: [Tagger応答からtag一覧を取り出す]
+#   処理: [1: caption・tagsの候補keyを順に確認する, 2: 文字列はカンマ区切り、listは文字列化、dictはtagのキーまたは値を取る, 3: どれにも当たらなければ例外にする]
+#   引数: [result: Tagger応答（dict・str・list）]
+#   戻り値: [list[str]: 空白を除いたtag]
+#   エラー: [RuntimeError: 未対応の応答形式の場合]
+# }
 def extract_tagger_tags(result):
     caption = result.get("caption", result) if isinstance(result, dict) else result
     if isinstance(caption, str):
@@ -509,7 +574,20 @@ def extract_tagger_tags(result):
 
 
 
+# {
+#   責務: [関数をdaemon threadで実行し、例外をlogboxへ出す]
+#   処理: [1: 内部のrunnerでfuncを実行する, 2: 例外はlogboxへ出し、それも失敗したらprintへ出す, 3: daemon threadを開始する]
+#   引数: [logbox: log()を持つ出力先, func: 実行する関数, args: funcへ渡す位置引数, kwargs: funcへ渡すキーワード引数]
+#   戻り値: [None]
+#   副作用: [threadを開始する]
+# }
 def _safe_thread(logbox, func, *args, **kwargs):
+    # {
+    #   責務: [_safe_threadで実行される本体のラッパー]
+    #   処理: [1: funcを呼ぶ, 2: 例外をlogboxへ出す]
+    #   引数: [なし]
+    #   戻り値: [None]
+    # }
     def runner():
         try:
             func(*args, **kwargs)

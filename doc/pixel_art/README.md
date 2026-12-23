@@ -50,10 +50,21 @@ Pixel Art Creator（Issue #377）の共通基盤のうち、決定的に動く�
 - 同じ入力には常に同じ出力を返します。乱数・時刻・辞書の挿入順に依存しない順序付けを使います。
 - 入力の `PixelGrid` は変更しません（不変）。
 
+## Pixel Retouch 純粋ロジック（#374 段階1）
+
+Pixel Retouch / Cleanup（Issue #374）の最初の段階として、決定的に動く純粋ロジックを `shared/pixel_retouch_core.py` に提供します。UI・Application 化・自動修正候補の生成は後続で扱います。
+
+- `apply_pixel_edits(grid, edits)`: 指定した画素だけを1px単位で差し替えた新しいグリッドを返します。座標の範囲外・重複・不正な画素はエラーにします。
+- `snap_to_palette(grid, palette)`: 不透明画素のRGBを、パレット内で最も近い色（RGB二乗距離、同距離は先頭の色）へ寄せます。alpha と透明画素は変えません。
+- `find_isolated_pixels(grid)`: 4近傍に同一RGBAの画素が無い不透明な画素の座標を、行優先で返します。削除はせず、候補の提示にだけ使います。
+
+入力のグリッドは変更しません。同じ入力には常に同じ結果を返します。テストは `tests/test_pixel_retouch_core.py` にあります。
+
 ## テスト
 
 - `tests/test_pixel_art_core.py`: サイズ検証、区間割当、縮約の多数決・同数・透明の扱い、色数制限、決定性。
 - `tests/test_pixel_art_image_io.py`: Pillow との相互変換とファイル読込。
+- `tests/test_pixel_retouch_core.py`: 1px差し替え、パレットへの寄せ、孤立画素検出、入力不変、決定性。
 
 ## 後続 Issue
 

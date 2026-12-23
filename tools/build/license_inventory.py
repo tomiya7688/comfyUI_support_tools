@@ -124,6 +124,12 @@ def _site_packages() -> Path:
     return Path(sysconfig.get_path("purelib"))
 
 
+# {
+# 責務: [ _external_components: 配布物に含めない外部構成要素の情報を作る ]
+# 処理: [ 1: _EXTERNAL_COMPONENTSを順に読む, 2: 未配布・未監査として固定項目を作る ]
+# 引数: []
+# 戻り値: [ components: 外部構成要素の辞書のlist ]
+# }
 def _external_components() -> list[dict]:
     return [
         {
@@ -141,6 +147,14 @@ def _external_components() -> list[dict]:
     ]
 
 
+# {
+# 責務: [ _runtime_dependency_names: requirementsから推移的な実行時依存を解決する ]
+# 処理: [ 1: site-packagesの配布を名前で索引化する, 2: requirements-kadoka-tools.txtの要求名を集める, 3: 依存を辿り未導入なら失敗させる, 4: 名前順の配布一覧を返す ]
+# 引数: [ root: repository root ]
+# 戻り値: [ items: Distributionのlist ]
+# エラー: [ RuntimeError: 実行時依存が未インストール ]
+# 副作用: [ requirements-kadoka-tools.txtを読む ]
+# }
 def _runtime_dependency_names(root: Path) -> list[str]:
     site_packages = _site_packages()
     available = {
@@ -173,6 +187,13 @@ def _runtime_dependency_names(root: Path) -> list[str]:
     return [resolved[name] for name in sorted(resolved)]
 
 
+# {
+# 責務: [ _license_files: 配布物のLICENSE・NOTICE系fileを集める ]
+# 処理: [ 1: 配布fileのうちlicense系の接頭辞を持つものを選ぶ, 2: 上位参照を含むpathを除く, 3: 実在するfileを集める, 4: 1件も無ければ失敗させる ]
+# 引数: [ item: 配布物, site_packages: site-packages directory（現在の判定では未使用） ]
+# 戻り値: [ files: license fileのpathのlist ]
+# エラー: [ RuntimeError: license fileが1件も無い ]
+# }
 def _license_files(item: Distribution, site_packages: Path) -> list[Path]:
     result = []
     for entry in item.files or ():
@@ -189,6 +210,12 @@ def _license_files(item: Distribution, site_packages: Path) -> list[Path]:
     return result
 
 
+# {
+# 責務: [ _license_metadata: 配布物のLicense欄とclassifierを取り出す ]
+# 処理: [ 1: License欄の最初の空でない行を取る, 2: License ::のclassifierの末尾を集める, 3: 両方を辞書で返す ]
+# 引数: [ item: 配布物 ]
+# 戻り値: [ metadata: metadataとclassifiersを持つ辞書 ]
+# }
 def _license_metadata(item: Distribution) -> dict:
     label = item.metadata.get("License", "")
     label = next((line.strip() for line in label.splitlines() if line.strip()), "")
@@ -200,6 +227,13 @@ def _license_metadata(item: Distribution) -> dict:
     return {"metadata": label or None, "classifiers": classifiers}
 
 
+# {
+# 責務: [ _copy_python_package_licenses: 配布物のlicense fileを配布先へコピーする ]
+# 処理: [ 1: _license_filesで対象fileを得る, 2: site-packages相対の配置先を作る, 3: 親directoryを作ってコピーする, 4: 配布先からの相対pathを集める ]
+# 引数: [ item: 配布物, site_packages: site-packages directory, target: 配布directory ]
+# 戻り値: [ copied: 配布directoryからの相対pathのlist ]
+# 副作用: [ target配下にdirectoryとlicense fileを作成しコピーする ]
+# }
 def _copy_python_package_licenses(
     item: Distribution, site_packages: Path, target: Path
 ) -> list[str]:
@@ -214,10 +248,24 @@ def _copy_python_package_licenses(
     return copied
 
 
+# {
+# 責務: [ _project_urls: 配布物のProject-URL欄を返す ]
+# 処理: [ 1: Project-URLを全件取得する ]
+# 引数: [ item: 配布物 ]
+# 戻り値: [ urls: URL文字列のlist ]
+# }
 def _project_urls(item: Distribution) -> list[str]:
     return item.metadata.get_all("Project-URL", [])
 
 
+# {
+# 責務: [ _pyinstaller_components: 実行fileに組み込まれたPyInstaller部品の情報を作る ]
+# 処理: [ 1: pyinstaller配布を探す, 2: license fileを配布先へコピーする, 3: 共通項目を作る, 4: bootloaderとruntime hooksの2件を返す ]
+# 引数: [ site_packages: site-packages directory, distribution_dir: 配布directory ]
+# 戻り値: [ components: 2件の構成要素のlist ]
+# エラー: [ RuntimeError: PyInstallerが未インストール ]
+# 副作用: [ license fileを配布directory配下へコピーする ]
+# }
 def _pyinstaller_components(site_packages: Path, distribution_dir: Path) -> list[dict]:
     """Record PyInstaller code that is incorporated into the frozen executable."""
     try:
@@ -250,6 +298,12 @@ def _pyinstaller_components(site_packages: Path, distribution_dir: Path) -> list
     ]
 
 
+# {
+# 責務: [ _python_native_components: Pythonが同梱するnative libraryの情報を作る ]
+# 処理: [ 1: 配布directory内のfile名を集める, 2: OpenSSL・libffi・bzip2・liblzma・libmpdec・Expat・VC runtimeの有無を判定する, 3: 版を固定pin表から引き、無ければ版未解決として記録する, 4: 構成要素のlistを返す ]
+# 引数: [ distribution_dir: 配布directory, python_license: Python license fileの配布先相対path, python_version: Python版（Noneなら実行中の版） ]
+# 戻り値: [ components: 構成要素のlist ]
+# }
 def _python_native_components(
     distribution_dir: Path,
     python_license: str,
@@ -418,6 +472,14 @@ def _python_native_components(
     return components
 
 
+# {
+# 責務: [ collect_license_inventory: 配布物の第三者license情報を集めて解決済みmanifestを書き出す ]
+# 処理: [ 1: Python本体・Tcl/Tk・固定版のlicenseを配布先へコピーする, 2: native部品を集める, 3: PyInstaller部品を集める, 4: 実行時依存のlicenseをコピーして構成要素を作る, 5: native artifactの一覧を付ける, 6: third_party_components.resolved.jsonを書く, 7: manifestを返す ]
+# 引数: [ root: repository root, distribution_dir: 配布directory, build_toc: PyInstaller COLLECT table（Noneなら無し） ]
+# 戻り値: [ manifest: 解決済みmanifestの辞書 ]
+# エラー: [ RuntimeError: Python・Tcl/Tk・固定版のlicense textが無い ]
+# 副作用: [ 配布directoryへlicense fileをコピーする, third_party_components.resolved.jsonを書く ]
+# }
 def collect_license_inventory(
     root: Path, distribution_dir: Path, build_toc: Path | None = None
 ) -> dict:

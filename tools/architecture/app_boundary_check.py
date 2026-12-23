@@ -62,6 +62,10 @@ PATH_PREDICATE_CALLS = frozenset(
 CONTAINER_MUTATORS = frozenset({"append", "extend", "insert", "add", "update", "setdefault"})
 
 
+# {
+# 責務: [ Violation: app境界違反1件を保持する ]
+# フィールド: [ path: 違反fileのrepository相対path, line: 行番号, rule: 規則ID, message: 違反内容 ]
+# }
 @dataclass(frozen=True)
 class Violation:
     path: str
@@ -70,6 +74,12 @@ class Violation:
     message: str
 
 
+# {
+# 責務: [ _name: 呼出し先のAST nodeをdotted nameへ変換する ]
+# 処理: [ 1: Attributeの属性名を末尾から集める, 2: 先頭がNameならその名前を加える, 3: 連結して返す ]
+# 引数: [ node: AST node ]
+# 戻り値: [ name: dotted name ]
+# }
 def _name(node: ast.AST) -> str:
     parts: list[str] = []
     while isinstance(node, ast.Attribute):
@@ -1821,6 +1831,14 @@ def scan_source(path: str, source: str) -> list[Violation]:
     return violations
 
 
+# {
+# 責務: [ load_baseline: 既存違反の許容数を記録したbaseline JSONを読み込む ]
+# 処理: [ 1: fileが無ければ空の辞書を返す, 2: JSONを読む, 3: (path, rule)をkeyに許容件数と理由を集める ]
+# 引数: [ path: baseline JSONのpath ]
+# 戻り値: [ result: (path, rule)をkeyとする(許容件数, 理由)の辞書 ]
+# エラー: [ OSError・ValueError・KeyError: 読めない、または形式が不正 ]
+# 副作用: [ baseline fileを読む（書き込みは無い） ]
+# }
 def load_baseline(path: Path) -> dict[tuple[str, str], tuple[int, str]]:
     if not path.exists():
         return {}
@@ -1831,6 +1849,13 @@ def load_baseline(path: Path) -> dict[tuple[str, str], tuple[int, str]]:
     return result
 
 
+# {
+# 責務: [ scan_repository: scripts配下の違反をbaselineと照合する ]
+# 処理: [ 1: baselineを読む, 2: scripts配下の*.pyを昇順に検査する, 3: (path, rule)ごとの件数を数える, 4: 許容超過と理由欠落を記録する, 5: 減らせる許容数も記録する, 6: 違反一覧と不一致一覧を返す ]
+# 引数: [ root: repository root, baseline_path: baseline JSONのpath（Noneなら既定の場所） ]
+# 戻り値: [ result: (違反一覧, エラー文字列のlist)のtuple ]
+# 副作用: [ scripts配下のPython fileを読む（書き込みは無い） ]
+# }
 def scan_repository(
     root: Path, baseline_path: Path | None = None
 ) -> tuple[list[Violation], list[str]]:
@@ -1857,6 +1882,13 @@ def scan_repository(
     return found, errors
 
 
+# {
+# 責務: [ main: app boundary検査CLIを実行する ]
+# 処理: [ 1: 引数を解析する, 2: rootとbaselineの場所を決める, 3: scan_repositoryで検査する, 4: 違反とエラーを表示する, 5: エラーがあれば失敗codeを返す ]
+# 引数: [ argv: コマンドライン引数のlist（Noneならsys.argv[1:]）, --root: repository root（既定は上位2階層）, --baseline: baseline JSONのpath（既定はtools/architecture/app_boundary_baseline.json） ]
+# 戻り値: [ code: 0は合格、1は不合格 ]
+# 副作用: [ 標準出力へ表示する ]
+# }
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Enforce API-only boundaries between packaged apps/services."

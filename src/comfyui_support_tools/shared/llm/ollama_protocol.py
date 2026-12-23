@@ -26,6 +26,7 @@ PATH_CHAT = "/api/chat"
 
 # {
 #   責務: [LLMErrorKind: LLM呼び出しの失敗を利用者向けの分類として表す]
+#   フィールド: [UNAVAILABLE, MODEL_NOT_FOUND, BAD_REQUEST, SERVER_ERROR, INVALID_RESPONSE, UNKNOWN: 各失敗分類の文字列値]
 #   処理: [各分類の文字列値を固定し、呼び出し側が分岐できるようにする]
 # }
 class LLMErrorKind(str, Enum):
@@ -43,6 +44,12 @@ class LLMErrorKind(str, Enum):
 #   処理: [分類と説明を保持し、通常の例外として送出できるようにする]
 # }
 class LLMAdapterError(Exception):
+    # {
+    #   責務: [__init__: 失敗の分類と説明を例外に設定する]
+    #   処理: [基底例外へ説明を渡し、kind と message を属性として保持する]
+    #   引数: [kind: 失敗の分類, message: 利用者向けの説明]
+    #   戻り値: []
+    # }
     def __init__(self, kind: LLMErrorKind, message: str) -> None:
         super().__init__(message)
         self.kind = kind

@@ -177,6 +177,59 @@ class GenerationParameterResolverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires minimum and maximum"):
             ParameterSpec("bad", "number")
 
+    # {
+    #   責務: [test_resolve_set_values_match_resolve: resolve_setの値がresolveの確定値と一致することを確認する]
+    #   処理: [
+    #     1: 固定設定を解決し、resolveの各項目とresolve_setの値・種類を比べる
+    #     2: 全項目の由来がconfigurationになることを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証のみ行い値を返さない]
+    # }
+    def test_resolve_set_values_match_resolve(self):
+        resolver = GenerationParameterResolver(random.Random(8))
+        configuration = self._configuration(
+            cfg={"mode": "fixed", "value": 7},
+            steps={"mode": "fixed", "value": 25},
+            resolution={"mode": "fixed", "value": {"width": 960, "height": 1280}},
+            sampler={"mode": "fixed", "value": " Euler a "},
+        )
+        typed = resolver.resolve(configuration)
+        parameters = resolver.resolve_set(configuration)
+        self.assertEqual(parameters.names(), ("cfg", "resolution", "sampler", "steps"))
+        self.assertEqual(parameters.get("cfg").value, typed.cfg)
+        self.assertEqual(parameters.get("steps").value, typed.steps)
+        self.assertEqual(parameters.get("resolution").value, (typed.width, typed.height))
+        self.assertEqual(parameters.get("sampler").value, typed.sampler)
+        self.assertEqual(parameters.get("cfg").kind, "number")
+        self.assertEqual(parameters.get("steps").kind, "integer")
+        self.assertEqual(parameters.get("resolution").kind, "resolution")
+        self.assertEqual(parameters.get("sampler").kind, "text")
+        self.assertTrue(all(item.source == "configuration" for _, item in parameters.items))
+        self.assertEqual(parameters.to_dict()["resolution"]["value"], [960, 1280])
+
+    # {
+    #   責務: [test_resolve_set_marks_absent_key_with_default_as_default: 設定が無く既定値を使った項目の由来がdefaultになることを確認する]
+    #   処理: [
+    #     1: 既定値付きのfoo_strengthを追加したRegistryでresolve_setを実行する
+    #     2: foo_strengthの値・種類・由来がdefaultになることを確認する
+    #     3: 既定値も無く省略可のparameterは組に含まれないことを確認する
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証のみ行い値を返さない]
+    # }
+    def test_resolve_set_marks_absent_key_with_default_as_default(self):
+        foo = ParameterSpec("foo_strength", "number", 0.0, 1.0, default=0.5, optional=True)
+        bar = ParameterSpec("bar_note", "text", optional=True, strategies=("fixed",))
+        registry = default_parameter_registry().extended(foo, bar)
+        resolver = GenerationParameterResolver(random.Random(10), registry=registry)
+        parameters = resolver.resolve_set(self._configuration())
+        self.assertEqual(parameters.get("foo_strength").value, 0.5)
+        self.assertEqual(parameters.get("foo_strength").kind, "number")
+        self.assertEqual(parameters.get("foo_strength").source, "default")
+        self.assertEqual(parameters.get("cfg").source, "configuration")
+        self.assertNotIn("bar_note", parameters.names())
+
     @staticmethod
     def _configuration(**overrides):
         result = {

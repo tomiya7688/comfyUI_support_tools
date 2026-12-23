@@ -137,6 +137,7 @@ classDiagram
     class GenerationParameterResolver {
         +__init__()
         +resolve()
+        +resolve_set()
         +resolve_parameters()
         +_finalize()
     }
@@ -1049,6 +1050,12 @@ classDiagram
         +__post_init__()
     }
     class MascotProfile {
+        +__post_init__()
+    }
+    class AdoptedItem {
+        +__post_init__()
+    }
+    class MascotPromptResult {
         +__post_init__()
     }
     class MediaEvent {

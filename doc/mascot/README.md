@@ -10,12 +10,12 @@
 
 ## 対象と範囲
 
-Issue #529 の Required 1 段階目「データモデルと Store」を対象にします。
+Issue #529 の Required 1 段階目「データモデルと Store」と、2 段階目「代表色の抽出、prompt builder、採用項目の一覧」を対象にします。
 
 | 段階 | 内容 | 状態 |
 | --- | --- | --- |
-| 1 | データモデル（`MascotProfile` と関連型）と JSON 保存/読込 | この PR |
-| 2 | 代表色の抽出（決定的な量子化）、prompt builder、採用項目の一覧 | 未実装 |
+| 1 | データモデル（`MascotProfile` と関連型）と JSON 保存/読込 | 完了 |
+| 2 | 代表色の抽出（決定的な量子化）、prompt builder、採用項目の一覧 | この PR |
 | 3 | 生成パイプラインへの接続（Run Manifest への記録を含む） | 未実装 |
 | 4 | 登録 UI | 未実装 |
 | 5 | 学習への接続 | 未実装 |
@@ -60,11 +60,67 @@ Issue #529 の Required 1 段階目「データモデルと Store」を対象に
 - 読込時は、未知の `schema_version`、壊れた JSON、ファイル名と `mascot_id` の不一致を明示的なエラーにします。root 外を指すパスと symlink は拒否します。
 - 欠損項目は既定値で読みます（`palette` は空、`kind` は `other`、`provenance.source` は `manual`、その他の列は空）。作成・更新時刻は既定値で補わず、欠損はエラーにします。
 
+## 代表色の抽出（段階2）
+
+`extract_palette`（`shared/mascot_palette.py`）は、画素列から代表色を決定的に抽出する純粋関数です。
+
+- 透明画素（alpha が `ignore_alpha_below`、既定 128 未満）を除外します。
+- 各チャンネルを `quantize_bits`（既定 4bit）に量子化し、ビンの中心値を `#RRGGBB`（大文字）にします。量子化は、下位ビットを捨てたビン番号に、ビン幅の半分を足した値です（4bit の場合は、ビン番号 × 16 + 8）。
+- 頻度は、有効画素に占める割合で表します。並べ方は、頻度の降順、同数は色コードの昇順です。入力の順番に依存しません。
+- 上位 `max_colors` 色だけを返します。`max_colors` は 1 以上 `MAX_PALETTE_COLORS`（8）以下で、範囲外は `ValueError` です。
+- 有効画素が 0 件（空入力や全透明）の場合は空タプルを返します。
+
+`extract_palette_from_image`（`shared/mascot_palette_image.py`）は、Pillow で画像を開いて RGBA の画素列にし、`extract_palette` へ渡すだけの薄いアダプタです。Pillow は関数の中で読み込みます。存在しないパスは `FileNotFoundError` です。パスは `resolve()` で絶対化してから確認します。
+
+## プロンプト展開（段階2）
+
+`build_mascot_prompt(profile, variant_id=None, *, include_palette=True, max_palette_colors=3)`（`shared/mascot_prompt_builder.py`）は、`MascotPromptResult`（`prompt`、`negative_prompt`、`adopted`）を返す純粋関数です。処理順序は次の通り固定です。
+
+1. `kind`
+2. `form`（outline、size_impression、limb_count、has_feet、description の順）
+3. `palette`（割合の降順、同割合は色コードの昇順で上位 `max_palette_colors` 色を `#RRGGBB` で採用）
+4. `material`（finish、description の順）
+5. `expression`（eyes、mouth、description の順）
+6. 小道具（登録順。名前順にはしない）
+7. 注記（variant の season、pose）
+
+- 列挙値は、英語の固定語彙へ変換します（例: `cel_shaded` → `cel shading`）。対応表にない値は、自由記述としてそのまま扱います。
+- `variant_id` を指定すると、その差分の代表色・質感・表情を上書きとして使います。差分の season と pose は注記に加えます。存在しない `variant_id` は `ValueError` です。
+- 人物向けの語（body、outfit、underwear、age など）を含む自由記述は、タグに採用しません（採用一覧にも残しません）。
+- `negative_prompt` は `negative_terms` を登録順のまま `, ` で連結します。この項目は人物語の除外対象にしていません。
+- 同じ入力には、同じ `prompt`、`negative_prompt`、`adopted` を返します。
+- 生成パラメータ（サイズ、steps など）は扱いません。#442 の Generation Parameter Resolver が担当します。
+
+## 採用項目の記録
+
+`adopted` は、プロンプトに採用した項目を採用順に並べた `AdoptedItem`（`contracts/mascot_prompt.py`）の一覧です。
+
+| フィールド | 内容 |
+| --- | --- |
+| `field` | 項目名（例: `kind`、`form.outline`、`palette`、`material`、`expression.eyes`、`accessory:<name>`） |
+| `value` | プロンプトに入れた値（変換後の語。代表色は `#RRGGBB`） |
+| `source` | `profile`（マスコット本体）または `variant:<variant_id>`（差分による上書きと注記） |
+
 ## 人物向け項目を含まない理由
 
 体型・衣装・インナー・年齢は、マスコットには意味がないため、スキーマに持たせません。テスト `test_profile_has_no_person_specific_fields` で、フィールド名にこれらの語が含まれないことを確認します。
 
+## 段階3: Run Manifest への記録
+
+`mascot_settings_for_manifest(mascot_id, variant_id, prompt_result)`（`shared/mascot_run_record.py`）は、マスコット生成の設定を `RunManifest.settings`（`contracts/run_manifest.py`）へ入れる辞書を返す純粋関数です。入力は変更しません。
+
+| キー | 内容 |
+| --- | --- |
+| `mascot_id` | マスコットID（空または空白のみは `ValueError`） |
+| `variant_id` | 差分ID（未指定は `None` のまま残す） |
+| `mascot_prompt` | 展開したプロンプト（`prompt`） |
+| `mascot_negative_prompt` | ネガティブプロンプト（`negative_prompt`） |
+| `mascot_expansion` | 採用項目の一覧。採用順を保ち、`field`・`text`・`source` を持つ |
+
+- 返す辞書はJSONに変換できる値だけで構成します。人物向けのキーは含みません。
+- 生成パイプラインへの組み込み（呼び出し側での記録）は、この単位では行いません。組み込みには #442 の Generation Parameter Resolver が必要です。
+
 ## 未確認事項
 
 - 実機での生成・表示は未確認です（生成は GPU 環境で行います。クラウドでは確認しません）。
-- 代表色の抽出結果の再現性は、段階 2 で確認します。
+- 代表色の抽出は、同じ入力に対する決定性と上限をテストで確認しています。実画像で見た目が妥当かは未確認です（生成と合わせて GPU 環境で確認します）。

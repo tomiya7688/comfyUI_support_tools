@@ -42,6 +42,7 @@
 | [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
 | [服装ワイルドカードの抽出](character_registry/outfit_wildcard.md) | [Outfit wildcard extraction](en/outfit_wildcard.md) |
 | [モデル学習（LoRA）](モデル学習.md) | [Model training (LoRA)](en/model_training.md) |
+| [モデル取得（機能横断設計）](モデル取得.md) | [Model acquisition (cross-feature design)](en/model_acquisition.md) |
 
 ### 既存文書の移行
 

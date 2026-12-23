@@ -117,6 +117,14 @@ This design adds a function that edits parts of generated images and illustratio
 - Instruction text (`shared/body_retouch_instruction.py`): a structured intent becomes an English instruction, and a free instruction is assembled as given after whitespace normalization. Both add a preserve line (default: identity, face, hair, outfit, pose, background). A Japanese description is returned for confirmation display. The same input always produces the same string.
 - Out of scope (later stages): automatic masks, image cropping, model calls, self-intersection checks for polygons, A1111/ComfyUI connection, and the GUI.
 
+### Range overlap and instruction conflict pure logic (Issue #489, Stage 2)
+
+- Scope: judging whether several edit ranges interfere, detecting opposing instructions on the same part, and planning which ranges can run together. Image processing and inference are not included.
+- Overlap (`shared/body_retouch_conflict.py`): overlap is judged on the edit-allowed range. Rectangles that only touch at an edge do not overlap. The character ID is ignored and only overlap on the image is judged (the safe side).
+- Run plan (`plan_region_batches`): ranges that interfere are grouped together. Groups are independent of each other and can run in one batch. A group with two or more ranges needs confirmation of the order of operations. The result is ordered deterministically by ascending index.
+- Instruction conflict (`find_opposing_intent_pairs`): detects the same part given opposite instructions at once, such as "increase" with "decrease", or "lengthen" with "shorten". The result is not decided automatically; it is passed to the user for confirmation. Repair is not included.
+- Out of scope (later stages): cutting out the actual ranges and generating masks, model calls, and confirmation display in the GUI.
+
 ### Test plan
 
 - Exclusion: structured combinations and free-text excluded wording become `blocked`.

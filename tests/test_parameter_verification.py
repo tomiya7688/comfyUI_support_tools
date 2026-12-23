@@ -122,6 +122,29 @@ class ResolveVerifiedTest(unittest.TestCase):
         resolved = resolve_verified(registry, {"resolution": (768, 768)})
         self.assertEqual(resolved.get("resolution").value, (768, 768))
 
+    # {
+    #   責務: [test_list_candidate_passes_after_normalization: リスト候補の確定値が正規化後も検証を通ることを確かめる]
+    #   処理: [1: リスト候補の仕様を resolve_verified で解決し、resolve_all と同じ確定値になり検証を通ることを確かめる]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証は assert で行う]
+    # }
+    def test_list_candidate_passes_after_normalization(self) -> None:
+        registry = ParameterRegistry(specs=(CandidateSpec("x", ([1], [2])),))
+        resolved = resolve_verified(registry, {"x": [1]})
+        self.assertEqual(resolved.to_dict(), registry.resolve_all({"x": [1]}).to_dict())
+        self.assertEqual(resolved.get("x").value, (1,))
+
+    # {
+    #   責務: [test_list_fixed_value_passes_after_normalization: リスト型の固定値が正規化後も検証を通ることを確かめる]
+    #   処理: [1: リスト型の固定値の仕様を resolve_verified で解決し、確定値が検証を通ることを確かめる]
+    #   引数: [self: テストケース]
+    #   戻り値: [None: 検証は assert で行う]
+    # }
+    def test_list_fixed_value_passes_after_normalization(self) -> None:
+        registry = ParameterRegistry(specs=(FixedSpec("x", [1, 2]),))
+        resolved = resolve_verified(registry, {})
+        self.assertEqual(resolved.get("x").value, (1, 2))
+
 
 # {
 #   責務: [VerifyResolvedSetTest: 確定値の組の検証（欠落・型・範囲・由来）を検証する]

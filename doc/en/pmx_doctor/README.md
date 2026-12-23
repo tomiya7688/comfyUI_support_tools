@@ -17,7 +17,8 @@ As the first stage of MMD Model Doctor (Issue #381), this provides pure function
 | Morph: vertex references, non-finite values, offset limit, duplicate names, empty | Implemented |
 | Physics: rigid body and joint parameter validity, spring stiffness limit | Implemented |
 | Reading and writing PMX files | Out of scope (follow-up) |
-| Axis mismatch, missing twist bones, geometry-based checks (sudden boundaries, collapsing joints, stretch, mouth/eye overlap) | Out of scope (follow-up; needs geometry) |
+| Missing twist bones, all-group non-colliding rigid bodies, severity summary (stage 2) | Implemented (`shared/pmx_diagnostics_rules.py`) |
+| Axis mismatch, geometry-based checks (sudden boundaries, collapsing joints, stretch, mouth/eye overlap) | Out of scope (follow-up; needs geometry) |
 | Physics simulation evaluation (penetration, jitter, stability) | Out of scope (follow-up) |
 | Repair candidate generation and comparison, saving the original PMX | Out of scope (follow-up) |
 
@@ -41,6 +42,15 @@ As the first stage of MMD Model Doctor (Issue #381), this provides pure function
 - A morph offset magnitude above the limit (default 100) is an "explosion" error. The limit is an initial heuristic value.
 - A joint whose lower limit exceeds its upper limit, or a negative spring value, is an error. A spring above the limit (default 1000) is a warning.
 - Thresholds can be replaced through `DiagnosisOptions`.
+
+## Stage 2: extra rules and severity summary
+
+- Stage 2 lives in `shared/pmx_diagnostics_rules.py` and adds the extra rule findings to the result of the stage 1 diagnosis (`diagnose_pmx_model`). The stage 1 files are not changed.
+- Missing twist bones: a name in `RuleOptions.twist_bone_names` (default: 左腕捩, 右腕捩) that is absent from the model is a warning. Twist bones are optional, so this is a warning rather than an error.
+- Non-colliding rigid bodies: a rigid body whose non-collision group mask has all 16 bits set (0xFFFF) collides with no group, so it is a warning. A mask that is not an integer is not checked.
+- Severity summary: `summarize_report` returns counts per domain and severity, plus the total, as a `SeveritySummary`. Counts can be filtered by domain and severity.
+- These are pure functions. They do not modify the input model and perform no file I/O.
+- Tests are in `tests/test_pmx_diagnostics_rules.py`.
 
 ## Side effects
 

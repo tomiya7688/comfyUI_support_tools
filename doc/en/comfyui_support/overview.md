@@ -10,7 +10,7 @@ The Japanese version is canonical. If the two differ, the Japanese version takes
 - Status: Proposal (not approved). The parameter-definition foundation for #442 (ParameterSpec / Registry / Resolved Set / Run Manifest recording) is implemented; UI and preset binding, making seed and scheduler core parameters, and changing the `resolve()` output are not implemented
 - Last reviewed: 2026-12-20
 - Parent page: [Documentation index](../../README.md)
-- Child documents: [Practical workflow presets](presets.md), [Automatic environment setup](environment_setup.md), [Distribution presets](distribution_presets.md)
+- Child documents: [Practical workflow presets](presets.md), [Automatic environment setup](environment_setup.md), [Distribution presets](distribution_presets.md), [#442 UI and preset wiring design](generation_parameter_wiring.md)
 - Related: [Model catalog](../../model_catalog.md), [Sequence CLI](../../sequence_cli.md), [UPD standard](../../architecture/upd_standard.md)
 - Related issues: #267 (Workflow Preset Library), #21 (default flows and model families), #266 (Qwen-Image), #74 (real-environment validation), #435 (Run Manifest), #442 (Generation Parameter Resolver v2), #443 (Model Family Evidence Registry)
 

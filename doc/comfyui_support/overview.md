@@ -8,7 +8,7 @@
 - 状態: 提案（未承認）。#442 のパラメータ定義の基盤（ParameterSpec / Registry / Resolved Set / Run Manifest への記録）は実装済みで、UI・プリセットへの結び付け、seed・scheduler の core 化、`resolve()` の出力変更は未実装
 - 最終確認日: 2026-12-20
 - 親ページ: [設計書の目次](../README.md)
-- 子文書: [実用 workflow プリセット](presets.md)、[環境の自動構築](environment_setup.md)、[配布物プリセット](distribution_presets.md)
+- 子文書: [実用 workflow プリセット](presets.md)、[環境の自動構築](environment_setup.md)、[配布物プリセット](distribution_presets.md)、[#442 UI・プリセット接続の設計](generation_parameter_wiring.md)
 - 関連: [モデル構成](../model_catalog.md)、[Sequence CLI](../sequence_cli.md)、[UPD 標準](../architecture/upd_standard.md)
 - 関連 Issue:
   - #267（Workflow Preset Library）

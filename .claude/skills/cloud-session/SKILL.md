@@ -27,7 +27,7 @@ description: クラウド環境(claude.ai/code)でcomfyUI_support_toolsを作業
 4. 実装: 依存元になっているものを優先する。
 5. 評価・分析: 結果を分析し、設計書（doc/ と doc/en/）を更新し、必要ならIssueを立てる。
 6. Issueの確認: 本文の完了条件を1つずつ確認する。
-7. 学習: 1コアだけを指定して試す。クラウドでは学習を実行せず、ローカル予約キュー用の依頼文を作る。
+7. 学習テスト: GPUで学習を回す。並列作業と取り合わないよう、CPU側のワーカー数（データ読込など）だけ1に指定する。
 
 並列: 上記から8〜12件を選び、1つのメッセージで同時に implementer（haiku）を起動する。完了通知ごとに1件補充し、8〜12件を常に保つ。sonnet は3%以下。同じ共有ファイルを触る作業だけ直列にする。サブエージェントの結果は、worktree の head・git status・trailer・gate を主担当が原典で確認してから push と PR にする。
 
@@ -66,7 +66,7 @@ Each "次" picks work from these seven kinds and continues until none is left.
 4. Implementation: prioritize work that other work depends on.
 5. Evaluate and analyze: analyze results, update the design docs (doc/ and doc/en/), and open an Issue if needed.
 6. Issue review: check each completion criterion in the Issue body.
-7. Training: run one core only. In the cloud, do not run training; write a request for the local reserved queue.
+7. Training test: run training on the GPU. To avoid competing with parallel work for CPU, set only the CPU-side worker count (for example, data loading) to 1.
 
 Parallel: pick 8 to 12 units from the above and start the implementers (haiku) in one message. Refill one slot per completion notice so 8 to 12 stay running. Sonnet stays at 3% or less. Serialize only units that touch the same shared file. Verify each subagent result (worktree head, git status, trailer, gates) before push and PR.
 

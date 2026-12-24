@@ -17,7 +17,7 @@ Issue #529 の Required 1 段階目「データモデルと Store」と、2 段�
 | 1 | データモデル（`MascotProfile` と関連型）と JSON 保存/読込 | 完了 |
 | 2 | 代表色の抽出（決定的な量子化）、prompt builder、採用項目の一覧 | この PR |
 | 3 | 生成パイプラインへの接続（Run Manifest への記録を含む） | 未実装 |
-| 4 | 登録 UI | 未実装 |
+| 4 | 登録 UI | 設計（[段階4](#段階4-登録-ui設計)）。実装は未着手 |
 | 5 | 学習への接続 | 未実装 |
 
 ## データモデル
@@ -119,6 +119,89 @@ Issue #529 の Required 1 段階目「データモデルと Store」と、2 段�
 
 - 返す辞書はJSONに変換できる値だけで構成します。人物向けのキーは含みません。
 - 生成パイプラインへの組み込み（呼び出し側での記録）は、この単位では行いません。組み込みには #442 の Generation Parameter Resolver が必要です。
+
+## 段階4: 登録 UI（設計）
+
+登録 UI の入力項目、検証、画面からの呼び出し先を決めます。この節は設計だけで、コードは変更しません。UI（`scripts/tabs/`）は表示と入力の受付だけを行い、保存は Store、プロンプト展開は `build_mascot_prompt` を呼びます。画像を開く・ハッシュを計算する・画像から代表色を抽出する処理は、UI に置かず登録サービスへ分けます。
+
+### 配置と責務
+
+| 部品 | 場所（提案名） | 責務 |
+| --- | --- | --- |
+| 登録 UI | `scripts/tabs/mascot_registry_tab.py` | 入力の受付、一覧と結果の表示。処理は持たない |
+| 登録サービス | `shared/mascot_registration.py` | フォーム値から `MascotProfile` を組み立てる、画像の処理（代表色抽出、参照画像ID計算）、Store の呼び出し |
+| Store | `shared/mascot_profile_store.py`（既存） | 保存、読込、一覧 |
+| prompt builder | `shared/mascot_prompt_builder.py`（既存） | プレビュー用のプロンプト展開。純粋関数 |
+| 検証 | `shared/contracts/mascot_profile.py`（既存） | 検証規則の正本。UI と登録サービスは規則を複製しない |
+
+- UI は `scripts/tabs/*.py` の扱いになるため、ファイルを開く・削除する・外部プロセスを起動する処理を含めません（QUA300 / EXT003）。
+- 画像の読込と代表色抽出は、登録サービスが `extract_palette_from_image` を呼んで行います。UI はパスと上限色数を渡し、結果を表示するだけです。
+- 検討した案: 案A（UI が抽出関数と Store を直接呼ぶ）は、画像処理が UI に入るため採用しません。案B（UI から登録サービス経由で呼ぶ）を採用します。案C（UI で検証を重複実装する）は、規則が二重になるため採用しません。
+
+### 入力項目
+
+| 画面項目 | 入力方法 | 必須 | 対応フィールド |
+| --- | --- | --- | --- |
+| 表示名 | 1行テキスト | はい | `display_name`（空白のみは拒否） |
+| 種別 | 選択 | いいえ（既定 `other`） | `kind`（`MascotKind`） |
+| 輪郭 | 選択 | いいえ | `form.outline`（`FORM_OUTLINE_VALUES`） |
+| サイズ感 | 選択 | いいえ | `form.size_impression`（`FORM_SIZE_VALUES`） |
+| 手足の数 | 整数（空は未指定） | いいえ | `form.limb_count` |
+| 足の有無 | 3択（未指定 / あり / なし） | いいえ | `form.has_feet` |
+| 形状の補足 | 複数行テキスト | いいえ | `form.description` |
+| 代表色 | 抽出結果の一覧（読み取り専用） | いいえ | `palette`（最大8色、`#RRGGBB` と割合） |
+| 質感 | 選択と補足 | いいえ | `material.finish`（`MATERIAL_FINISH_VALUES`）、`material.description` |
+| 目・口 | 選択と補足 | いいえ | `expression.eyes` / `mouth`（列挙）、`expression.description` |
+| 小道具 | 行の追加と削除（名前、位置、参照画像） | 名前は必須 | `accessories` |
+| 差分 | 行の追加と削除（ID、名前、季節、ポーズ） | ID と名前は必須 | `variants`（ID は重複不可） |
+| 参照画像 | ファイル選択 | いいえ | `reference_image_ids`（登録サービスが `sha256-<64桁>` を計算。画像はコピーしない） |
+| 避けたい要素 | カンマ区切りテキスト | いいえ | `negative_terms`（空要素は登録サービスで除く） |
+
+- 手動での色入力は、この段階では扱いません。代表色は画像からの抽出結果だけを保存します（Issue #529 の方針に合わせます）。
+- 人物向けの入力欄（体型、衣装、インナー、年齢）は置きません。
+
+### 画面の流れと呼び出し先
+
+| 操作 | UI の呼び出し | 登録サービス・下位の処理 |
+| --- | --- | --- |
+| 一覧表示 | 登録サービス `list_profiles()` | Store `list_mascot_ids()` の後に、各 `load` |
+| 新規作成 | 登録サービス `create(form_values)` | `create_mascot_id()`、`provenance.created_at` の設定、Store `save` |
+| 編集 | 登録サービス `load(mascot_id)` の結果を表示し、`update(mascot_id, form_values)` | `mascot_id` と `created_at` を保持し、`updated_at` を更新して Store `save` |
+| 代表色の抽出 | 登録サービス `extract_palette(image_path, max_colors)` | `extract_palette_from_image`。結果はフォームに仮置きし、保存時に反映する（抽出だけでは保存しない） |
+| 参照画像の追加 | 登録サービス `attach_reference_image(image_path)` | 内容の SHA-256 から `sha256-<64桁>` を作る |
+| プレビュー | `build_mascot_prompt(draft, variant_id)` を直接呼ぶ | 保存前の下書き `MascotProfile` で展開する。純粋関数のため I/O はない |
+
+- プレビューは保存前の下書きを対象にします。下書きが不正な場合は、`ValueError` の内容を表示し、プレビューは出しません。
+- 登録サービスは、保存前に必ず `MascotProfile` を組み立てます。組み立てに失敗した時は、Store を呼びません。
+
+### 検証とエラー表示
+
+| 事象 | 表示 | 保存 |
+| --- | --- | --- |
+| 検証エラー（`ValueError`） | 該当項目のメッセージ | しない |
+| 画像ファイルが無い（`FileNotFoundError`） | 画像が見つからないこと | 変化なし |
+| 壊れた JSON、未知の `schema_version`、ファイル名と ID の不一致 | 該当ファイルと理由。一覧からは黙って除外しない | 変化なし |
+| 保存中の失敗 | 失敗の内容。既存ファイルは Store の仕様どおり残る | 既存を残す |
+
+- UI 側の検査は、数値入力の形式と必須の空欄だけにします。範囲や形式の判定は contracts に任せます。
+
+### Store への追加（実装時）
+
+- 一覧のために `MascotProfileStore.list_mascot_ids()` を追加します。`root` 直下の `<mascot_id>.json` を列挙し、root 外と symlink は既存の規則どおり除きます。
+- この追加は Store の変更なので、段階4の実装 PR で、既存の Store のテストと同じ場所に単体テストを足します。
+
+### テスト計画（実装時）
+
+- 登録サービスを fake Store で検証する。新規では `mascot_id` が作られ、編集では `mascot_id` と `created_at` が変わらず、`updated_at` が更新されること。不正な入力では Store が呼ばれないこと。
+- プレビューが同じ下書きに対して同じ結果を返すこと。
+- UI モジュールに、ファイル操作、外部プロセス、ハッシュ計算の import や呼び出しが無いことを静的に確認する（QUA300 に加えて、import の検査を単体テストに置く）。
+- 画面の表示と操作、日本語フォントの表示は、実装後に GPU 環境のローカルで確認します（クラウドでは確認しません）。
+
+### 範囲外
+
+- 生成実行ボタン（段階3の生成パイプライン接続のあとに扱う）。
+- 学習への接続（段階5）。
+- 手動の色入力、色の再抽出の自動化。
 
 ## 未確認事項
 

@@ -17,7 +17,7 @@ This covers stage 1 (data model and store) and stage 2 (palette extraction, prom
 | 1 | Data model (`MascotProfile` and related types) and JSON save/load | Done |
 | 2 | Palette extraction (deterministic quantization), prompt builder, list of adopted items | This PR |
 | 3 | Connection to the generation pipeline (including recording in the Run Manifest) | Not implemented |
-| 4 | Registration UI | Not implemented |
+| 4 | Registration UI | Designed ([Stage 4](#stage-4-registration-ui-design)). Implementation not started |
 | 5 | Connection to training | Not implemented |
 
 ## Data model
@@ -119,6 +119,89 @@ Body, outfit, innerwear, and age have no meaning for a mascot, so the schema doe
 
 - The returned dictionary contains only JSON-serializable values. It has no person-oriented keys.
 - Wiring into the generation pipeline (the call site that records this) is not done in this unit. It needs the Generation Parameter Resolver (#442).
+
+## Stage 4: Registration UI (design)
+
+This section decides the input items, validation, and the call targets from the screen. It is design only, and no code is changed. The UI (`scripts/tabs/`) only accepts input and displays results. It saves through the Store and expands prompts by calling `build_mascot_prompt`. Opening images, computing hashes, and extracting palettes from images are not placed in the UI; they are moved to a registration service.
+
+### Placement and responsibilities
+
+| Part | Location (proposed name) | Responsibility |
+| --- | --- | --- |
+| Registration UI | `scripts/tabs/mascot_registry_tab.py` | Accepts input, shows the list and results. Holds no processing |
+| Registration service | `shared/mascot_registration.py` | Builds `MascotProfile` from form values, handles images (palette extraction, reference image ID), calls the Store |
+| Store | `shared/mascot_profile_store.py` (existing) | Save, load, list |
+| Prompt builder | `shared/mascot_prompt_builder.py` (existing) | Prompt expansion for preview. A pure function |
+| Validation | `shared/contracts/mascot_profile.py` (existing) | The source of truth for validation rules. The UI and the service do not duplicate the rules |
+
+- Because `scripts/tabs/*.py` is UI layer, it contains no file open, file removal, or external process calls (QUA300 / EXT003).
+- Reading images and extracting the palette are done by the registration service, which calls `extract_palette_from_image`. The UI passes a path and the maximum number of colors, and only displays the result.
+- Alternatives considered: Option A (the UI calls the extraction function and the Store directly) is rejected because image processing would enter the UI. Option B (the UI calls through the registration service) is adopted. Option C (the UI re-implements validation) is rejected because the rules would be duplicated.
+
+### Input items
+
+| Screen item | Input method | Required | Target field |
+| --- | --- | --- | --- |
+| Display name | One-line text | Yes | `display_name` (whitespace only is rejected) |
+| Kind | Choice | No (default `other`) | `kind` (`MascotKind`) |
+| Outline | Choice | No | `form.outline` (`FORM_OUTLINE_VALUES`) |
+| Size impression | Choice | No | `form.size_impression` (`FORM_SIZE_VALUES`) |
+| Limb count | Integer (empty means unspecified) | No | `form.limb_count` |
+| Feet | Three states (unspecified / yes / no) | No | `form.has_feet` |
+| Shape notes | Multi-line text | No | `form.description` |
+| Palette | Extraction result list (read-only) | No | `palette` (up to 8 colors, `#RRGGBB` and ratio) |
+| Material | Choice and notes | No | `material.finish` (`MATERIAL_FINISH_VALUES`), `material.description` |
+| Eyes and mouth | Choice and notes | No | `expression.eyes` / `mouth` (enumerated), `expression.description` |
+| Accessories | Add and remove rows (name, position, reference image) | Name is required | `accessories` |
+| Variants | Add and remove rows (ID, name, season, pose) | ID and name are required | `variants` (IDs must be unique) |
+| Reference images | File selection | No | `reference_image_ids` (the service computes `sha256-<64 hex digits>`; images are not copied) |
+| Terms to avoid | Comma-separated text | No | `negative_terms` (empty items are removed by the service) |
+
+- Manual color entry is not handled at this stage. Only palette extraction results from images are saved, in line with the policy of Issue #529.
+- No person-oriented input fields (body, outfit, innerwear, age) are provided.
+
+### Screen flow and call targets
+
+| Operation | UI call | Registration service and below |
+| --- | --- | --- |
+| List | Service `list_profiles()` | Store `list_mascot_ids()`, then `load` for each |
+| Create | Service `create(form_values)` | `create_mascot_id()`, set `provenance.created_at`, Store `save` |
+| Edit | Show the result of service `load(mascot_id)`, then `update(mascot_id, form_values)` | Keep `mascot_id` and `created_at`, update `updated_at`, Store `save` |
+| Extract palette | Service `extract_palette(image_path, max_colors)` | `extract_palette_from_image`. The result is held in the form and applied on save (extraction alone does not save) |
+| Add reference image | Service `attach_reference_image(image_path)` | Build `sha256-<64 hex digits>` from the SHA-256 of the content |
+| Preview | Directly call `build_mascot_prompt(draft, variant_id)` | Expand the unsaved draft `MascotProfile`. It is a pure function with no I/O |
+
+- The preview targets the unsaved draft. If the draft is invalid, the `ValueError` message is shown and no preview is displayed.
+- The service always builds a `MascotProfile` before saving. If building fails, the Store is not called.
+
+### Validation and error display
+
+| Event | Display | Save |
+| --- | --- | --- |
+| Validation error (`ValueError`) | Message for the relevant item | Not saved |
+| Image file missing (`FileNotFoundError`) | Message that the image was not found | No change |
+| Broken JSON, unknown `schema_version`, file name and ID mismatch | The file and the reason. Not silently dropped from the list | No change |
+| Failure during save | The failure reason. The existing file is kept as the Store specifies | The existing file is kept |
+
+- UI-side checks cover only the format of numeric input and empty required fields. Range and format rules are left to the contracts.
+
+### Store addition (at implementation)
+
+- Add `MascotProfileStore.list_mascot_ids()` for the list. It enumerates `<mascot_id>.json` directly under the root, and excludes paths outside the root and symlinks, as the existing rules do.
+- This changes the Store, so the stage 4 implementation PR adds unit tests next to the existing Store tests.
+
+### Test plan (at implementation)
+
+- Verify the registration service with a fake Store. On create, a `mascot_id` is generated. On edit, `mascot_id` and `created_at` do not change and `updated_at` is updated. With invalid input, the Store is not called.
+- Verify that the preview returns the same result for the same draft.
+- Statically check that the UI module has no file operation, external process, or hash computation imports or calls. In addition to QUA300, place an import check in a unit test.
+- Screen display, operation, and Japanese font rendering are checked after implementation, on a local GPU environment (not checked in the cloud).
+
+### Out of scope
+
+- A generation execution button (handled after the stage 3 generation pipeline connection).
+- Connection to training (stage 5).
+- Manual color entry and automatic palette re-extraction.
 
 ## Unverified items
 

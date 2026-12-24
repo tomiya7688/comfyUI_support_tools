@@ -19,6 +19,18 @@ description: クラウド環境(claude.ai/code)でcomfyUI_support_toolsを作業
 - 実GUI / Windows UI Automation / ComfyUI実生成はクラウドで確認不可。未確認事項として書く。
 - JSON comment規約の正本: `tomiya7688/Json-like-comment-outs`(`docs/jp/TEMPLATE.md`)。実例が必要な時だけ `add_repo` する。通常は `doc/コーディング規約.md` の節で足りる。
 
+## 「次」の作業ループ（正本）
+「次」1回ごとに、次の7種類から作業を選ぶ。作業が無くなるまで続ける。
+1. PRの処理: 開いているPRを確認。CI成功はpr_safety・AIレビュー確認後にマージ。失敗は原因を直してpush。
+2. PRの作成: 完了した単位はコミット・push・PR作成まで行う（依頼は不要）。
+3. 設計を深める: 候補案を比べ、最も良い案を1つ採用する。
+4. 実装: 依存元になっているものを優先する。
+5. 評価・分析: 結果を分析し、設計書（doc/ と doc/en/）を更新し、必要ならIssueを立てる。
+6. Issueの確認: 本文の完了条件を1つずつ確認する。
+7. 学習: 1コアだけを指定して試す。クラウドでは学習を実行せず、ローカル予約キュー用の依頼文を作る。
+
+並列: 上記から8〜12件を選び、1つのメッセージで同時に implementer（haiku）を起動する。完了通知ごとに1件補充し、8〜12件を常に保つ。sonnet は3%以下。同じ共有ファイルを触る作業だけ直列にする。サブエージェントの結果は、worktree の head・git status・trailer・gate を主担当が原典で確認してから push と PR にする。
+
 ## 使用量を減らす習慣
 - 検索は Grep/Glob を先に。対象ソース+対応テストだけ読む。同じファイルを再読込しない。
 - テスト・gate出力は `| tail -20` で絞る。長い処理は `run_in_background`。
@@ -45,6 +57,18 @@ Canonical rules live in `AGENTS.md` / `CLAUDE.md` / `/development-workflow`. Thi
 - Use `gh` only for search. Do other GitHub work through MCP. `pr_safety.py` may fail in the cloud because GitHub API access is restricted: check mergeability and checks through MCP, and state in the PR body that `pr_safety.py` was not run.
 - Real GUI, Windows UI Automation, and real ComfyUI generation cannot be checked in the cloud. Record them as unverified items.
 - The canonical JSON-comment convention is `tomiya7688/Json-like-comment-outs` (`docs/jp/TEMPLATE.md`). Use `add_repo` only when an example is needed; `doc/コーディング規約.md` is usually enough.
+
+## The "次" work loop (canonical)
+Each "次" picks work from these seven kinds and continues until none is left.
+1. PR handling: check open PRs. If CI passes, merge after pr_safety and AI-review checks. If it fails, fix the cause and push.
+2. PR creation: a finished unit gets commit, push, and PR creation (no request needed).
+3. Deepen the design: compare candidates and adopt the best one.
+4. Implementation: prioritize work that other work depends on.
+5. Evaluate and analyze: analyze results, update the design docs (doc/ and doc/en/), and open an Issue if needed.
+6. Issue review: check each completion criterion in the Issue body.
+7. Training: run one core only. In the cloud, do not run training; write a request for the local reserved queue.
+
+Parallel: pick 8 to 12 units from the above and start the implementers (haiku) in one message. Refill one slot per completion notice so 8 to 12 stay running. Sonnet stays at 3% or less. Serialize only units that touch the same shared file. Verify each subagent result (worktree head, git status, trailer, gates) before push and PR.
 
 ## Habits that reduce usage
 - Search with Grep/Glob first. Read only the target source and its matching tests. Do not reread the same file.

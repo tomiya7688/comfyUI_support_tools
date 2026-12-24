@@ -1072,6 +1072,24 @@ classDiagram
         +from_preset()
         +to_preset()
     }
+    class OperationMode {
+    }
+    str <|-- OperationMode
+    Enum <|-- OperationMode
+    class SourceSnapshot {
+    }
+    class PlannedAction {
+    }
+    class OperationPlan {
+    }
+    class OperationPreview {
+    }
+    class PlanExecutionStatus {
+    }
+    str <|-- PlanExecutionStatus
+    Enum <|-- PlanExecutionStatus
+    class PlanExecutionResult {
+    }
     class PromptResolutionRequest {
     }
     class PromptValidationResult {

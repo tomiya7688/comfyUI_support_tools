@@ -29,7 +29,7 @@ description: クラウド環境(claude.ai/code)でcomfyUI_support_toolsを作業
 6. Issueの確認: 本文の完了条件を1つずつ確認する。
 7. 学習テスト: GPUで学習を回す。並列作業と取り合わないよう、CPU側のワーカー数（データ読込など）だけ1に指定する。
 
-並列: 上記から8〜12件を選び、1つのメッセージで同時に implementer（haiku）を起動する。完了通知ごとに1件補充し、8〜12件を常に保つ。sonnet は3%以下。同じ共有ファイルを触る作業だけ直列にする。サブエージェントの結果は、worktree の head・git status・trailer・gate を主担当が原典で確認してから push と PR にする。
+並列: 上記から必ず8〜12件を選び、1つのメッセージで同時に implementer（haiku）を起動する。3件などの少数で止めない。完了通知ごとに1件補充し、8〜12件を常に保つ。学習テストも、この並列作業の1件として組み込む。sonnet は3%以下。同じ共有ファイルを触る作業だけ直列にする。サブエージェントの結果は、worktree の head・git status・trailer・gate を主担当が原典で確認してから push と PR にする。
 
 ## 使用量を減らす習慣
 - 検索は Grep/Glob を先に。対象ソース+対応テストだけ読む。同じファイルを再読込しない。
@@ -68,7 +68,7 @@ Each "次" picks work from these seven kinds and continues until none is left.
 6. Issue review: check each completion criterion in the Issue body.
 7. Training test: run training on the GPU. To avoid competing with parallel work for CPU, set only the CPU-side worker count (for example, data loading) to 1.
 
-Parallel: pick 8 to 12 units from the above and start the implementers (haiku) in one message. Refill one slot per completion notice so 8 to 12 stay running. Sonnet stays at 3% or less. Serialize only units that touch the same shared file. Verify each subagent result (worktree head, git status, trailer, gates) before push and PR.
+Parallel: always pick 8 to 12 units from the above and start the implementers (haiku) in one message. Never stop at a smaller number such as 3. Refill one slot per completion notice so 8 to 12 stay running. The training test is one of the units in this parallel work. Sonnet stays at 3% or less. Serialize only units that touch the same shared file. Verify each subagent result (worktree head, git status, trailer, gates) before push and PR.
 
 ## Habits that reduce usage
 - Search with Grep/Glob first. Read only the target source and its matching tests. Do not reread the same file.

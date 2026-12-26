@@ -116,6 +116,18 @@ class PipelineModelTest(unittest.TestCase):
             PipelineStage("upscale", ALWAYS_CONDITION, depends_on="face_fix")
 
     # {
+    #   責務: [ test_stage_rejects_non_iterable_depends_on: 反復できない depends_on を TypeError ではなく検査エラーで拒否する ]
+    #   処理: [ 1: None と数値を depends_on にして段階を生成し、PipelineValidationError を確認する ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_stage_rejects_non_iterable_depends_on(self):
+        for depends_on in (None, 123):
+            with self.subTest(depends_on=depends_on):
+                with self.assertRaises(PipelineValidationError):
+                    PipelineStage("upscale", ALWAYS_CONDITION, depends_on=depends_on)
+
+    # {
     #   責務: [ test_stage_rejects_non_str_fields: 文字列でない名前・条件・参照先を生成時に拒否する ]
     #   処理: [ 1: 名前・条件・参照先の要素をそれぞれ非文字列にして段階を生成し、例外を確認する ]
     #   引数: []

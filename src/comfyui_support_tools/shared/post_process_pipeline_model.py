@@ -43,14 +43,14 @@ class PipelineStage:
     # 処理: [
     # 1: 段階名が文字列で空でないか確認する,
     # 2: 条件が文字列で空でないか確認する,
-    # 3: depends_on が文字列でないか確認し、tuple に揃える,
+    # 3: depends_on が文字列でなく反復可能か確認し、tuple に揃える,
     # 4: 参照先の要素が文字列で空でないか確認する,
     # 5: 参照先に同じ段階名が複数ないか確認する
     # ]
     # 引数: []
     # 戻り値: []
     # エラー: [
-    # PipelineValidationError: 段階名・条件・参照先の型違い、空、または参照先の重複
+    # PipelineValidationError: 段階名・条件・参照先の型違い（None・数値など反復不可を含む）、空、または参照先の重複
     # ]
     # }
     def __post_init__(self) -> None:
@@ -70,6 +70,11 @@ class PipelineStage:
         if isinstance(self.depends_on, str):
             raise PipelineValidationError(
                 f"段階 {self.name!r} の参照先は文字列ではなく段階名の列で指定してください"
+            )
+        # None・数値など反復できない値は tuple() に渡せないため、TypeError ではなく検査エラーとして拒否する
+        if not isinstance(self.depends_on, Iterable):
+            raise PipelineValidationError(
+                f"段階 {self.name!r} の参照先は段階名の列で指定してください"
             )
         # リストで渡された場合も比較可能な tuple に揃える
         object.__setattr__(self, "depends_on", tuple(self.depends_on))

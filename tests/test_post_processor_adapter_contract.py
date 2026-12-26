@@ -118,6 +118,30 @@ class PostProcessorAdapterContractTests(unittest.TestCase):
         with self.assertRaises(FrozenInstanceError):
             spec.kind = "http"  # type: ignore[misc]
 
+    # {
+    #   責務: [test_rejects_type_name_with_trailing_newline: 末尾改行を含む型名が拒否されることを検証する]
+    #   処理: [1: 末尾改行付きの型名を入出力それぞれに渡す, 2: AdapterContractErrorになることを確認する]
+    #   引数: [self: test case]
+    #   戻り値: []
+    # }
+    def test_rejects_type_name_with_trailing_newline(self):
+        for name in ("image\n", "image.png\n"):
+            with self.subTest(name=name):
+                with self.assertRaises(AdapterContractError):
+                    validate_adapter_spec("plugin", name, "image", 10)
+                with self.assertRaises(AdapterContractError):
+                    validate_adapter_spec("plugin", "image", name, 10)
+
+    # {
+    #   責務: [test_rejects_overflowing_timeout: 浮動小数にできない巨大なタイムアウトが拒否されることを検証する]
+    #   処理: [1: 10**400の巨大整数を渡す, 2: OverflowErrorではなくAdapterContractErrorになることを確認する]
+    #   引数: [self: test case]
+    #   戻り値: []
+    # }
+    def test_rejects_overflowing_timeout(self):
+        with self.assertRaises(AdapterContractError):
+            validate_adapter_spec("http", "image", "image", 10**400)
+
 
 if __name__ == "__main__":
     unittest.main()

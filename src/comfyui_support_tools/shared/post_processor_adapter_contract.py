@@ -7,8 +7,8 @@ from dataclasses import dataclass
 
 # 外部Post Processor Adapterの種別。外部実行は行わず、宣言の検証だけに使う
 ADAPTER_KINDS: tuple[str, ...] = ("plugin", "exe", "http")
-# 入出力の型名として許可する文字列の形式
-_TYPE_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
+# 入出力の型名として許可する文字列の形式（fullmatchで全体一致を確認する。末尾改行は許可しない）
+_TYPE_NAME_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
 # タイムアウト秒の上限。これを超える宣言は誤設定として拒否する
 MAX_TIMEOUT_SECONDS = 3600.0
 
@@ -90,7 +90,7 @@ def spec_from_mapping(values: Mapping[str, object]) -> PostProcessorAdapterSpec:
 
 # {
 #   責務: [_check_type_name: 入出力の型名が許可された形式か確認する]
-#   処理: [1: 文字列か確認する, 2: 空でないか確認する, 3: 許可パターンに一致するか確認する]
+#   処理: [1: 文字列か確認する, 2: 空でないか確認する, 3: 許可パターンに全体一致するか確認する（末尾改行は不一致）]
 #   引数: [field: エラー表示に使う項目名, value: 検査する型名]
 #   戻り値: []
 #   エラー: [AdapterContractError: 型名として不正な場合]
@@ -98,21 +98,25 @@ def spec_from_mapping(values: Mapping[str, object]) -> PostProcessorAdapterSpec:
 def _check_type_name(field: str, value: object) -> None:
     if not isinstance(value, str) or not value:
         raise AdapterContractError(f"{field} は空でない文字列で指定してください")
-    if _TYPE_NAME_PATTERN.match(value) is None:
+    if _TYPE_NAME_PATTERN.fullmatch(value) is None:
         raise AdapterContractError(f"{field} の形式が不正です: {value!r}")
 
 
 # {
 #   責務: [_check_timeout: タイムアウト秒が有限で正の上限内か確認する]
-#   処理: [1: 数値（bool以外）か確認する, 2: 有限かつ正か確認する, 3: 上限以下か確認する]
+#   処理: [1: 数値（bool以外）か確認する, 2: 浮動小数に変換し、桁あふれを拒否する, 3: 有限かつ正か確認する, 4: 上限以下か確認する]
 #   引数: [timeout_seconds: 検査するタイムアウト秒]
 #   戻り値: []
-#   エラー: [AdapterContractError: 数値でない、NaN・無限大、0以下、上限超過の場合]
+#   エラー: [AdapterContractError: 数値でない、浮動小数にできない巨大値、NaN・無限大、0以下、上限超過の場合]
 # }
 def _check_timeout(timeout_seconds: object) -> None:
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)):
         raise AdapterContractError("timeout_seconds は数値で指定してください")
-    value = float(timeout_seconds)
+    try:
+        value = float(timeout_seconds)
+    except OverflowError as exc:
+        # 巨大な整数は浮動小数にできないため、契約違反の宣言エラーに変換する
+        raise AdapterContractError(f"timeout_seconds が大きすぎます: {timeout_seconds!r}") from exc
     if not math.isfinite(value) or value <= 0:
         raise AdapterContractError(
             f"timeout_seconds は有限で正の値にしてください: {timeout_seconds!r}"

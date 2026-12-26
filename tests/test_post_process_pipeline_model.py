@@ -96,6 +96,45 @@ class PipelineModelTest(unittest.TestCase):
         self.assertEqual(stage.depends_on, ("face_fix",))
 
     # {
+    #   責務: [ test_stage_rejects_duplicate_dependency_name: 同じ参照先が重複する段階を生成時に拒否する ]
+    #   処理: [ 1: 同じ段階名を2回含む depends_on で段階を生成し、例外を確認する ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_stage_rejects_duplicate_dependency_name(self):
+        with self.assertRaisesRegex(PipelineValidationError, "重複"):
+            PipelineStage("upscale", ALWAYS_CONDITION, depends_on=("face_fix", "face_fix"))
+
+    # {
+    #   責務: [ test_stage_rejects_string_depends_on: 文字列の depends_on を生成時に拒否する ]
+    #   処理: [ 1: 文字列で depends_on を渡して段階を生成し、例外を確認する ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_stage_rejects_string_depends_on(self):
+        with self.assertRaises(PipelineValidationError):
+            PipelineStage("upscale", ALWAYS_CONDITION, depends_on="face_fix")
+
+    # {
+    #   責務: [ test_stage_rejects_non_str_fields: 文字列でない名前・条件・参照先を生成時に拒否する ]
+    #   処理: [ 1: 名前・条件・参照先の要素をそれぞれ非文字列にして段階を生成し、例外を確認する ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_stage_rejects_non_str_fields(self):
+        cases = [
+            ("name", (None, ALWAYS_CONDITION, ())),
+            ("name", (123, ALWAYS_CONDITION, ())),
+            ("condition", ("upscale", None, ())),
+            ("condition", ("upscale", 1, ())),
+            ("depends_on", ("upscale", ALWAYS_CONDITION, (1,))),
+        ]
+        for field, (name, condition, depends_on) in cases:
+            with self.subTest(field=field, value=(name, condition, depends_on)):
+                with self.assertRaises(PipelineValidationError):
+                    PipelineStage(name, condition, depends_on=depends_on)
+
+    # {
     #   責務: [ test_rejects_unknown_stage_name: 既知の処理名以外の段階を拒否する ]
     #   処理: [ 1: 既知でない段階名を含む列を検証し、例外を確認する ]
     #   引数: []

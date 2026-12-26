@@ -39,24 +39,54 @@ class PipelineStage:
     depends_on: tuple[str, ...] = ()
 
     # {
-    # 責務: [ __post_init__: 生成直後に段階の値が空でないことを確認する ]
-    # 処理: [ 1: 段階名を確認する, 2: 条件を確認する, 3: depends_on を tuple に揃える, 4: 参照先の空文字を確認する ]
+    # 責務: [ __post_init__: 生成直後に段階の値の型と内容が正しいことを確認する ]
+    # 処理: [
+    # 1: 段階名が文字列で空でないか確認する,
+    # 2: 条件が文字列で空でないか確認する,
+    # 3: depends_on が文字列でないか確認し、tuple に揃える,
+    # 4: 参照先の要素が文字列で空でないか確認する,
+    # 5: 参照先に同じ段階名が複数ないか確認する
+    # ]
     # 引数: []
     # 戻り値: []
-    # エラー: [ PipelineValidationError: 段階名・条件・参照先のいずれかが空 ]
+    # エラー: [
+    # PipelineValidationError: 段階名・条件・参照先の型違い、空、または参照先の重複
+    # ]
     # }
     def __post_init__(self) -> None:
+        # 文字列でない名前は strip で判定できないため、先に型を拒否する
+        if not isinstance(self.name, str):
+            raise PipelineValidationError("段階名は文字列である必要があります")
         # 空の段階名は実行対象を特定できないため拒否する
         if not self.name.strip():
             raise PipelineValidationError("段階名が空です")
+        # 文字列でない条件は実行可否を判定できないため拒否する
+        if not isinstance(self.condition, str):
+            raise PipelineValidationError(f"段階 {self.name!r} の条件は文字列である必要があります")
         # 空の条件は実行可否を決められないため拒否する
         if not self.condition.strip():
             raise PipelineValidationError(f"段階 {self.name!r} の条件が空です")
+        # 文字列を tuple() に渡すと1文字ずつに分割されるため、参照先の指定としては拒否する
+        if isinstance(self.depends_on, str):
+            raise PipelineValidationError(
+                f"段階 {self.name!r} の参照先は文字列ではなく段階名の列で指定してください"
+            )
         # リストで渡された場合も比較可能な tuple に揃える
         object.__setattr__(self, "depends_on", tuple(self.depends_on))
+        # 参照先の要素が文字列でなければ、空判定も参照解決もできないため拒否する
+        if any(not isinstance(ref, str) for ref in self.depends_on):
+            raise PipelineValidationError(
+                f"段階 {self.name!r} の参照先は文字列である必要があります"
+            )
         # 参照先の空文字は未知の段階名と同じく無効なので拒否する
         if any(not ref.strip() for ref in self.depends_on):
             raise PipelineValidationError(f"段階 {self.name!r} の参照先が空です")
+        # 同じ段階への参照が複数あると意図が不明なため、重複を拒否する
+        duplicates = sorted({ref for ref in self.depends_on if self.depends_on.count(ref) > 1})
+        if duplicates:
+            raise PipelineValidationError(
+                f"段階 {self.name!r} の参照先が重複しています: {duplicates}"
+            )
 
 
 # {

@@ -37,13 +37,16 @@ def check_unit_interval(name: str, value: Any) -> float:
 
 
 # {
-#   責務: [_check_immutable_value: 探索パラメータの値が変更不可な型だけで構成されているか確認する]
-#   処理: [1: None・bool・数・文字列ならそのまま通す, 2: tupleなら中身を再帰的に確認する, 3: それ以外（list・dict・setなど）は拒否する]
+#   責務: [_check_immutable_value: 探索パラメータの値が変更不可な型だけで構成され、数が有限か確認する]
+#   処理: [1: floatは有限か確認する, 2: None・bool・int・文字列ならそのまま通す, 3: tupleなら中身を再帰的に確認する, 4: それ以外（list・dict・setなど）は拒否する]
 #   引数: [name: 検査対象の名前（エラー文に使う）, value: 検査する値]
 #   戻り値: []
-#   エラー: [ValueError: list・dict・set など変更可能な値を含む]
+#   エラー: [ValueError: list・dict・set など変更可能な値を含む、またはNaN・無限大を含む]
 # }
 def _check_immutable_value(name: str, value: Any) -> None:
+    # JSON保存できないNaN・無限大は、受理せず生成時に拒否する
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"{name} は有限の数にしてください: {value!r}")
     if value is None or isinstance(value, (bool, int, float, str)):
         return
     if isinstance(value, tuple):
@@ -107,7 +110,7 @@ class EvaluationRecord:
 
     # {
     #   責務: [__post_init__: 生成時に値の型と範囲を検査し、parametersを名前順の組に正規化する]
-    #   処理: [1: parametersがdictなら名前順の組へ変換する, 2: パラメータ値が変更不可な型か確認する, 3: 文字列項目の空を確認する, 4: 数値項目の範囲と有限性を確認する, 5: iteration_gainsをfloatの組にして有限性を確認する]
+    #   処理: [1: parametersがdictなら名前順の組へ変換する, 2: パラメータ値が変更不可な型で有限な数か確認する（ネストしたtupleも含む）, 3: 文字列項目の空を確認する, 4: 数値項目の範囲と有限性を確認する, 5: iteration_gainsをfloatの組にして有限性を確認する]
     #   引数: []
     #   戻り値: []
     #   エラー: [ValueError: 空の識別子、範囲外の数値、負の件数、変更可能なパラメータ値、有限でない数]

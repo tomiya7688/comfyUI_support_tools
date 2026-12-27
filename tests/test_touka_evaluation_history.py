@@ -124,6 +124,27 @@ class EvaluationHistoryTests(unittest.TestCase):
                     make_record(iteration_gains=(0.1, gain))
 
     # {
+    #   責務: [test_non_finite_parameter_values_are_rejected: NaN・無限大の探索パラメータ（ネストしたtupleの中も含む）を生成時に拒否することを検証する]
+    #   処理: [1: 直接の値とネストしたtupleの中にNaN・無限大を入れて記録を作ろうとする, 2: いずれもValueErrorになるか確認する, 3: 有限の数のtupleは受理され、JSON保存できることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_non_finite_parameter_values_are_rejected(self):
+        bad_values = (
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            (1.0, float("nan")),
+            ((float("-inf"),),),
+        )
+        for value in bad_values:
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    make_record(parameters={"x": value})
+        record = make_record(parameters={"x": ((1.0, 2.0),)})
+        json.dumps(record.to_dict(), allow_nan=False)
+
+    # {
     #   責務: [test_dict_round_trip_keeps_records: 保存用の辞書へ変換して復元しても記録が変わらないことを検証する]
     #   処理: [1: 記録を追記して辞書の列にする, 2: 辞書の列から履歴を復元する, 3: 復元前後の記録が等しいか確認する]
     #   引数: [self: テストcase]

@@ -33,6 +33,7 @@
 | [Music to MMD Dance（楽曲からMMD振付）](music_dance/README.md) | [Music to MMD Dance (music to MMD choreography)](en/music_dance/README.md) |
 | [拍格子と振付セグメント列（純粋ロジック）](music_dance/timing_and_sequence.md) | [Beat grid and choreography segment sequence (pure logic)](en/music_dance/timing_and_sequence.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
+| [Pixel Retouch 純粋ロジック（1px編集・パレット縮減）](pixel_art/pixel_retouch.md) | [Pixel Retouch Pure Logic (1px edits, palette reduction)](en/pixel_art/pixel_retouch.md) |
 | [処理設定契約（GUI状態との分離）](gui/settings_contract.md) | [Processing Settings Contract](en/settings_contract.md) |
 | [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |
 | [学習データのタグ選別](学習データのタグ選別.md) | [Training data tag selection](en/training_tag_selection.md) |

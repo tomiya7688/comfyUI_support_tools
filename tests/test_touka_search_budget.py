@@ -67,6 +67,20 @@ class ToukaSearchBudgetTests(unittest.TestCase):
         self.assertEqual(resolve_auto_level(0.1, 0.9, historical_gain_per_second=0.0), "balanced")
 
     # {
+    #   責務: [test_non_finite_historical_gain_is_rejected: NaNや無限大の履歴改善量を「改善不足」と誤判定せず拒否することを検証する]
+    #   処理: [1: NaN・正の無限大・負の無限大の改善量でAutoを解決する, 2: いずれもValueErrorになり予算が変わらないことを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_non_finite_historical_gain_is_rejected(self):
+        for gain in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(gain=gain):
+                with self.assertRaises(ValueError):
+                    resolve_auto_level(0.1, 0.9, historical_gain_per_second=gain)
+                with self.assertRaises(ValueError):
+                    decide_search_budget("auto", 0.1, 0.9, historical_gain_per_second=gain)
+
+    # {
     #   責務: [test_decide_search_budget_handles_requests: 指定値ごとに正しい予算が決まることを検証する]
     #   処理: [1: 固定指定を確認する, 2: auto指定を確認する, 3: 未知の指定を拒否することを確認する]
     #   引数: [self: テストcase]

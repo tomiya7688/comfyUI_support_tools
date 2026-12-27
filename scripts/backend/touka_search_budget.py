@@ -109,7 +109,7 @@ def budget_for_level(level: str) -> SearchBudget:
 
 # {
 #   責務: [resolve_auto_level: Autoの入力から固定の精度レベルを選ぶ]
-#   処理: [1: confidenceと難易度を0.0〜1.0で検査する, 2: 両方が軽い条件ならfastにする, 3: 中程度ならbalancedにする, 4: それ以外はqualityにする, 5: 履歴の改善量が小さければ1段階軽くする]
+#   処理: [1: confidenceと難易度を0.0〜1.0で検査する, 2: 履歴の改善量が有限か確認する（NaNは比較の前に拒否する）, 3: 両方が軽い条件ならfastにする, 4: 中程度ならbalancedにする, 5: それ以外はqualityにする, 6: 履歴の改善量が小さければ1段階軽くする]
 #   引数: [
 #     input_confidence: 入力の確からしさ（0.0〜1.0。高いほど軽い予算で足りる）
 #     input_difficulty: 推定入力難易度（0.0〜1.0）
@@ -125,6 +125,11 @@ def resolve_auto_level(
 ) -> str:
     confidence = check_unit_interval("input_confidence", input_confidence)
     difficulty = check_unit_interval("input_difficulty", input_difficulty)
+    # NaNは「改善不足」と誤判定されるため、比較の前に拒否する
+    if historical_gain_per_second is not None and not math.isfinite(historical_gain_per_second):
+        raise ValueError(
+            f"historical_gain_per_second は有限の数にしてください: {historical_gain_per_second!r}"
+        )
     if confidence >= AUTO_FAST_CONFIDENCE and difficulty <= AUTO_FAST_DIFFICULTY:
         level = "fast"
     elif confidence >= AUTO_BALANCED_CONFIDENCE and difficulty <= AUTO_BALANCED_DIFFICULTY:

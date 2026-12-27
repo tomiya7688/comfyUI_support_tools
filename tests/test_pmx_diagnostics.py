@@ -446,6 +446,37 @@ class PmxDiagnosticsTest(unittest.TestCase):
         self.assertEqual([f.target_index for f in report.findings], list(range(7)))
 
     # {
+    # 責務: [ test_rigid_body_non_collision_mask_out_of_range_is_detected: 剛体の非衝突マスクが範囲外・非整数の時に検出することを確認する ]
+    # 処理: [ 1: 範囲外・非整数・bool の非衝突マスクを持つ剛体を作る, 2: 診断を実行する, 3: 各剛体が指摘されることを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_rigid_body_non_collision_mask_out_of_range_is_detected(self) -> None:
+        bodies = (
+            PmxRigidBody("範囲外", non_collision_mask=65536),
+            PmxRigidBody("負数", non_collision_mask=-1),
+            PmxRigidBody("小数", non_collision_mask=1.5),
+            PmxRigidBody("真偽", non_collision_mask=True),
+        )
+        report = diagnose_pmx_model(_replace_model(_valid_model(), rigid_bodies=bodies))
+        self.assertEqual(_codes(report), ["PHYSICS_RIGID_NON_COLLISION_INVALID"] * 4)
+        self.assertEqual([f.target_index for f in report.findings], [0, 1, 2, 3])
+
+    # {
+    # 責務: [ test_rigid_body_non_collision_mask_valid_range_is_accepted: 非衝突マスクの有効範囲の両端が指摘されないことを確認する ]
+    # 処理: [ 1: 0と65535の非衝突マスクを持つ剛体を作る, 2: 診断を実行する, 3: 非衝突マスクの指摘が無いことを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_rigid_body_non_collision_mask_valid_range_is_accepted(self) -> None:
+        bodies = (
+            PmxRigidBody("下限", non_collision_mask=0),
+            PmxRigidBody("上限", non_collision_mask=65535),
+        )
+        report = diagnose_pmx_model(_replace_model(_valid_model(), rigid_bodies=bodies))
+        self.assertNotIn("PHYSICS_RIGID_NON_COLLISION_INVALID", _codes(report))
+
+    # {
     # 責務: [ test_rigid_body_restitution_and_friction_non_finite_are_detected: 剛体の反発係数・摩擦係数の非有限値を検出することを確認する ]
     # 処理: [ 1: 反発係数NaNと摩擦係数infの剛体を作る, 2: 診断を実行する, 3: 検出結果を確認する ]
     # 引数: [ self: テストケース ]

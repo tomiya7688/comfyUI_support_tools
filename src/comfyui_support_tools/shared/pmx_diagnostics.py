@@ -18,6 +18,8 @@ DEFAULT_REQUIRED_BONE_NAMES: tuple[str, ...] = (
 )
 # 剛体の衝突グループの有効範囲の上限（0〜15）
 _MAX_RIGID_GROUP = 15
+# 剛体の非衝突マスクの有効範囲の上限（16衝突グループ分のbit maskなので0〜65535）
+_MAX_NON_COLLISION_MASK = 65535
 # 剛体の形状種別の有効値（0 球 / 1 箱 / 2 カプセル）
 _VALID_SHAPE_TYPES = (0, 1, 2)
 # 剛体の物理演算種別の有効値（0 ボーン追従 / 1 物理 / 2 物理+ボーン）
@@ -553,7 +555,7 @@ def _diagnose_morphs(model: PmxModel, options: DiagnosisOptions) -> tuple[Findin
 
 # {
 # 責務: [ _diagnose_rigid_body: 剛体1件の参照・形状・質量・寸法・反発係数・摩擦係数・減衰の値を診断する ]
-# 処理: [ 1: 追従ボーンの参照を検査する, 2: 衝突グループ・形状・演算種別を検査する, 3: 質量・寸法・反発係数・摩擦係数・減衰を検査する ]
+# 処理: [ 1: 追従ボーンの参照を検査する, 2: 衝突グループ・非衝突マスク・形状・演算種別を検査する, 3: 質量・寸法・反発係数・摩擦係数・減衰を検査する ]
 # 引数: [ body: 診断対象の剛体, index: 剛体のindex, bone_count: ボーン数 ]
 # 戻り値: [ findings: 検出した問題の列 ]
 # }
@@ -580,6 +582,17 @@ def _diagnose_rigid_body(body: PmxRigidBody, index: int, bone_count: int) -> lis
     )
     if not group_valid:
         add("PHYSICS_RIGID_GROUP_INVALID", f"剛体の衝突グループが範囲外です: {body.group}")
+    # 非衝突マスクは16衝突グループ分のbit maskなので、0〜65535の整数だけを有効とする（boolは整数扱いしない）
+    mask_valid = (
+        not isinstance(body.non_collision_mask, bool)
+        and isinstance(body.non_collision_mask, int)
+        and 0 <= body.non_collision_mask <= _MAX_NON_COLLISION_MASK
+    )
+    if not mask_valid:
+        add(
+            "PHYSICS_RIGID_NON_COLLISION_INVALID",
+            f"剛体の非衝突マスクが0〜65535の整数ではありません: {body.non_collision_mask}",
+        )
     if body.shape_type not in _VALID_SHAPE_TYPES:
         add("PHYSICS_RIGID_SHAPE_INVALID", f"剛体の形状種別が不正です: {body.shape_type}")
     if body.mode not in _VALID_RIGID_MODES:

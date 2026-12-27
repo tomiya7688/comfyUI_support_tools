@@ -215,6 +215,24 @@ class SizeTests(unittest.TestCase):
         self.assertEqual(_rules(source), ["XQG302"])
 
     # {
+    # 責務: [ test_size_audit_is_not_a_baseline_failure: 空の baseline で1001行のファイルが失敗にならず監査結果に出ることを確認する ]
+    # 処理: [ 1: 1001行のファイルを一時リポジトリに置く, 2: 空の baseline で検査する, 3: 失敗が無く監査結果にXQG301があることを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_size_audit_is_not_a_baseline_failure(self):
+        source = "\n".join(f"VALUE_{index} = {index}" for index in range(1001)) + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / "scripts" / "big.py").write_text(source, encoding="utf-8")
+            baseline_path = root / "empty_baseline.json"
+            baseline_path.write_text(json.dumps({"allow": []}), encoding="utf-8")
+            found, errors = extensibility_check.scan_repository(root, baseline_path)
+        self.assertEqual(errors, [])
+        self.assertEqual([item.rule for item in found], ["XQG301"])
+
+    # {
     # 責務: [ test_clean_small_file_has_no_findings: 小さな正常なファイルで違反が出ないことを確認する ]
     # 処理: [ 1: 小さな関数を検査する, 2: 違反が無いことを確認する ]
     # 引数: [ self: テストケース ]

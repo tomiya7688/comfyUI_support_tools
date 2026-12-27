@@ -27,6 +27,8 @@ EXTERNAL_CALLS = frozenset({"os.system", "os.popen", "os.remove", "os.unlink", "
 HTTPX_METHODS = frozenset({"get", "post", "put", "patch", "delete", "request", "stream", "send"})
 # 文字列要素を数える集合型の呼出し（frozenset({...}) 等を中身の固定リストとして扱う）
 COLLECTION_WRAPPERS = frozenset({"frozenset", "set", "tuple", "list", "dict"})
+# 行数による責務監査の規則ID（監査結果として返すが、baseline 比較の失敗にはしない）
+AUDIT_RULES = frozenset({"XQG301", "XQG302"})
 # 規則ID ごとの説明（報告の見出しに使う）
 RULE_TEXT = {
     "XQG000": "構文エラーのため検査できない",
@@ -258,14 +260,15 @@ def load_baseline(path: Path) -> dict[tuple[str, str], tuple[int, str]]:
 
 # {
 # 責務: [ compare_baseline: 検出数と baseline を比べて差し戻し事項を作る ]
-# 処理: [ 1: 許容数を超えた組を違反にする, 2: 理由の無い許容を違反にする, 3: 減った許容を更新対象にする ]
+# 処理: [ 1: 監査規則（XQG301・XQG302）を比較から除外する, 2: 許容数を超えた組を違反にする, 3: 理由の無い許容を違反にする, 4: 減った許容を更新対象にする ]
 # 引数: [ found: 検出違反, baseline: 許容数と理由 ]
 # 戻り値: [ errors: 失敗として報告する文字列の一覧 ]
 # }
 def compare_baseline(
     found: list[Finding], baseline: dict[tuple[str, str], tuple[int, str]]
 ) -> list[str]:
-    counts = Counter((item.path, item.rule) for item in found)
+    # 監査規則は分割レビューのトリガーであり失敗にしないため、検出と baseline の両方から外す
+    counts = Counter((item.path, item.rule) for item in found if item.rule not in AUDIT_RULES)
     errors: list[str] = []
     for key, count in sorted(counts.items()):
         allowed, reason = baseline.get(key, (0, ""))
@@ -274,6 +277,8 @@ def compare_baseline(
         elif allowed and not reason.strip():
             errors.append(f"{key[0]} {key[1]}: baseline reason is required")
     for key, (allowed, _) in sorted(baseline.items()):
+        if key[1] in AUDIT_RULES:
+            continue
         count = counts.get(key, 0)
         if count < allowed:
             errors.append(f"{key[0]} {key[1]}: baseline can be reduced from {allowed} to {count}")
@@ -284,7 +289,7 @@ def compare_baseline(
 # 責務: [ scan_repository: scripts/ 配下を検査し baseline と比べる ]
 # 処理: [ 1: baselineを読む, 2: .py を検査する, 3: baseline と比べる ]
 # 引数: [ root: リポジトリのルート, baseline_path: baseline JSON（省略時は既定の場所）]
-# 戻り値: [ result: (違反一覧, 失敗一覧) ]
+# 戻り値: [ result: (違反一覧（XQG301・XQG302の監査結果を含む）, 失敗一覧（監査規則は含まない）) ]
 # }
 def scan_repository(
     root: Path, baseline_path: Path | None = None

@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 
@@ -394,21 +394,61 @@ def _shape_of(shapes: Mapping[str, object], name: str) -> tuple[int, ...]:
 
 # {
 #   責務: [
-#     _unsupported_unet_match: 対応外のSD cross-attentionを、同じ接頭辞の入力畳み込みと同居する場合だけunknownの一致として作る
+#     _is_covered: 一致した登録ルールのclauseが、tensor名とshapeを対応済みとして受け入れるかを判定する
+#   ]
+#   処理: [
+#     1: 各一致ルールのclauseについて、期待shapeの次元数が合い、key_patternがtensor名に全一致するかを確かめる
+#     2: 期待shapeの各次元（ANY_DIMを含む）がshapeと一致するかを確かめる
+#     3: 1つでも受け入れるclauseがあればTrueを返し、無ければFalseを返す
+#   ]
+#   引数: [
+#     name: 判定するtensor名
+#     shape: tensor名に対応する有効なshape（無効なら空のtuple）
+#     covering_rules: 一致した登録ルールの列
+#   ]
+#   戻り値: [
+#     covered: 登録ルールが対応済みとして受け入れるならTrue、無ければFalse
+#   ]
+# }
+def _is_covered(name: str, shape: tuple[int, ...], covering_rules: Sequence[SignatureRule]) -> bool:
+    """一致した登録ルールがこのtensorを対応済みとして受け入れるかを返す。"""
+    if not shape:
+        return False
+    for rule in covering_rules:
+        for clause in rule.clauses:
+            if len(clause.expected_shape) != len(shape):
+                continue
+            if re.fullmatch(clause.key_pattern, name) is None:
+                continue
+            if all(
+                expected is ANY_DIM or expected == actual
+                for expected, actual in zip(clause.expected_shape, shape, strict=True)
+            ):
+                return True
+    return False
+
+
+# {
+#   責務: [
+#     _unsupported_unet_match: 対応外のSD cross-attentionを、同じ接頭辞の入力畳み込みと同居し登録ルールに覆われない場合だけunknownの一致として作る
 #   ]
 #   処理: [
 #     1: 接頭辞ごとに、320チャネルの入力畳み込みと対応外のcross-attentionが揃うかを確かめる
 #     2: 出力次元が320/640/1280で文脈次元が対応外のcross-attentionを名前順に集める
-#     3: 揃った接頭辞があれば未対応の証拠としてRuleMatchを返し、無ければNoneを返す
+#     3: 集めたもののうち、一致した登録ルールが受け入れるtensorを除く
+#     4: 残った対応外の証拠があればRuleMatchを返し、無ければNoneを返す
 #   ]
 #   引数: [
 #     shapes: tensor名からshapeへの対応（Noneなら空）
+#     covering_rules: 一致した登録ルールの列（対応済みとして受け入れられたtensorの判定に使う）
 #   ]
 #   戻り値: [
 #     match: 対応外の証拠のRuleMatch、無ければNone
 #   ]
 # }
-def _unsupported_unet_match(shapes: Mapping[str, object] | None) -> RuleMatch | None:
+def _unsupported_unet_match(
+    shapes: Mapping[str, object] | None, covering_rules: Sequence[SignatureRule]
+) -> RuleMatch | None:
     """対応外のSD cross-attention証拠をunknownの一致として作る。"""
     if not shapes:
         return None
@@ -435,12 +475,18 @@ def _unsupported_unet_match(shapes: Mapping[str, object] | None) -> RuleMatch | 
                 and shape[1] not in _SUPPORTED_CONTEXT_DIMS
             ):
                 unsupported.append(name)
-        if has_input_conv and unsupported:
+        # 登録ルールが受け入れたtensorは対応済みとして外し、残りだけを対応外の証拠にする
+        uncovered = [
+            name
+            for name in unsupported
+            if not _is_covered(name, _shape_of(shapes, name), covering_rules)
+        ]
+        if has_input_conv and uncovered:
             return RuleMatch(
                 rule_id=_UNSUPPORTED_UNET_RULE_ID,
                 family=UNKNOWN_FAMILY,
                 version=1,
-                matched_keys=tuple(unsupported),
+                matched_keys=tuple(uncovered),
             )
     return None
 
@@ -451,17 +497,20 @@ def _unsupported_unet_match(shapes: Mapping[str, object] | None) -> RuleMatch | 
 #   ]
 #   処理: [
 #     1: 接頭辞ごとに、backboneの固定shapeが揃い、LLM adapterの固定shapeが無いかを確かめる
-#     2: 条件を満たす最初の接頭辞について、backboneのtensor名を並べてRuleMatchを作る
+#     2: 登録ルールが受け入れるbackboneのtensorを除き、残りがある最初の接頭辞について、そのtensor名を並べてRuleMatchを作る
 #     3: 条件を満たす接頭辞が無ければNoneを返す
 #   ]
 #   引数: [
 #     shapes: tensor名からshapeへの対応（Noneなら空）
+#     covering_rules: 一致した登録ルールの列（対応済みとして受け入れられたtensorの判定に使う）
 #   ]
 #   戻り値: [
 #     match: 対応外の証拠のRuleMatch、無ければNone
 #   ]
 # }
-def _unsupported_anima_match(shapes: Mapping[str, object] | None) -> RuleMatch | None:
+def _unsupported_anima_match(
+    shapes: Mapping[str, object] | None, covering_rules: Sequence[SignatureRule]
+) -> RuleMatch | None:
     """LLM adapterの無い対応外Anima backboneをunknownの一致として作る。"""
     if not shapes:
         return None
@@ -473,38 +522,48 @@ def _unsupported_anima_match(shapes: Mapping[str, object] | None) -> RuleMatch |
             continue
         if _shape_of(shapes, prefix + _ANIMA_ADAPTER_KEY) == _ANIMA_ADAPTER_SHAPE:
             continue
+        uncovered = tuple(
+            prefix + key
+            for key, _ in _ANIMA_BACKBONE_KEYS
+            if not _is_covered(prefix + key, _shape_of(shapes, prefix + key), covering_rules)
+        )
+        if not uncovered:
+            continue
         return RuleMatch(
             rule_id=_UNSUPPORTED_ANIMA_RULE_ID,
             family=UNKNOWN_FAMILY,
             version=1,
-            matched_keys=tuple(prefix + key for key, _ in _ANIMA_BACKBONE_KEYS),
+            matched_keys=uncovered,
         )
     return None
 
 
 # {
 #   責務: [
-#     _match_prefixed: 接頭辞ごとに全clauseを揃えて照合し、最初に一致したRuleMatchを返す
+#     _match_prefixed: 接頭辞ごとに全clauseを揃えて照合し、最初に一致した揃えたルールとRuleMatchを返す
 #   ]
 #   処理: [
 #     1: ルールの接頭辞を順に試し、各接頭辞で揃えた SignatureRule を作る
 #     2: match_rule で全clauseが一致するかを確かめる
-#     3: 一致した最初の接頭辞のRuleMatchを返し、どの接頭辞でも一致しなければNoneを返す
+#     3: 一致した最初の接頭辞の揃えたルールとRuleMatchを返し、どの接頭辞でも一致しなければNoneを返す
 #   ]
 #   引数: [
 #     rule: 照合する _PrefixedRule
 #     shapes: tensor名からshapeへの対応
 #   ]
 #   戻り値: [
-#     match: 一致した場合のRuleMatch、一致しなければNone
+#     found: 一致した揃えたSignatureRuleとRuleMatchの組、一致しなければNone
 #   ]
 # }
-def _match_prefixed(rule: _PrefixedRule, shapes: Mapping[str, object]) -> RuleMatch | None:
+def _match_prefixed(
+    rule: _PrefixedRule, shapes: Mapping[str, object]
+) -> tuple[SignatureRule, RuleMatch] | None:
     """接頭辞ごとに揃えたルールのうち、最初に一致したものを返す。"""
     for prefix in rule.prefixes:
-        match = match_rule(rule.build(prefix), shapes)
+        built = rule.build(prefix)
+        match = match_rule(built, shapes)
         if match is not None:
-            return match
+            return built, match
     return None
 
 
@@ -533,8 +592,9 @@ class _StandardSignatureRegistry(SignatureRuleRegistry):
     #   処理: [
     #     1: shapesがNoneなら空の対応として扱う
     #     2: 種別が適用対象のルールを登録順に選び、接頭辞付きルールは_match_prefixedで照合する
-    #     3: 対応外の証拠（SD cross-attention・Anima backbone）があれば一致一覧に加える
-    #     4: 一致一覧をresolve_rule_matchesで解決する
+    #     3: 一致したルールを対応済みの証拠として集め、登録データで対応済みと宣言されたtensorの判定に使う
+    #     4: 対応外の証拠（SD cross-attention・Anima backbone）を、一致した登録ルールに覆われない分だけ一致一覧に加える
+    #     5: 一致一覧をresolve_rule_matchesで解決する
     #   ]
     #   引数: [
     #     shapes: tensor名からshapeへの対応（Noneなら空）
@@ -548,17 +608,28 @@ class _StandardSignatureRegistry(SignatureRuleRegistry):
         """標準ルールの一致と対応外の証拠を合わせて家族を判定する。"""
         shape_map: Mapping[str, object] = {} if shapes is None else shapes
         matches: list[RuleMatch] = []
+        matched_rules: list[SignatureRule] = []
         for rule in self._rules:
             if rule.kinds is not None and kind not in rule.kinds:
                 continue
             # 接頭辞付きルールは接頭辞ごとに揃えて照合し、通常のルールは従来どおり照合する
             if isinstance(rule, _PrefixedRule):
-                match = _match_prefixed(rule, shape_map)
+                found = _match_prefixed(rule, shape_map)
+                if found is None:
+                    continue
+                built, match = found
             else:
                 match = match_rule(rule, shape_map)
-            if match is not None:
-                matches.append(match)
-        for unsupported in (_unsupported_unet_match(shapes), _unsupported_anima_match(shapes)):
+                if match is None:
+                    continue
+                built = rule
+            matches.append(match)
+            matched_rules.append(built)
+        # 登録ルールが対応済みと受け入れたtensorは、対応外の証拠から外す（登録データで拡張できる）
+        for unsupported in (
+            _unsupported_unet_match(shapes, matched_rules),
+            _unsupported_anima_match(shapes, matched_rules),
+        ):
             if unsupported is not None:
                 matches.append(unsupported)
         return resolve_rule_matches(matches)

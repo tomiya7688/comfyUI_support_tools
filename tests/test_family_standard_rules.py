@@ -438,6 +438,50 @@ class StandardRuleRegistryTest(unittest.TestCase):
         self.assertEqual(registry.evaluate(_flux_shapes(), _KIND).family, "flux")
         self.assertEqual(registry.evaluate(_sd_shapes(320, 768), _KIND).family, "sd1.5")
 
+    # {
+    # 責務: [ test_registered_sd2_rule_supports_unsupported_cross_attention: 登録したSD2ルールが対応済みと宣言した文脈次元を、対応外の証拠にせず家族sd2として判定することを確かめる ]
+    # 処理: [ 1: SD2の署名ルールを登録する, 2: 1024のcross-attentionを含むshapesでsd2になり対応外の証拠が残らないことを確かめる, 3: 登録していない1536のcross-attentionは従来どおり対応外の証拠のunknownになることを確かめる ]
+    # 引数: [ なし ]
+    # 戻り値: [ None ]
+    # }
+    def test_registered_sd2_rule_supports_unsupported_cross_attention(self) -> None:
+        """登録データで新しく対応したSD2は、対応外の証拠を外して家族sd2になる（判定関数の編集は不要）。"""
+        registry = build_standard_registry()
+        registry.register(
+            SignatureRule(
+                rule_id="fixture-sd2-unet-attn2-320x1024",
+                family="sd2",
+                version=1,
+                clauses=(
+                    SignatureClause(
+                        r"model\.diffusion_model\.input_blocks\.0\.0\.weight",
+                        (320, ANY_DIM, 3, 3),
+                    ),
+                    SignatureClause(
+                        r"model\.diffusion_model\.(?:input_blocks|output_blocks|middle_block)\..*\.attn2\.to_[kv]\.weight",
+                        (ANY_DIM, 1024),
+                    ),
+                ),
+            )
+        )
+        # 同じ接頭辞の入力畳み込みと、複数blockの1024 cross-attentionを含める（全件が対応済みとして外れる）
+        sd2_shapes = {
+            **_sd_shapes(320, 1024),
+            "model.diffusion_model.middle_block.1.transformer_blocks.0.attn2.to_v.weight": [
+                640,
+                1024,
+            ],
+        }
+        sd2_result = registry.evaluate(sd2_shapes, _KIND)
+        self.assertEqual(sd2_result.family, "sd2")
+        self.assertNotIn("unet-cross-attn-unsupported", {m.rule_id for m in sd2_result.matches})
+        # 登録していない文脈次元（1536）は、従来どおり対応外の証拠としてunknownになる
+        unsupported_result = registry.evaluate(_sd_shapes(320, 1536), _KIND)
+        self.assertEqual(unsupported_result.family, UNKNOWN_FAMILY)
+        self.assertIn(
+            "unet-cross-attn-unsupported", {m.rule_id for m in unsupported_result.matches}
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

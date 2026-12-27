@@ -70,6 +70,7 @@ Judgement rule (complete prefix check):
 - The rule_id does not change with the prefix, so the number of standard rules stays at 9. Prefixes are expanded at match time.
 - An Anima backbone without the LLM adapter (its backbone shapes match under the same prefix, and no adapter shape exists) is added to the matches as evidence of `unsupported-anima-backbone-without-adapter` (family `unknown`). When it coexists with a complete FLUX signature, it conflicts and the result is `unknown`. This matches the existing judgement, which emits `unknown` for a backbone under the same prefix.
 - Unsupported SD cross-attention evidence (`unet-cross-attn-unsupported`) also matches only when it aligns with an input convolution under the same prefix.
+- When a registered `SignatureRule` matches and one of its clauses (a tensor-name regex plus expected shape) accepts an unsupported tensor, that tensor is removed from the unsupported evidence. This lets a new family (for example, SD2 with a 1024 context dimension) be supported by registered data alone. Anima backbone evidence follows the same rule. Unsupported evidence that no registered rule covers remains, so the mixed supported/unsupported conflict (768 supported with 1024 unsupported) still resolves to `unknown`.
 
 Differences from the existing judgement that one clause cannot express in this stage are as follows.
 

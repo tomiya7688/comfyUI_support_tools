@@ -70,6 +70,7 @@ Issue #443（Model Family Evidence Registry）の第1段階として、tensor名
 - rule_id は接頭辞に依らず変えない（標準ルール数は 9 件のまま）。接頭辞は照合時に展開する。
 - LLM adapter の無い Anima backbone（同じ接頭辞で backbone の shape が揃い、adapter の shape が無い）は、`unsupported-anima-backbone-without-adapter`（家族 `unknown`）の証拠として一致一覧に加える。完全な FLUX 署名などと同居すると競合して `unknown` になる。既存判定が同じ接頭辞の backbone を `unknown` として出すことに合わせた。
 - 対応外の SD cross-attention 証拠（`unet-cross-attn-unsupported`）も、同じ接頭辞の入力畳み込みと揃う場合だけ一致する。
+- 登録済みの `SignatureRule` が一致し、その clause（tensor 名の正規表現と期待 shape）が対応外の tensor を受け入れる場合、その tensor は対応外の証拠から外す。これにより、登録データだけで新しい家族（例: 1024 文脈次元の SD2）を対応させられる。Anima backbone の証拠も同じ規則で外れる。対応外の証拠は、登録ルールに覆われない分だけ残るため、混在の競合（768 対応済みと 1024 対応外）は従来どおり `unknown` になる。
 
 既存判定との差分（本段階で1ルールの clause として表せない条件）は次のとおりです。
 

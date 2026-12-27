@@ -347,6 +347,18 @@ class RigidBodyValidationTest(unittest.TestCase):
         self.assertTrue(any("モード" in e for e in errors))
 
     # {
+    # 責務: [ test_bool_mode_is_reported: 剛体のモードにboolを指定すると誤りになることを検証する ]
+    # 処理: [ 1: モードをTrueとFalseにしてそれぞれ検証する, 2: 誤りにモードの内容が含まれるか確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_bool_mode_is_reported(self):
+        for value in (True, False):
+            with self.subTest(mode=value):
+                errors = collect_rig_spec_errors(self._with_rigid(mode=value))
+                self.assertTrue(any("モード" in e for e in errors))
+
+    # {
     # 責務: [ test_non_positive_size_is_reported: 寸法に0以下があると誤りになることを検証する ]
     # 処理: [ 1: 寸法のy成分を0にして検証する, 2: 誤りに寸法の内容が含まれるか確認する ]
     # 引数: [ self: テストケース ]
@@ -451,6 +463,19 @@ class JointValidationTest(unittest.TestCase):
     def test_non_finite_limit_is_reported(self):
         errors = collect_rig_spec_errors(self._with_joint(move_max=(float("inf"), 0.0, 0.0)))
         self.assertTrue(any("有限な実数" in e for e in errors))
+
+    # {
+    # 責務: [ test_both_invalid_limits_are_reported: 上下限が両方不正なとき両方の誤りが収集されることを検証する ]
+    # 処理: [ 1: 移動下限のx成分をNaN、移動上限のx成分を無限大にして検証する, 2: 誤りに移動下限と移動上限の内容がそれぞれ含まれるか確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_both_invalid_limits_are_reported(self):
+        errors = collect_rig_spec_errors(
+            self._with_joint(move_min=(float("nan"), 0.0, 0.0), move_max=(float("inf"), 0.0, 0.0))
+        )
+        self.assertTrue(any("移動下限" in e and "有限な実数" in e for e in errors))
+        self.assertTrue(any("移動上限" in e and "有限な実数" in e for e in errors))
 
 
 # {

@@ -179,7 +179,8 @@ def check_rigid_bodies(rigid_bodies: Sequence[RigidBodySpec], bone_names: set[st
             errors.append(f"{label}の非衝突マスクは0〜{MAX_COLLISION_MASK}の整数で指定してください")
         if body.shape not in RIGID_SHAPES:
             errors.append(f"{label}の形状が不正です: {body.shape}")
-        if body.mode not in RIGID_MODES:
+        # boolはTrue==1・False==0として集合に含まれてしまうため明示的に除外する
+        if isinstance(body.mode, bool) or body.mode not in RIGID_MODES:
             errors.append(f"{label}のモードが不正です: {body.mode}")
         # 寸法は3要素の正の実数であること
         if check_triple(f"{label}の寸法", body.size, errors):
@@ -220,9 +221,10 @@ def check_joints(joints: Sequence[JointSpec], body_names: set[str]) -> list[str]
             ("移動下限", joint.move_min, "移動上限", joint.move_max),
             ("回転下限", joint.rotation_min, "回転上限", joint.rotation_max),
         ):
-            if check_triple(f"{label}の{lo_name}", lo, errors) and check_triple(
-                f"{label}の{hi_name}", hi, errors
-            ):
+            # 上下限を独立に検査してから大小を比較し、両方の誤りを全件収集する
+            lo_ok = check_triple(f"{label}の{lo_name}", lo, errors)
+            hi_ok = check_triple(f"{label}の{hi_name}", hi, errors)
+            if lo_ok and hi_ok:
                 if any(low > high for low, high in zip(lo, hi, strict=True)):
                     errors.append(f"{label}の{lo_name}が{hi_name}を超えています")
         # ばね係数は0以上の3要素

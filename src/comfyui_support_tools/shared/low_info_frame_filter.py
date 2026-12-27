@@ -81,19 +81,28 @@ class LowInfoVerdict:
 
 # {
 # 責務: [ compute_frame_stats: RGB画素列から輝度の平均・分散・割合・ヒストグラムを求める ]
-# 処理: [ 1: 画素が空でなく各チャンネルが0〜255の整数かを検証する, 2: 各画素の輝度を Rec.601 係数で求める, 3: 平均と分散を求める, 4: 暗い・明るい画素の割合を求める, 5: 輝度をHISTOGRAM_BINSの区間に振り分ける, 6: FrameStatsを作って返す ]
-# 引数: [ pixels: 行優先のRGB画素列 ]
+# 処理: [ 1: 入力がシーケンスかを確認する, 2: 画素が空でないかを確認する, 3: 各画素がシーケンスで各チャンネルが0〜255の整数かを検証する, 4: 各画素の輝度を Rec.601 係数で求める, 5: 平均と分散を求める, 6: 暗い・明るい画素の割合を求める, 7: 輝度をHISTOGRAM_BINSの区間に振り分ける, 8: FrameStatsを作って返す ]
+# 引数: [ pixels: 行優先のRGB画素列（list・tupleなどのシーケンス） ]
 # 戻り値: [ FrameStats: 集計した輝度統計量 ]
-# エラー: [ ValueError: 画素が空、または画素・チャンネル値が不正な場合 ]
+# エラー: [ ValueError: 入力が非シーケンス、画素が空、または画素・チャンネル値が不正な場合（TypeErrorは送出しない） ]
 # 補足: [ 透明度（alpha）は扱わない。呼び出し側でRGBへ変換してから渡す ]
 # }
 def compute_frame_stats(pixels: Sequence[_RGB]) -> FrameStats:
+    # 長さを取得する前に型を確認し、ジェネレータや数値などの非シーケンスは ValueError にする
+    if not isinstance(pixels, Sequence):
+        raise ValueError("画素はlistやtupleなどのシーケンスで指定してください")
     if len(pixels) == 0:
         raise ValueError("画素が1つもありません")
     lumas: list[float] = []
     for px in pixels:
-        if len(px) != 3 or any(
-            isinstance(c, bool) or not isinstance(c, int) or not 0 <= c <= _MAX_CHANNEL for c in px
+        # 各画素も len を取る前にシーケンスかを確認する（例: [5]、[None]）
+        if (
+            not isinstance(px, Sequence)
+            or len(px) != 3
+            or any(
+                isinstance(c, bool) or not isinstance(c, int) or not 0 <= c <= _MAX_CHANNEL
+                for c in px
+            )
         ):
             raise ValueError("画素はRGBの3チャンネル（0〜255の整数）で指定してください")
         r, g, b = px

@@ -122,6 +122,33 @@ class ComputeFrameStatsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     compute_frame_stats(bad)
 
+    # {
+    # 責務: [ test_rejects_non_sequence_input: 非シーケンスの入力・画素をTypeErrorではなくValueErrorで拒否することを検証する ]
+    # 処理: [ 1: 画素の代わりに整数やNoneを並べた列を渡す, 2: ジェネレータを渡す, 3: いずれもValueErrorになることを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_rejects_non_sequence_input(self) -> None:
+        bad_inputs = (
+            [5],
+            [None],
+            (px for px in [_BLACK]),
+        )
+        for bad in bad_inputs:
+            with self.subTest(pixels=bad):
+                with self.assertRaises(ValueError):
+                    compute_frame_stats(bad)
+
+    # {
+    # 責務: [ test_histogram_bin_index_for_mid_luma: 中間輝度の画素が期待するヒストグラム区間へ入ることを検証する ]
+    # 処理: [ 1: 輝度約124（(10,200,30)）の画素1つで統計量を求める, 2: 区間3だけが1で他が0であることを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_histogram_bin_index_for_mid_luma(self) -> None:
+        stats = compute_frame_stats([(10, 200, 30)])
+        self.assertEqual(stats.histogram, (0, 0, 0, 1, 0, 0, 0, 0))
+
 
 # {
 # 責務: [ JudgeLowInfoTest: judge_low_infoの低情報判定を検証する ]

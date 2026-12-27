@@ -25,7 +25,7 @@ This is a pure logic that judges frames extracted from a movie as low-informatio
 - Variance is the population variance (the spread over all pixels).
 - A dark pixel has luma 16 or less, and a bright pixel has luma 240 or more (`DARK_LEVEL`, `BRIGHT_LEVEL`).
 - The histogram is the pixel count in 8 equal bins over luma 0 to 255. It is not used for judgement and is kept for later stages.
-- An empty input, a channel value out of range, or a non-RGB shape raises `ValueError`.
+- An empty input, a non-sequence input (such as a generator or a number), a channel value out of range, or a non-RGB shape raises `ValueError`.
 
 ## Judgement
 

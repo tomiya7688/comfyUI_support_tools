@@ -79,6 +79,7 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [Music to MMD Dance（楽曲からMMD振付）](music_dance/README.md) | [Music to MMD Dance (music to MMD choreography)](en/music_dance/README.md) |
 | [拍格子と振付セグメント列（純粋ロジック）](music_dance/timing_and_sequence.md) | [Beat grid and choreography segment sequence (pure logic)](en/music_dance/timing_and_sequence.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
+| [Shape Reconstruction 共通コア（純粋ロジック）](shape_reconstruction/README.md) | [Shape Reconstruction Shared Core (pure logic)](en/shape_reconstruction/README.md) |
 | [漫画・連続画像からのストーリー生成](漫画ストーリー生成.md) | [Story generation from manga and sequential images](en/manga_story_generation.md) |
 | [学習データのタグ選別](学習データのタグ選別.md) | [Training data tag selection](en/training_tag_selection.md) |
 | [データセットのロゴ・文字除去](データセットのロゴ・文字除去.md) | [Dataset text and logo removal](en/dataset_text_logo_removal.md) |

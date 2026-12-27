@@ -272,17 +272,34 @@ def judge_metric(spec: MetricSpec, value: float) -> MetricJudgement:
     )
 
 
+# 学習の方式ごとに、その方式では適用できない設定の種類。LoRA の rank・alpha は全重みの学習には無い。
+STRATEGY_EXCLUDED_KNOBS: dict[str, frozenset[RetrainKnob]] = {
+    "lora": frozenset(),
+    "full": frozenset({RetrainKnob.RANK_ALPHA}),
+}
+
+
 # {
-#   責務: [suggest_retraining: 不合格の失敗理由から再学習の候補を作る]
-#   処理: [1: 失敗理由ごとの候補を順に集める, 2: 同じ設定かつ同じ向きの助言だけ1件にまとめて根拠を並べる（向きが逆の助言は分ける）, 3: 候補の組を返す]
-#   引数: [failures: 不合格の失敗理由（指標の順）]
+#   責務: [suggest_retraining: 不合格の失敗理由から再学習の候補を作る（学習の方式で適用できない設定の助言は外す）]
+#   処理: [1: 失敗理由ごとの候補を順に集める, 2: 方式で適用できない設定の候補を外す, 3: 同じ設定かつ同じ向きの助言だけ1件にまとめて根拠を並べる（向きが逆の助言は分ける）, 4: 候補の組を返す]
+#   引数: [failures: 不合格の失敗理由（指標の順）, strategy: 学習の方式（lora または full。既定は lora）]
 #   戻り値: [tuple[RetrainingSuggestion, ...]: 候補（初出順）。失敗が無ければ空]
+#   エラー: [未対応の学習の方式は ValueError]
 # }
-def suggest_retraining(failures: tuple[FailureReason, ...]) -> tuple[RetrainingSuggestion, ...]:
+def suggest_retraining(
+    failures: tuple[FailureReason, ...], strategy: str = "lora"
+) -> tuple[RetrainingSuggestion, ...]:
+    # 方式が未対応なら、適用できない助言を外す基準が無いので拒む
+    if strategy not in STRATEGY_EXCLUDED_KNOBS:
+        raise ValueError(f"対応していない学習の方式です: {strategy}")
+    excluded = STRATEGY_EXCLUDED_KNOBS[strategy]
     # 設定と向きの組ごとに、助言と根拠の失敗理由を集める（挿入順を保つ）
     collected: dict[tuple[RetrainKnob, AdviceDirection], tuple[str, list[FailureReason]]] = {}
     for reason in failures:
         for knob, advice, direction in FAILURE_RULES.get(reason, ()):
+            # 学習の方式で使えない設定（例: full の rank・alpha）の助言は提示しない
+            if knob in excluded:
+                continue
             key = (knob, direction)
             if key not in collected:
                 collected[key] = (advice, [])
@@ -330,7 +347,7 @@ def evaluate_validation(
         overall=sum(aligned) / len(aligned),
         passed=not failures,
         failures=failures,
-        suggestions=suggest_retraining(failures),
+        suggestions=suggest_retraining(failures, strategy),
     )
 
 

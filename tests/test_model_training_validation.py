@@ -309,6 +309,57 @@ class SuggestRetrainingTest(unittest.TestCase):
         self.assertEqual(len(regularization), 1)
         self.assertEqual(regularization[0].reasons, (FailureReason.OVERFIT, FailureReason.ARTIFACT))
 
+    # {
+    #   責務: [full では LoRA 専用の rank・alpha の助言が出ず、他の助言は残ることを確かめる]
+    #   処理: [1: full の方式で候補を作る, 2: rank・alpha の候補が無いことと他の候補が残ることを検証する]
+    #   引数: [なし]
+    #   戻り値: [なし]
+    # }
+    def test_full_strategy_drops_lora_only_rank_alpha_advice(self):
+        failures = (FailureReason.STYLE_TOO_WEAK, FailureReason.OVERFIT, FailureReason.CONTENT_LOST)
+        suggestions = suggest_retraining(failures, "full")
+        self.assertFalse(any(s.knob is RetrainKnob.RANK_ALPHA for s in suggestions))
+        knobs = {s.knob for s in suggestions}
+        self.assertIn(RetrainKnob.STEPS_EPOCHS, knobs)
+        self.assertIn(RetrainKnob.REGULARIZATION, knobs)
+
+    # {
+    #   責務: [lora では rank・alpha の助言が従来どおり出ることを確かめる]
+    #   処理: [1: lora の方式で候補を作る, 2: 既定の方式と同じ結果になり alpha の候補が残ることを検証する]
+    #   引数: [なし]
+    #   戻り値: [なし]
+    # }
+    def test_lora_strategy_keeps_rank_alpha_advice(self):
+        failures = (FailureReason.STYLE_TOO_WEAK,)
+        self.assertEqual(suggest_retraining(failures, "lora"), suggest_retraining(failures))
+        knobs = {s.knob for s in suggest_retraining(failures, "lora")}
+        self.assertIn(RetrainKnob.RANK_ALPHA, knobs)
+
+    # {
+    #   責務: [full の検証結果から LoRA 専用の助言が消えることを確かめる]
+    #   処理: [1: 画風が弱い測定で full と lora の要約を作る, 2: full に rank・alpha の候補が無いことを検証する]
+    #   引数: [なし]
+    #   戻り値: [なし]
+    # }
+    def test_evaluate_full_strategy_has_no_rank_alpha_suggestion(self):
+        scores = _all_pass("style")
+        scores["style_strength"] = 0.1
+        full = evaluate_validation("style", "full", scores)
+        lora = evaluate_validation("style", "lora", scores)
+        self.assertEqual(full.failures, (FailureReason.STYLE_TOO_WEAK,))
+        self.assertFalse(any(s.knob is RetrainKnob.RANK_ALPHA for s in full.suggestions))
+        self.assertTrue(any(s.knob is RetrainKnob.RANK_ALPHA for s in lora.suggestions))
+
+    # {
+    #   責務: [未対応の学習の方式が suggest_retraining でも ValueError になることを確かめる]
+    #   処理: [1: 未対応の方式で候補を作る, 2: ValueError になることを検証する]
+    #   引数: [なし]
+    #   戻り値: [なし]
+    # }
+    def test_unknown_strategy_is_rejected_in_suggestions(self):
+        with self.assertRaises(ValueError):
+            suggest_retraining((FailureReason.OVERFIT,), "sd-scripts")
+
 
 # {
 #   責務: [SummaryToDictTest: 要約の JSON 変換を確かめる]

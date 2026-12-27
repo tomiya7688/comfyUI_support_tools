@@ -58,13 +58,18 @@ class SpriteSheetSpec:
 
     # {
     # 責務: [ __post_init__: 生成直後の仕様を検証し、動作種別を不変のtupleにする ]
-    # 処理: [ 1: 動作種別をtupleへ変換する, 2: 方向数・動作種別・フレーム数・セルサイズを検証する ]
+    # 処理: [ 1: 動作種別をtupleへ変換する（反復不可の値はValueErrorにする）, 2: 方向数・動作種別・フレーム数・セルサイズを検証する ]
     # 引数: [ なし ]
     # 戻り値: [ なし ]
-    # エラー: [ ValueError: いずれかの値が不正な場合 ]
+    # エラー: [ ValueError: いずれかの値が不正な場合、動作種別が反復可能な列でない場合 ]
     # }
     def __post_init__(self) -> None:
-        object.__setattr__(self, "actions", tuple(self.actions))
+        # 検証より前に変換し、反復不可の値（None・整数など）をTypeErrorではなくValueErrorにする
+        try:
+            actions = tuple(self.actions)
+        except TypeError as exc:
+            raise ValueError("動作種別は文字列の列で指定してください") from exc
+        object.__setattr__(self, "actions", actions)
         validate_direction_count(self.direction_count)
         validate_action_names(self.actions)
         validate_frame_count(self.frame_count)

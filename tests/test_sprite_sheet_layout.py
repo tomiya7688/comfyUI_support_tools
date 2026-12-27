@@ -177,6 +177,17 @@ class FrameCountTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_frame_count(True)
 
+    # {
+    # 責務: [ test_non_int_frame_count_is_rejected: float・文字列のフレーム数がValueErrorになることを検証する ]
+    # 処理: [ 1: float・文字列の値を順に検証する, 2: ValueErrorを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_non_int_frame_count_is_rejected(self) -> None:
+        for bad in (4.0, 1.5, "4"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate_frame_count(bad)  # type: ignore[arg-type]
+
 
 # {
 # 責務: [ SpecTest: SpriteSheetSpecの生成時検証を検証する ]
@@ -226,6 +237,28 @@ class SpecTest(unittest.TestCase):
             _spec(actions=())
         with self.assertRaises(ValueError):
             _spec(frame_count=0)
+
+    # {
+    # 責務: [ test_non_iterable_actions_are_rejected_as_value_error: 反復不可の動作種別がTypeErrorでなくValueErrorになることを検証する ]
+    # 処理: [ 1: Noneと整数の動作種別を順に生成する, 2: ValueErrorを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_non_iterable_actions_are_rejected_as_value_error(self) -> None:
+        for bad in (None, 5):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                _spec(actions=bad)  # type: ignore[arg-type]
+
+    # {
+    # 責務: [ test_non_int_frame_count_in_spec_is_rejected: 生成時のfloat・文字列のフレーム数がValueErrorになることを検証する ]
+    # 処理: [ 1: float・文字列のフレーム数で仕様を生成する, 2: ValueErrorを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_non_int_frame_count_in_spec_is_rejected(self) -> None:
+        for bad in (4.0, "4"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                _spec(frame_count=bad)  # type: ignore[arg-type]
 
 
 # {

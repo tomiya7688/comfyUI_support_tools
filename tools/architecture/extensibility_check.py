@@ -153,8 +153,10 @@ def _is_string_arm(test: ast.AST) -> bool:
 def _central_branch_findings(path: str, tree: ast.Module) -> list[Finding]:
     elif_nodes: set[int] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.If):
-            elif_nodes.update(id(item) for item in node.orelse if isinstance(item, ast.If))
+        # 連鎖の追跡（下記）と同じく、else が1文の時だけ elif の続きとして抑制する
+        if isinstance(node, ast.If) and len(node.orelse) == 1:
+            if isinstance(node.orelse[0], ast.If):
+                elif_nodes.add(id(node.orelse[0]))
     findings: list[Finding] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.If) or id(node) in elif_nodes:

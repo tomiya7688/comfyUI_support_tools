@@ -119,6 +119,28 @@ class CentralBranchTests(unittest.TestCase):
         )
         self.assertEqual(_rules(source), [])
 
+    # {
+    # 責務: [ test_nested_chain_in_multi_statement_else_is_inspected: else に文が複数ある時も内側の文字列分岐を検出することを確認する ]
+    # 処理: [ 1: else の先頭に呼出しを置き、その後ろに3分岐の文字列 elif 連鎖を置いた関数を検査する, 2: XQG102 が1件検出されることを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_nested_chain_in_multi_statement_else_is_inspected(self):
+        source = (
+            "def pick(kind, ok):\n"
+            "    if ok:\n"
+            "        return 0\n"
+            "    else:\n"
+            "        log()\n"
+            "        if kind == 'a':\n"
+            "            return 1\n"
+            "        elif kind == 'b':\n"
+            "            return 2\n"
+            "        elif kind == 'c':\n"
+            "            return 3\n"
+        )
+        self.assertEqual(_rules(source), ["XQG102"])
+
 
 # {
 # 責務: [ UiExternalTests: UI層の外部処理の検出を検査する ]

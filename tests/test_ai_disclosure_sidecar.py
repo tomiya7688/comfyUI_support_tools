@@ -127,6 +127,18 @@ class BuildDisclosureSidecarTest(unittest.TestCase):
             build_disclosure_sidecar(_info(generated_at=datetime(2026, 1, 2, 3, 4, 5)))
 
     # {
+    # 責務: [ test_rejects_utc_overflow: UTCへ変換すると年の範囲を超える日時をValueErrorで拒否することを検証する ]
+    # 処理: [ 1: 年1年・正のオフセットの生成日時でbuildを呼ぶ, 2: OverflowErrorではなくValueErrorが出ることを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_rejects_utc_overflow(self) -> None:
+        with self.assertRaises(ValueError):
+            build_disclosure_sidecar(
+                _info(generated_at=datetime(1, 1, 1, 0, 0, tzinfo=timezone(timedelta(hours=9))))
+            )
+
+    # {
     # 責務: [ test_rejects_path_like_values: パスらしい文字を含むツール名・モデル名を拒否することを検証する ]
     # 処理: [ 1: Windowsパス・Unixホーム・ドライブ文字の各値でbuildを呼ぶ, 2: どれもValueErrorになることを確認する ]
     # 引数: [ self: テストケース ]
@@ -146,26 +158,41 @@ class BuildDisclosureSidecarTest(unittest.TestCase):
 
     # {
     # 責務: [ test_sidecar_contains_no_personal_data: 出力JSONに入力に無いユーザー名・パスが含まれないことを検証する ]
-    # 処理: [ 1: 個人情報を含まない名称でsidecarを作る, 2: JSON文字列に既知の個人情報語が無いことを確認する, 3: キーが固定の集合だけであることを確認する ]
+    # 処理: [ 1: 有効な名称の異なる入力を複数作る, 2: 各出力JSONに個人情報語・パス区切りが無いことを確認する, 3: 文字列値にパスらしい記号が無いことを確認する, 4: キーが固定の集合だけであることを確認する ]
     # 引数: [ self: テストケース ]
     # 戻り値: [ なし ]
     # }
     def test_sidecar_contains_no_personal_data(self) -> None:
-        text = serialize_disclosure_sidecar(build_disclosure_sidecar(_info()))
-        for forbidden in ("Users", "home", "alice", "/", "\\"):
-            with self.subTest(forbidden=forbidden):
-                self.assertNotIn(forbidden, text)
-        self.assertEqual(
-            set(json.loads(text).keys()),
-            {
-                "schema",
-                "schema_version",
-                "ai_generated",
-                "generator_tool",
-                "model_name",
-                "generated_at_utc",
-            },
+        inputs = (
+            _info(),
+            _info(tool_name="Tool Name", model_name=None),
+            _info(tool_name="another-tool", model_name="org-model.safetensors"),
         )
+        for info in inputs:
+            text = serialize_disclosure_sidecar(build_disclosure_sidecar(info))
+            for forbidden in ("Users", "home", "alice", "\\", "/"):
+                with self.subTest(forbidden=forbidden, tool_name=info.tool_name):
+                    self.assertNotIn(forbidden, text)
+            data = json.loads(text)
+            # 生成時刻（時:分:秒）は記号を含むため、名称フィールドだけを検査する
+            for key in ("generator_tool", "model_name"):
+                value = data[key]
+                if value is None:
+                    continue
+                for forbidden in ("\\", "/", ":", "~"):
+                    with self.subTest(key=key, forbidden=forbidden):
+                        self.assertNotIn(forbidden, value)
+            self.assertEqual(
+                set(data.keys()),
+                {
+                    "schema",
+                    "schema_version",
+                    "ai_generated",
+                    "generator_tool",
+                    "model_name",
+                    "generated_at_utc",
+                },
+            )
 
     # {
     # 責務: [ test_same_input_gives_same_output: 同じ入力から毎回同じsidecarと同じJSONが得られることを検証する ]

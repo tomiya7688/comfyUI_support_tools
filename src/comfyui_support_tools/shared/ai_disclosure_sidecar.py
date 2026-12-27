@@ -11,7 +11,7 @@ SIDECAR_SCHEMA = "comfyui-support-tools.ai-disclosure-sidecar"
 SIDECAR_SCHEMA_VERSION = 1
 # 生成情報の文字列フィールドの最大長
 _MAX_TEXT_LENGTH = 128
-# パス・ユーザー名の混入を疑う文字（区切り記号、ドライブ文字の コロン、ホームのチルダ）
+# パス・ユーザー名の混入を疑う文字（区切り記号、ドライブ文字のコロン、ホームのチルダ）
 _PATH_LIKE_PATTERN = re.compile(r"[\\/:~]")
 # UTC時刻の出力形式（秒単位、末尾Z）
 _UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -70,17 +70,21 @@ def _validate_text(name: str, value: str) -> str:
 
 # {
 # 責務: [ _format_utc: 生成日時をUTCの秒単位文字列へ変換する ]
-# 処理: [ 1: タイムゾーンが無い日時を拒否する, 2: UTCへ変換する, 3: 秒単位の文字列にする ]
+# 処理: [ 1: タイムゾーンが無い日時を拒否する, 2: UTCへ変換する（年の範囲外は拒否する）, 3: 秒単位の文字列にする ]
 # 引数: [ value: タイムゾーン付きの生成日時 ]
 # 戻り値: [ str: 例 2026-01-02T03:04:05Z 形式の文字列 ]
-# エラー: [ ValueError: タイムゾーンが無い、またはdatetimeでない場合 ]
+# エラー: [ ValueError: タイムゾーンが無い、datetimeでない、またはUTCへ変換できない場合 ]
 # }
 def _format_utc(value: datetime) -> str:
     if not isinstance(value, datetime):
         raise ValueError("generated_atはdatetimeで指定してください")
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("generated_atはタイムゾーン付きで指定してください")
-    return value.astimezone(timezone.utc).strftime(_UTC_FORMAT)
+    try:
+        return value.astimezone(timezone.utc).strftime(_UTC_FORMAT)
+    except OverflowError as error:
+        # 年の下限・上限をUTCへの変換で超える日時（例: 年1年の正のオフセット）は契約どおりValueErrorにする
+        raise ValueError("generated_atはUTCに変換できる範囲で指定してください") from error
 
 
 # {

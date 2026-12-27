@@ -163,6 +163,39 @@ class BodyRetouchRegionNormalizerTests(unittest.TestCase):
         )
 
     # {
+    #   責務: [test_polygon_entirely_outside_image_is_rejected: 画像と重ならない多角形を頂点の切り詰めより前に拒否することを確認する]
+    #   処理: [1: 画像の外にある三角形を正規化し、例外になることを確認する, 2: 画像の左上の外側にある三角形でも例外になることを確認する, 3: 頂点が1点だけ画像内にある三角形は重なりがあるため受理されることを確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: [None: 検証のみ]
+    # }
+    def test_polygon_entirely_outside_image_is_rejected(self):
+        outside = RetouchRegionSpec(
+            mode=RetouchEditMode.FREE_INSTRUCTION,
+            shape=RegionShape.POLYGON,
+            character_id="char-1",
+            polygon=(PixelPoint(-10, 1), PixelPoint(1, -10), PixelPoint(-10, -10)),
+        )
+        with self.assertRaises(RetouchRegionError):
+            normalize_retouch_region(outside, _W, _H)
+        far_outside = RetouchRegionSpec(
+            mode=RetouchEditMode.FREE_INSTRUCTION,
+            shape=RegionShape.POLYGON,
+            character_id="char-1",
+            polygon=(PixelPoint(150, 10), PixelPoint(160, 10), PixelPoint(160, 20)),
+        )
+        with self.assertRaises(RetouchRegionError):
+            normalize_retouch_region(far_outside, _W, _H)
+        # 頂点のうち1点だけが画像の内側にあり、画像と重なる面積がある場合は従来どおり受理する
+        partly_inside = RetouchRegionSpec(
+            mode=RetouchEditMode.FREE_INSTRUCTION,
+            shape=RegionShape.POLYGON,
+            character_id="char-1",
+            polygon=(PixelPoint(-10, 5), PixelPoint(20, 5), PixelPoint(-10, 60)),
+        )
+        region = normalize_retouch_region(partly_inside, _W, _H)
+        self.assertEqual(region.target_rect.left, 0)
+
+    # {
     #   責務: [test_polygon_too_few_or_collinear_is_rejected: 3点未満と一直線の多角形を拒否することを確認する]
     #   処理: [1: 2点の多角形で例外になることを確認する, 2: 一直線上の3点で例外になることを確認する]
     #   引数: [self: テストcase]

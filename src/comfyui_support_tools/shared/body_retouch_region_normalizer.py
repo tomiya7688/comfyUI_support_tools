@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from fractions import Fraction
+
 from comfyui_support_tools.shared.contracts.body_retouch_region import (
     NormalizedRetouchRegion,
     PixelPoint,
@@ -101,12 +103,12 @@ def normalize_rect(rect: PixelRect, image_width: int, image_height: int) -> Pixe
 
 
 # {
-#   責務: [normalize_polygon: 多角形の頂点を画像内に切り詰め、重複を除き、面積のある多角形か確認する]
-#   処理: [1: 頂点数を確認する, 2: 各頂点を画像内へ切り詰める, 3: 連続する重複頂点と閉じ点の重複を除く, 4: 頂点数を再確認する, 5: 面積が0でないか確認する, 6: 正規化した頂点列を返す]
+#   責務: [normalize_polygon: 多角形を画像と照合して画像内の頂点列に正規化し、重複を除き、面積のある多角形か確認する]
+#   処理: [1: 頂点数を確認する, 2: 各頂点の整数性を確認する, 3: 多角形と画像の交差の面積が0でないか確認する, 4: 各頂点を画像内へ切り詰める, 5: 連続する重複頂点と閉じ点の重複を除く, 6: 頂点数を再確認する, 7: 面積が0でないか確認する, 8: 正規化した頂点列を返す]
 #   引数: [points: 利用者が指定した頂点列, image_width: 画像の幅（画素）, image_height: 画像の高さ（画素）]
 #   戻り値: [tuple[PixelPoint, ...]: 画像内に収まり重複の無い頂点列]
-#   エラー: [RetouchRegionError: 頂点が3点未満、重複除去後に3点未満、または面積が0の場合]
-#   補足: [自己交差の検査は行わない。頂点の順序は入力のまま保つ]
+#   エラー: [RetouchRegionError: 頂点が3点未満、画像と重ならない（交差が空）、重複除去後に3点未満、または面積が0の場合]
+#   補足: [画像と一部だけ重なる多角形は従来どおり頂点を切り詰める。自己交差の検査は行わない。頂点の順序は入力のまま保つ]
 # }
 def normalize_polygon(
     points: tuple[PixelPoint, ...], image_width: int, image_height: int
@@ -114,11 +116,15 @@ def normalize_polygon(
     # 最低3点が無ければ多角形にならない
     if len(points) < _MIN_POLYGON_POINTS:
         raise RetouchRegionError("多角形の頂点は3点以上必要です")
-    # 各頂点を画像内へ切り詰める
-    clamped: list[PixelPoint] = []
     for point in points:
         _require_int("x", point.x)
         _require_int("y", point.y)
+    # 頂点を個別に切り詰める前に、多角形が画像と重なる面積があるか確認する（重ならない選択で編集領域を作らないため）
+    if _image_overlap_doubled_area(points, image_width, image_height) == 0:
+        raise RetouchRegionError("多角形が画像の外にあり、画像と重なる部分がありません")
+    # 各頂点を画像内へ切り詰める
+    clamped: list[PixelPoint] = []
+    for point in points:
         clamped.append(
             PixelPoint(x=_clamp(point.x, 0, image_width), y=_clamp(point.y, 0, image_height))
         )
@@ -179,6 +185,70 @@ def _doubled_area(points: list[PixelPoint]) -> int:
         following = points[(index + 1) % count]
         total += current.x * following.y - following.x * current.y
     return abs(total)
+
+
+# {
+#   責務: [_image_overlap_doubled_area: 多角形と画像の矩形の交差の面積の2倍を、有理数で正確に求める]
+#   処理: [1: 頂点を有理数に変換する, 2: 画像の4辺を順に半平面として多角形を切り取る, 3: 切り取った多角形の面積の2倍を求める]
+#   引数: [points: 多角形の頂点列（整数の座標）, image_width: 画像の幅（画素）, image_height: 画像の高さ（画素）]
+#   戻り値: [Fraction: 交差の面積の2倍の絶対値（交差が無ければ0）]
+# }
+def _image_overlap_doubled_area(
+    points: tuple[PixelPoint, ...], image_width: int, image_height: int
+) -> Fraction:
+    # 画像の内側は a*x + b*y + c >= 0 で表す（x>=0, x<=幅, y>=0, y<=高さ）
+    half_planes = (
+        (1, 0, 0),
+        (-1, 0, image_width),
+        (0, 1, 0),
+        (0, -1, image_height),
+    )
+    polygon = [(Fraction(point.x), Fraction(point.y)) for point in points]
+    for a, b, c in half_planes:
+        if not polygon:
+            break
+        polygon = _clip_half_plane(polygon, a, b, c)
+    if len(polygon) < _MIN_POLYGON_POINTS:
+        return Fraction(0)
+    total = Fraction(0)
+    count = len(polygon)
+    for index in range(count):
+        cx, cy = polygon[index]
+        nx, ny = polygon[(index + 1) % count]
+        total += cx * ny - nx * cy
+    return abs(total)
+
+
+# {
+#   責務: [_clip_half_plane: 多角形を半平面 a*x + b*y + c >= 0 で切り取る（Sutherland-Hodgman法の1段）]
+#   処理: [1: 各辺について内側の頂点を残す, 2: 内側と外側をまたぐ辺では境界との交点を加える]
+#   引数: [polygon: 頂点列（有理数）, a: x の係数, b: y の係数, c: 定数項]
+#   戻り値: [list[tuple[Fraction, Fraction]]: 半平面の内側へ切り取った頂点列]
+# }
+def _clip_half_plane(
+    polygon: list[tuple[Fraction, Fraction]], a: int, b: int, c: int
+) -> list[tuple[Fraction, Fraction]]:
+    result: list[tuple[Fraction, Fraction]] = []
+    count = len(polygon)
+    for index in range(count):
+        current = polygon[index]
+        previous = polygon[index - 1]
+        current_value = a * current[0] + b * current[1] + c
+        previous_value = a * previous[0] + b * previous[1] + c
+        current_inside = current_value >= 0
+        previous_inside = previous_value >= 0
+        if current_inside != previous_inside:
+            # 境界との交点（符号が異なるため分母は0にならない）
+            t = previous_value / (previous_value - current_value)
+            result.append(
+                (
+                    previous[0] + (current[0] - previous[0]) * t,
+                    previous[1] + (current[1] - previous[1]) * t,
+                )
+            )
+        if current_inside:
+            result.append(current)
+    return result
 
 
 # {

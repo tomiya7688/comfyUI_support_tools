@@ -14,7 +14,7 @@ from types import MappingProxyType
 from typing import Any
 
 # 戦略名として許可する文字。空白や区切り記号を含めず、名前の表記ゆれを防ぐ。
-_NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+_NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]*")
 # プロファイルのバージョンの最小値。0 や負数は履歴管理上の意味を持たないため拒否する。
 MIN_PROFILE_VERSION = 1
 
@@ -41,7 +41,7 @@ class UnknownProfileError(KeyError):
 #   責務: [_validate_name: 戦略名が許可された表記か検証する]
 #   処理: [
 #     1: 文字列か検証する
-#     2: 英小文字・数字・_・- のみで、英数字で始まるか検証する
+#     2: 英小文字・数字・_・- のみで、英数字で始まるか検証する（末尾の改行も拒否するため fullmatch を使う）
 #   ]
 #   引数: [
 #     name: 検証する戦略名
@@ -53,7 +53,8 @@ def _validate_name(name: Any) -> None:
     # 文字列以外は表記の比較ができないため先に拒否する
     if not isinstance(name, str):
         raise ValueError("戦略名は文字列で指定してください")
-    if not _NAME_PATTERN.match(name):
+    # re.match と $ は末尾改行に一致してしまうため、全体一致の fullmatch で判定する
+    if not _NAME_PATTERN.fullmatch(name):
         raise ValueError(f"戦略名の表記が不正です: {name!r}")
 
 

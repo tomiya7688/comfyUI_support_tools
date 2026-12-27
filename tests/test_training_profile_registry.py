@@ -90,12 +90,12 @@ class TrainingProfileTest(unittest.TestCase):
 
     # {
     #   責務: [test_rejects_invalid_name: 許可されない戦略名を拒否することを確認する]
-    #   処理: [1: 空・空白・先頭記号・大文字・非文字列の名前で生成を試す 2: ValueError を確認する]
+    #   処理: [1: 空・空白・先頭記号・大文字・末尾改行・非文字列の名前で生成を試す 2: ValueError を確認する]
     #   引数: []
     #   戻り値: []
     # }
     def test_rejects_invalid_name(self):
-        for bad in ["", "One Shot", "-x", "UPPER", 3]:
+        for bad in ["", "One Shot", "-x", "UPPER", "standard\n", 3]:
             with self.subTest(name=bad):
                 with self.assertRaises(ValueError):
                     _profile(bad)  # type: ignore[arg-type]

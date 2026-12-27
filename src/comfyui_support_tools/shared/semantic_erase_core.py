@@ -69,6 +69,20 @@ def _require_unit_float(name: str, value: object) -> None:
 
 
 # {
+# 責務: [ _as_tuple: 反復可能な値を不変のtupleへ変換し、非反復の値を拒否する ]
+# 処理: [ 1: 値をtupleへ変換を試みる, 2: 非反復（TypeError）なら利用者向けのValueErrorへ変換する ]
+# 引数: [ name: エラー文に出す項目名, value: 変換する値 ]
+# 戻り値: [ tuple: 変換後の不変の列 ]
+# エラー: [ ValueError: 値が反復可能でない場合（None・数値など） ]
+# }
+def _as_tuple(name: str, value: object) -> tuple:
+    try:
+        return tuple(value)  # type: ignore[call-overload]
+    except TypeError as exc:
+        raise ValueError(f"{name}は列（反復可能な値）で指定してください") from exc
+
+
+# {
 # 責務: [ normalize_tag: 検索語（タグ・自然文）を比較用の正規形へ変換する ]
 # 処理: [ 1: 文字列かを確認する, 2: 連続空白を1つにまとめ前後を除く, 3: 小文字へ統一する, 4: 空と長すぎる値を拒否する ]
 # 引数: [ query: 利用者が入力した検索語 ]
@@ -166,13 +180,13 @@ class MaskSpec:
 
     # {
     # 責務: [ __post_init__: マスクの寸法・画素数・画素の型を検証し、画素列を不変のtupleにする ]
-    # 処理: [ 1: 画素列をtupleへ変換する, 2: 寸法が1以上の整数かを確認する, 3: 画素数が幅×高さと一致するかを確認する, 4: 各画素がboolかを確認する ]
+    # 処理: [ 1: 画素列を反復可能か確かめてtupleへ変換する, 2: 寸法が1以上の整数かを確認する, 3: 画素数が幅×高さと一致するかを確認する, 4: 各画素がboolかを確認する ]
     # 引数: [ なし ]
     # 戻り値: [ なし ]
-    # エラー: [ ValueError: 寸法・画素数・画素の型が不正な場合 ]
+    # エラー: [ ValueError: 画素列が反復可能でない、寸法・画素数・画素の型が不正な場合 ]
     # }
     def __post_init__(self) -> None:
-        object.__setattr__(self, "bits", tuple(self.bits))
+        object.__setattr__(self, "bits", _as_tuple("bits", self.bits))
         for name, value in (("width", self.width), ("height", self.height)):
             _require_int(name, value)
             if value < 1:
@@ -221,10 +235,10 @@ class SemanticEraseTarget:
 
     # {
     # 責務: [ __post_init__: 消去対象の全項目が仕様の値域と組み合わせに収まるかを検証する ]
-    # 処理: [ 1: 正規化済みの検索語を確認する, 2: 種別・方針・補完方針の値域を確認する, 3: 範囲とマスクの型を確認する, 4: 補完指示の組み合わせを確認する, 5: 保護項目と信頼度を確認する ]
+    # 処理: [ 1: 正規化済みの検索語を確認する, 2: 種別・方針・補完方針の値域を確認する, 3: 範囲とマスクの型を確認する, 4: 補完指示の組み合わせを確認する, 5: 保護項目を列へ変換して確認する, 6: 信頼度を確認する ]
     # 引数: [ なし ]
     # 戻り値: [ なし ]
-    # エラー: [ ValueError: いずれかの項目が仕様外の場合 ]
+    # エラー: [ ValueError: いずれかの項目が仕様外の場合、または保護項目が反復可能でない場合 ]
     # }
     def __post_init__(self) -> None:
         if normalize_tag(self.query) != self.normalized_tag:
@@ -249,7 +263,7 @@ class SemanticEraseTarget:
             if len(self.fill_prompt) > MAX_FILL_PROMPT_LENGTH:
                 raise ValueError(f"fill_promptは{MAX_FILL_PROMPT_LENGTH}文字以内で指定してください")
         # 保護項目は既定の一覧に含まれ、同じ項目を重複させないこと
-        rules = tuple(self.preserve_rules)
+        rules = _as_tuple("preserve_rules", self.preserve_rules)
         object.__setattr__(self, "preserve_rules", rules)
         for rule in rules:
             if rule not in PRESERVE_RULES:
@@ -264,7 +278,7 @@ class SemanticEraseTarget:
 # 処理: [ 1: queryを正規化する, 2: 正規化結果を保持してSemanticEraseTargetを生成する, 3: 生成時の検証を通す ]
 # 引数: [ query: 検索語, target_type: 消去対象の種別, match_policy: 選択方針, fill_policy: 補完方針, range_constraint: 位置制約の矩形, mask: 二値マスク, fill_prompt: 補完指示, preserve_rules: 保護項目の列, confidence_threshold: 採用する最低信頼度 ]
 # 戻り値: [ SemanticEraseTarget: 検証済みの消去対象 ]
-# エラー: [ ValueError: 入力のいずれかが仕様外の場合 ]
+# エラー: [ ValueError: 入力のいずれかが仕様外の場合、または保護項目の列が反復可能でない場合 ]
 # }
 def build_target(
     query: str,
@@ -287,7 +301,7 @@ def build_target(
         range_constraint=range_constraint,
         mask=mask,
         fill_prompt=fill_prompt,
-        preserve_rules=tuple(preserve_rules),
+        preserve_rules=_as_tuple("preserve_rules", preserve_rules),
         confidence_threshold=confidence_threshold,
     )
 
@@ -361,7 +375,7 @@ class MatchPlan:
 # 処理: [ 1: 候補の識別子の重複を拒否する, 2: 信頼度・範囲・保護領域の順に除外する, 3: review_before_erase なら全候補を確認待ちにする, 4: remove_all は残りを全て消去する, 5: remove_selected と remove_all_except_selected は選択IDを基準に分ける ]
 # 引数: [ candidates: 検出された候補の列, target: 消去対象, protected_regions: 保護領域の矩形の列, selected_id: 利用者が選んだ候補のID（選択系の方針で必須） ]
 # 戻り値: [ MatchPlan: 消去・確認待ち・除外の計画 ]
-# エラー: [ ValueError: 候補IDが重複、選択IDが無い・除外済みの場合 ]
+# エラー: [ ValueError: 候補の型が不正、候補IDが重複、選択IDが無い・除外済みの場合 ]
 # 補足: [ 範囲は候補の中心点で判定する。保護領域は候補の矩形が1画素でも重なれば除外する（安全側） ]
 # }
 def plan_matches(
@@ -370,6 +384,10 @@ def plan_matches(
     protected_regions: Sequence[RectRange] = (),
     selected_id: str | None = None,
 ) -> MatchPlan:
+    # 候補の型を先に確認し、属性エラーを外へ漏らさない
+    for candidate in candidates:
+        if not isinstance(candidate, RegionCandidate):
+            raise ValueError("candidatesの要素はRegionCandidateで指定してください")
     ids = [candidate.candidate_id for candidate in candidates]
     if len(set(ids)) != len(ids):
         raise ValueError("候補のcandidate_idが重複しています")

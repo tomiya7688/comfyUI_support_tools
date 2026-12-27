@@ -139,6 +139,16 @@ class MaskSpecTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             MaskSpec(width=2, height=2, bits=[True] * 3)
 
+    # {
+    # 責務: [ test_rejects_non_iterable_bits: 反復できない画素列がTypeErrorではなくValueErrorで拒否されることを検証する ]
+    # 処理: [ 1: bitsにNoneを渡して例外を確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_rejects_non_iterable_bits(self) -> None:
+        with self.assertRaises(ValueError):
+            MaskSpec(width=2, height=2, bits=None)
+
 
 # {
 # 責務: [ BuildTargetTest: build_targetと SemanticEraseTarget の仕様検証を検証する ]
@@ -174,6 +184,18 @@ class BuildTargetTest(unittest.TestCase):
             "logo", fill_policy="custom_prompt", fill_prompt="continue the wall texture", **kwargs
         )
         self.assertEqual(target.fill_prompt, "continue the wall texture")
+
+    # {
+    # 責務: [ test_rejects_non_iterable_preserve_rules: 反復できない保護項目がValueErrorで拒否されることを検証する ]
+    # 処理: [ 1: preserve_rulesにNoneを渡して例外を確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_rejects_non_iterable_preserve_rules(self) -> None:
+        with self.assertRaises(ValueError):
+            build_target(
+                "dirt", target_type="artifact", match_policy="remove_all", preserve_rules=None
+            )
 
     # {
     # 責務: [ test_rejects_unknown_values: 種別・方針・保護項目・信頼度の仕様外の値が拒否されることを検証する ]
@@ -322,6 +344,17 @@ class PlanMatchesTest(unittest.TestCase):
         target = build_target("dirt", target_type="artifact", match_policy="remove_all")
         with self.assertRaises(ValueError):
             plan_matches([_cand("same", _FACE), _cand("same", _FAR)], target)
+
+    # {
+    # 責務: [ test_rejects_non_region_candidate: RegionCandidate以外の候補がAttributeErrorではなくValueErrorで拒否されることを検証する ]
+    # 処理: [ 1: 辞書の候補を渡して例外を確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_rejects_non_region_candidate(self) -> None:
+        target = build_target("dirt", target_type="artifact", match_policy="remove_all")
+        with self.assertRaises(ValueError):
+            plan_matches([{"candidate_id": "a"}], target)
 
 
 # {

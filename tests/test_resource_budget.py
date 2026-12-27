@@ -123,7 +123,9 @@ class ResourceBudgetDecisionTest(unittest.TestCase):
     #   戻り値: []
     # }
     def test_vram_limit_waits_and_rejects(self):
-        waiting = decide_admission(BUDGET, ResourceAmount(vram_mb=8000), ResourceAmount(vram_mb=1000))
+        waiting = decide_admission(
+            BUDGET, ResourceAmount(vram_mb=8000), ResourceAmount(vram_mb=1000)
+        )
         rejected = decide_admission(BUDGET, EMPTY, ResourceAmount(vram_mb=9000))
         self.assertEqual(waiting.decision, AdmissionDecision.WAIT)
         self.assertEqual(waiting.exceeded_resources, ("VRAM",))

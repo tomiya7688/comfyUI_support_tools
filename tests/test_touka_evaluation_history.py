@@ -145,6 +145,28 @@ class EvaluationHistoryTests(unittest.TestCase):
         json.dumps(record.to_dict(), allow_nan=False)
 
     # {
+    #   責務: [test_duplicate_tuple_parameter_names_are_rejected: タプルで名前が重複した探索パラメータを生成時に拒否することを検証する]
+    #   処理: [1: 同じ名前を2回含むタプルのparametersで記録を作ろうとする, 2: ValueErrorになり、メッセージに重複した名前が含まれるか確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_duplicate_tuple_parameter_names_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "重複した名前.*steps"):
+            make_record(parameters=(("steps", 20), ("steps", 40)))
+
+    # {
+    #   責務: [test_unique_tuple_parameter_names_are_accepted: 名前が重複しないタプルのparametersは従来どおり受理されることを検証する]
+    #   処理: [1: 名前が異なるタプルのparametersで記録を作る, 2: 値が参照でき、辞書往復後も同じ記録になるか確認する]
+    #   引数: [self: テストcase]
+    #   戻り値: []
+    # }
+    def test_unique_tuple_parameter_names_are_accepted(self):
+        record = make_record(parameters=(("cfg", 5.0), ("steps", 20)))
+        self.assertEqual(record.parameter("steps"), 20)
+        self.assertEqual(record.parameter("cfg"), 5.0)
+        self.assertEqual(EvaluationRecord.from_dict(record.to_dict()), record)
+
+    # {
     #   責務: [test_dict_round_trip_keeps_records: 保存用の辞書へ変換して復元しても記録が変わらないことを検証する]
     #   処理: [1: 記録を追記して辞書の列にする, 2: 辞書の列から履歴を復元する, 3: 復元前後の記録が等しいか確認する]
     #   引数: [self: テストcase]

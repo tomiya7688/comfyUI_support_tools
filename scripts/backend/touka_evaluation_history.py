@@ -110,16 +110,23 @@ class EvaluationRecord:
 
     # {
     #   責務: [__post_init__: 生成時に値の型と範囲を検査し、parametersを名前順の組に正規化する]
-    #   処理: [1: parametersがdictなら名前順の組へ変換する, 2: パラメータ値が変更不可な型で有限な数か確認する（ネストしたtupleも含む）, 3: 文字列項目の空を確認する, 4: 数値項目の範囲と有限性を確認する, 5: iteration_gainsをfloatの組にして有限性を確認する]
+    #   処理: [1: parametersがdictなら名前順の組へ変換する, 2: パラメータ名（str(k)）の重複を確認する（タプル経路も含む）, 3: パラメータ値が変更不可な型で有限な数か確認する（ネストしたtupleも含む）, 4: 文字列項目の空を確認する, 5: 数値項目の範囲と有限性を確認する, 6: iteration_gainsをfloatの組にして有限性を確認する]
     #   引数: []
     #   戻り値: []
-    #   エラー: [ValueError: 空の識別子、範囲外の数値、負の件数、変更可能なパラメータ値、有限でない数]
+    #   エラー: [ValueError: 重複したパラメータ名、空の識別子、範囲外の数値、負の件数、変更可能なパラメータ値、有限でない数]
     #   副作用: [parametersとiteration_gainsを検査・正規化した値で置き換える（frozenの初期化中のみ）]
     # }
     def __post_init__(self) -> None:
         if isinstance(self.parameters, Mapping):
             normalized = tuple(sorted((str(k), v) for k, v in self.parameters.items()))
             object.__setattr__(self, "parameters", normalized)
+        # 名前の重複は、保存時に後勝ちで静かに値が変わるため、生成時に拒否する（タプル経路を含む）
+        seen_names: set[str] = set()
+        for key, _value in self.parameters:
+            name = str(key)
+            if name in seen_names:
+                raise ValueError(f"parameters に重複した名前があります: {name}")
+            seen_names.add(name)
         # 保存後に呼び出し側が値を変えても履歴が変わらないよう、変更可能な値は拒否する
         for key, value in self.parameters:
             _check_immutable_value(f"parameters[{key}]", value)

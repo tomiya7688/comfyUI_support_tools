@@ -1,0 +1,21 @@
+{
+  "presets": [
+    {
+      "id": "character-txt2img-basic",
+      "purpose": "キャラクター制作",
+      "required_nodes": [
+        "CheckpointLoaderSimple",
+        "CLIPTextEncode",
+        "EmptyLatentImage",
+        "KSampler",
+        "VAEDecode",
+        "SaveImage"
+      ],
+      "required_parameters": [
+        "checkpoint",
+        "positive_prompt",
+        "seed"
+      ]
+    }
+  ]
+}

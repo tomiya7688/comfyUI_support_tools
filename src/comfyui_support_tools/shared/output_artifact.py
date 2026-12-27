@@ -145,6 +145,8 @@ def atomic_write_bytes(
             try:
                 os.link(temporary, destination)
             except FileExistsError:
+                # 再帰で新しいtempを作るため、外側のtempを先に消して残骸を防ぐ
+                temporary.unlink(missing_ok=True)
                 return atomic_write_bytes(
                     target,
                     content,

@@ -15,6 +15,7 @@ This provides only the deterministic pure logic of the shared foundation for Pix
 | Grid determination and reduction (cell representative color) | Implemented |
 | Palette-limit quantization (median cut) | Implemented |
 | Pillow load/convert adapter | Implemented (`shared/pixel_art_image_io.py`) |
+| Image to Pixel Art stage 1 (#373): structure-preserving reduction (block average, representative color) | Implemented ([details](image_to_pixel_art.md)) |
 | Generation model calls (#372/#373) | Out of scope |
 | UI, Application wiring, preview, export | Out of scope |
 | monochrome, custom palette, palette import/export | Out of scope (later) |

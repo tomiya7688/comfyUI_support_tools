@@ -21,12 +21,15 @@ class CapabilityKind(str, Enum):
 
 # {
 #   責務: [_normalize_names: 名前集合を空でない文字列のfrozensetへ正規化する]
-#   処理: [1: 各要素が空でない文字列か検証する, 2: 前後空白を除いてfrozensetにまとめる]
-#   引数: [names: 入力または出力形式名の反復可能オブジェクト]
+#   処理: [1: 単独の文字列を反復されないよう拒否する, 2: 各要素が空でない文字列か検証する, 3: 前後空白を除いてfrozensetにまとめる]
+#   引数: [names: 入力または出力形式名の反復可能オブジェクト（単独の文字列は不可）]
 #   戻り値: [frozenset[str]: 正規化済みの名前集合]
-#   エラー: [ValueError: 文字列でない、または空の名前が含まれる場合]
+#   エラー: [ValueError: 単独の文字列、文字列でない要素、または空の名前が含まれる場合]
 # }
 def _normalize_names(names: Iterable[str]) -> frozenset[str]:
+    # 文字列は反復すると1文字ずつの集合になり誤った宣言が通るため、名前の集合としては拒否する
+    if isinstance(names, str):
+        raise ValueError("形式名は文字列ではなく名前の集合（list/tuple/set等）で指定してください")
     normalized: set[str] = set()
     for name in names:
         # 文字列以外や空の形式名は宣言の誤りとして拒否する
@@ -38,20 +41,26 @@ def _normalize_names(names: Iterable[str]) -> frozenset[str]:
 
 # {
 #   責務: [_normalize_constraints: 数値制約を名前順の不変タプルへ正規化する]
-#   処理: [1: 名前が空でない文字列か検証する, 2: 値が0以上の整数（bool除く）か検証する, 3: 名前順に並べたタプルを返す]
+#   処理: [1: 名前が空でない文字列か検証する, 2: 前後空白を除いた名前の重複を拒否する, 3: 値が0以上の整数（bool除く）か検証する, 4: 名前順に並べたタプルを返す]
 #   引数: [constraints: 制約名から数値へのMapping]
 #   戻り値: [tuple[tuple[str, int], ...]: 名前順の(制約名, 値)の組]
-#   エラー: [ValueError: 名前が不正、または値が0以上の整数でない場合]
+#   エラー: [ValueError: 名前が不正、strip後に同名が重複、または値が0以上の整数でない場合]
 # }
 def _normalize_constraints(constraints: Mapping[str, int]) -> tuple[tuple[str, int], ...]:
     items: list[tuple[str, int]] = []
+    seen_names: set[str] = set()
     for name, value in constraints.items():
         if not isinstance(name, str) or not name.strip():
             raise ValueError("制約名は空でない文字列で指定してください")
+        stripped = name.strip()
+        # "a" と " a" のように前後空白を除くと同名になる制約は、宣言の重複として拒否する
+        if stripped in seen_names:
+            raise ValueError(f"制約名 {stripped} が重複しています")
+        seen_names.add(stripped)
         # bool は int の部分型だが、制約値としては数値ではないため拒否する
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise ValueError(f"制約 {name} は0以上の整数で指定してください")
-        items.append((name.strip(), value))
+        items.append((stripped, value))
     return tuple(sorted(items))
 
 

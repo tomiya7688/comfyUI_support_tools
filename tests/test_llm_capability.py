@@ -103,6 +103,34 @@ class LLMCapabilityTests(unittest.TestCase):
             CapabilityDeclaration(kind=CapabilityKind.CHAT, constraints={"streaming": True})
 
     # {
+    #   責務: [test_declaration_rejects_string_names_and_stripped_duplicate_constraints: 文字列の入出力とstrip後に重複する制約名を拒否することを検証する]
+    #   処理: [1: 単独文字列のinputs/outputsを渡す, 2: 前後空白の違いだけで同名になる制約を渡す, 3: いずれもValueErrorになることを確認する]
+    #   引数: [self: test case]
+    #   戻り値: []
+    # }
+    def test_declaration_rejects_string_names_and_stripped_duplicate_constraints(self) -> None:
+        # 文字列は反復されて1文字ずつの集合になるため、inputs/outputs の単独文字列は拒否する
+        with self.assertRaises(ValueError):
+            CapabilityDeclaration(kind=CapabilityKind.CHAT, inputs="text")
+        with self.assertRaises(ValueError):
+            CapabilityDeclaration(kind=CapabilityKind.CHAT, outputs="text")
+        with self.assertRaises(ValueError):
+            CapabilityRequirement(kind=CapabilityKind.CHAT, required_inputs="text")
+        with self.assertRaises(ValueError):
+            CapabilityRequirement(kind=CapabilityKind.CHAT, required_outputs="text")
+        # "a" と " a" は strip 後に同名となるため、重複として拒否する
+        with self.assertRaises(ValueError):
+            CapabilityDeclaration(
+                kind=CapabilityKind.CHAT,
+                constraints=[("a", 1), (" a", 2)],
+            )
+        with self.assertRaises(ValueError):
+            CapabilityRequirement(
+                kind=CapabilityKind.CHAT,
+                min_constraints=[("a", 1), (" a", 2)],
+            )
+
+    # {
     #   責務: [test_backend_rejects_empty_id_and_duplicate_kind: backend宣言の空ID・Capability種別重複を拒否することを検証する]
     #   処理: [1: 空白のみのIDを渡す, 2: 同種別のCapabilityを2件渡す, 3: いずれもValueErrorになることを確認する]
     #   引数: [self: test case]

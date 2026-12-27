@@ -68,7 +68,7 @@ DEFAULT_STYLIZATION_STRENGTH = 0.5
 #     preserve_palette: 元の肌色・配色の傾向を保持するか
 #   ]
 #   処理: [
-#     1: 各軸の値が語彙に含まれるか、未指定（None）かを検証する
+#     1: 各軸の値が未指定（None）か、文字列の語彙内かを検証する（非文字列は語彙照合の前に拒否する）
 #     2: 表現の強さが有限の数値で範囲内か検証する
 #     3: 保持フラグが真偽値か検証する
 #   ]
@@ -92,7 +92,7 @@ class FaceStyleTarget:
     # {
     #   責務: [__post_init__: 生成直後に軸の語彙・表現の強さ・保持フラグを検証する]
     #   処理: [
-    #     1: 各軸の値が未指定か語彙内かを確認する
+    #     1: 各軸の値が未指定か、文字列の語彙内かを確認する（非文字列は語彙照合の前に拒否する）
     #     2: stylization_strength が有限の数値で範囲内か確認する
     #     3: 保持フラグが真偽値か確認する
     #   ]
@@ -103,7 +103,10 @@ class FaceStyleTarget:
     def __post_init__(self) -> None:
         for axis in AXIS_NAMES:
             value = getattr(self, axis)
-            if value is not None and value not in _AXIS_ALLOWED_VALUES[axis]:
+            if value is None:
+                continue
+            # 非文字列（list 等）は frozenset の照合で TypeError になるため、先に型を確認する
+            if not isinstance(value, str) or value not in _AXIS_ALLOWED_VALUES[axis]:
                 raise ValueError(f"{axis} の値が未知です: {value!r}")
         strength = self.stylization_strength
         if isinstance(strength, bool) or not isinstance(strength, (int, float)):

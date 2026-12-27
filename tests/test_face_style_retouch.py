@@ -426,5 +426,135 @@ class EvaluationContractTests(unittest.TestCase):
             )
 
 
+# {
+#   責務: [InputValidationTests: 不正な型・保持の外し方・範囲外の値・顔指定の不正を ValueError で拒否することを確認する]
+#   フィールド: [なし: unittestのcase状態は各testで作る]
+# }
+class InputValidationTests(unittest.TestCase):
+    # {
+    #   責務: [test_non_hashable_axis_value_is_value_error: 非文字列の軸値が TypeError でなく ValueError になることを確認する]
+    #   処理: [
+    #     1: 線の値に list を指定して目標を作る
+    #     2: ValueError になることを確認する
+    #   ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_non_hashable_axis_value_is_value_error(self) -> None:
+        with self.assertRaises(ValueError):
+            FaceStyleTarget(line_style=["thin_line"])  # type: ignore[arg-type]
+
+    # {
+    #   責務: [test_non_hashable_mode_and_selection_are_value_error: 非ハッシュのモード・選択方式・番号が ValueError になることを確認する]
+    #   処理: [
+    #     1: モードに list を渡すと ValueError になることを確認する
+    #     2: 選択方式に list を渡すと ValueError になることを確認する
+    #     3: 手動番号の要素に list を渡すと ValueError になることを確認する
+    #     4: 番号の容器に int を渡すと ValueError になることを確認する
+    #     5: target に FaceStyleTarget 以外を渡すと ValueError になることを確認する
+    #   ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_non_hashable_mode_and_selection_are_value_error(self) -> None:
+        target = FaceStyleTarget(line_style="thin_line")
+        with self.assertRaises(ValueError):
+            resolve_face_edit(target, [], FACE_SELECT_MAIN, (), (100,))  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            resolve_face_edit(target, EDIT_MODE_LINE_ONLY, [], (), (100,))  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            resolve_face_edit(target, EDIT_MODE_LINE_ONLY, FACE_SELECT_SELECTED, ([0],), (100, 200))
+        with self.assertRaises(ValueError):
+            resolve_face_edit(
+                target,
+                EDIT_MODE_LINE_ONLY,
+                FACE_SELECT_SELECTED,
+                0,  # type: ignore[arg-type]
+                (100, 200),
+            )
+        with self.assertRaises(ValueError):
+            resolve_face_edit(
+                "thin_line",  # type: ignore[arg-type]
+                EDIT_MODE_LINE_ONLY,
+                FACE_SELECT_MAIN,
+                (),
+                (100,),
+            )
+
+    # {
+    #   責務: [test_handoff_flags_false_are_rejected: 表情・顔向き・視線の保持を外す指定を拒否することを確認する]
+    #   処理: [
+    #     1: preserve_expression, preserve_pose, preserve_gaze のそれぞれを False にした目標を作る
+    #     2: 全体モードで解決すると ValueError になることを確認する
+    #   ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_handoff_flags_false_are_rejected(self) -> None:
+        for flag in ("preserve_expression", "preserve_pose", "preserve_gaze"):
+            with self.subTest(flag=flag):
+                target = FaceStyleTarget(shading_style="cel_shading", **{flag: False})
+                with self.assertRaises(ValueError):
+                    resolve_face_edit(target, EDIT_MODE_FULL, FACE_SELECT_MAIN, (), (100,))
+
+    # {
+    #   責務: [test_expand_box_rejects_bad_margin: 余白の範囲外・非有限・非数値を拒否することを確認する]
+    #   処理: [
+    #     1: 余白 -0.1 と 1.1 で ValueError になることを確認する
+    #     2: 余白 NaN と無限大で ValueError になることを確認する
+    #     3: 余白に真偽値と文字列を渡すと ValueError になることを確認する
+    #   ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_expand_box_rejects_bad_margin(self) -> None:
+        face = FaceBox(x=10, y=10, width=50, height=50)
+        for margin in (-0.1, 1.1, float("nan"), float("inf"), True, "0.1"):
+            with self.subTest(margin=margin):
+                with self.assertRaises(ValueError):
+                    expand_box(face, margin, 200, 200)  # type: ignore[arg-type]
+
+    # {
+    #   責務: [test_face_box_rejects_invalid_values: FaceBox の範囲外・型不正な座標と寸法を拒否することを確認する]
+    #   処理: [
+    #     1: 負の座標と0以下の寸法で ValueError になることを確認する
+    #     2: 浮動小数・真偽値の座標と寸法で ValueError になることを確認する
+    #   ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_face_box_rejects_invalid_values(self) -> None:
+        invalid_cases = (
+            {"x": -1, "y": 0, "width": 10, "height": 10},
+            {"x": 0, "y": -1, "width": 10, "height": 10},
+            {"x": 0, "y": 0, "width": 0, "height": 10},
+            {"x": 0, "y": 0, "width": 10, "height": -5},
+            {"x": 1.0, "y": 0, "width": 10, "height": 10},
+            {"x": 0, "y": 0, "width": True, "height": 10},
+        )
+        for case in invalid_cases:
+            with self.subTest(case=case):
+                with self.assertRaises(ValueError):
+                    FaceBox(**case)  # type: ignore[arg-type]
+
+    # {
+    #   責務: [test_all_rejects_manual_face_ids: 全顔の選択に手動番号を渡すと拒否することを確認する]
+    #   処理: [
+    #     1: 2人の顔で全顔の選択に番号 (0,) を渡すと ValueError になることを確認する
+    #   ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_all_rejects_manual_face_ids(self) -> None:
+        with self.assertRaises(ValueError):
+            resolve_face_edit(
+                FaceStyleTarget(era="retro_anime"),
+                EDIT_MODE_FULL,
+                FACE_SELECT_ALL,
+                (0,),
+                (10, 20),
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

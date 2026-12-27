@@ -71,10 +71,12 @@ class ResolvedFaceEdit:
 #   責務: [_resolve_face_indices: 顔の選択方式と顔面積から対象顔の番号を解決する]
 #   処理: [
 #     1: 顔面積が0件でなく、各要素が0以上の整数か検証する
-#     2: main / all は selected_face_ids が空であることを確認する
-#     3: selected は1人、selected_group は2人以上の一意な番号か確認する
-#     4: main は面積が最大の顔（同面積は番号が小さい方）を選ぶ
-#     5: 解決した番号を昇順のtupleで返す
+#     2: 選択方式が文字列で既知の値か検証する
+#     3: 手動番号の各要素が整数か検証する（集合化の前に行い、非ハッシュ値を TypeError にしない）
+#     4: main / all は selected_face_ids が空であることを確認する
+#     5: selected は1人、selected_group は2人以上の一意な番号か確認する
+#     6: main は面積が最大の顔（同面積は番号が小さい方）を選ぶ
+#     7: 解決した番号を昇順のtupleで返す
 #   ]
 #   引数: [
 #     selection: 顔の選択方式
@@ -92,8 +94,12 @@ def _resolve_face_indices(
     for area in face_areas:
         if isinstance(area, bool) or not isinstance(area, int) or area < 0:
             raise ValueError("顔面積は0以上の整数で指定してください")
-    if selection not in FACE_SELECTIONS:
+    if not isinstance(selection, str) or selection not in FACE_SELECTIONS:
         raise ValueError(f"未知の顔選択方式です: {selection!r}")
+    # 集合化や範囲照合の前に番号の型を確認する（list 等の非ハッシュ値を TypeError にしない）
+    for face_id in selected_face_ids:
+        if isinstance(face_id, bool) or not isinstance(face_id, int):
+            raise ValueError("selected_face_ids は整数で指定してください")
     count = len(face_areas)
     if selection in (FACE_SELECT_MAIN, FACE_SELECT_ALL):
         if selected_face_ids:
@@ -109,8 +115,6 @@ def _resolve_face_indices(
     if len(set(selected_face_ids)) != len(selected_face_ids):
         raise ValueError("selected_face_ids に重複があります")
     for face_id in selected_face_ids:
-        if isinstance(face_id, bool) or not isinstance(face_id, int):
-            raise ValueError("selected_face_ids は整数で指定してください")
         if not 0 <= face_id < count:
             raise ValueError(f"顔番号 {face_id} は範囲外です（顔の数 {count}）")
     return tuple(sorted(selected_face_ids))
@@ -119,7 +123,7 @@ def _resolve_face_indices(
 # {
 #   責務: [resolve_face_edit: モード・保持方針・変更軸・対象顔を検証し、編集範囲を決める]
 #   処理: [
-#     1: モードが既知の値か検証する
+#     1: 目標の型、モードの型と既知の値、番号・面積の容器型（tuple か list）を先に検証する
 #     2: 本人性・表情・顔向き・視線の保持が False でないか検証する
 #     3: 指定された変更軸が1つ以上あり、すべてモードで変更可能か検証する
 #     4: 変更軸と保持軸を AXIS_NAMES の順に分ける
@@ -143,8 +147,14 @@ def resolve_face_edit(
     selected_face_ids: tuple[int, ...],
     face_areas: tuple[int, ...],
 ) -> ResolvedFaceEdit:
-    if mode not in EDIT_MODES:
+    if not isinstance(target, FaceStyleTarget):
+        raise ValueError("target は FaceStyleTarget で指定してください")
+    if not isinstance(mode, str) or mode not in EDIT_MODES:
         raise ValueError(f"未知の編集モードです: {mode!r}")
+    if not isinstance(selected_face_ids, (tuple, list)):
+        raise ValueError("selected_face_ids は tuple か list で指定してください")
+    if not isinstance(face_areas, (tuple, list)):
+        raise ValueError("face_areas は tuple か list で指定してください")
     for flag in HANDOFF_ONLY_FLAGS:
         if not getattr(target, flag):
             raise ValueError(f"{flag}=False は別Retouch（#353 等）へ振り分けてください")

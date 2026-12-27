@@ -86,7 +86,7 @@ class FaceStyleScores:
 #   フィールド: [
 #     style_score: スタイル一致度（スタイル成功の単独指標）
 #     identity_expression_score: 本人性と表情の保持度の平均（保持の単独指標）
-#     total: FaceStyleScore の合成値
+#     total: FaceStyleEvaluation の合成値
 #     hard_rejected: hard reject されたか
 #     reject_reasons: hard reject の理由コードのtuple（REJECT_ の定数）
 #   ]

@@ -1,5 +1,7 @@
 """Tests for the PMX internal-data diagnosis (rig, weight, morph, physics)."""
 
+import copy
+import dataclasses
 import math
 import unittest
 
@@ -545,16 +547,102 @@ class PmxDiagnosticsTest(unittest.TestCase):
         self.assertEqual(report.by_category(Category.PHYSICS), ())
 
     # {
+    # {
     # 責務: [ test_input_model_is_not_modified: 診断が入力モデルを変更しないことを確認する ]
-    # 処理: [ 1: 入力モデルを作る, 2: 診断を実行する, 3: 検出結果を確認する ]
+    # 処理: [ 1: 問題を含む入力モデルを作り診断前の複製を取る, 2: 診断を実行して問題が検出されることを確認する, 3: 診断後の入力モデルが複製と一致することを確認する ]
     # 引数: [ self: テストケース ]
     # 戻り値: [ なし ]
     # }
     def test_input_model_is_not_modified(self) -> None:
-        model = _valid_model()
-        snapshot = _valid_model()
-        diagnose_pmx_model(model)
+        morphs = (PmxMorph("爆発", (PmxVertexOffset(0, (300.0, 0.0, 0.0)),)),)
+        model = _replace_model(_valid_model(), morphs=morphs)
+        snapshot = copy.deepcopy(model)
+        report = diagnose_pmx_model(model)
+        # 誤りを含む経路（エラー検出）も通ったことを確認し、そのうえで入力が変化していないことを見る
+        self.assertTrue(report.has_errors)
         self.assertEqual(model, snapshot)
+        self.assertEqual(model.morphs, snapshot.morphs)
+
+    # {
+    # 責務: [ test_huge_integer_values_are_reported_without_exception: 浮動小数点に変換できない巨大な整数が例外にならず不正として報告されることを確認する ]
+    # 処理: [ 1: 各項目に10の400乗の整数を入れた入力を作る, 2: 各入力で診断を実行する, 3: 期待する問題識別子が検出されることを確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_huge_integer_values_are_reported_without_exception(self) -> None:
+        huge = 10**400
+        base = _valid_model()
+        body = base.rigid_bodies[0]
+        joint = base.joints[0]
+        ik = base.iks[0]
+        cases = (
+            (
+                "ウェイト",
+                _replace_model(base, vertices=(PmxVertex((PmxWeight(1, huge),)),)),
+                "WEIGHT_VALUE_INVALID",
+            ),
+            (
+                "モーフ移動量",
+                _replace_model(
+                    base, morphs=(PmxMorph("巨大", (PmxVertexOffset(0, (10**200, 0.0, 0.0)),)),)
+                ),
+                "MORPH_OFFSET_EXPLOSION",
+            ),
+            (
+                "剛体の質量",
+                _replace_model(
+                    base, rigid_bodies=(dataclasses.replace(body, mass=huge), base.rigid_bodies[1])
+                ),
+                "PHYSICS_RIGID_MASS_INVALID",
+            ),
+            (
+                "剛体の摩擦",
+                _replace_model(
+                    base,
+                    rigid_bodies=(dataclasses.replace(body, friction=huge), base.rigid_bodies[1]),
+                ),
+                "PHYSICS_RIGID_FRICTION_INVALID",
+            ),
+            (
+                "剛体の減衰",
+                _replace_model(
+                    base,
+                    rigid_bodies=(
+                        dataclasses.replace(body, linear_damping=huge),
+                        base.rigid_bodies[1],
+                    ),
+                ),
+                "PHYSICS_RIGID_DAMPING_INVALID",
+            ),
+            (
+                "剛体の寸法",
+                _replace_model(
+                    base,
+                    rigid_bodies=(
+                        dataclasses.replace(body, size=(huge, 1.0, 1.0)),
+                        base.rigid_bodies[1],
+                    ),
+                ),
+                "PHYSICS_RIGID_SIZE_INVALID",
+            ),
+            (
+                "ジョイントのばね",
+                _replace_model(
+                    base, joints=(dataclasses.replace(joint, spring_position=(huge, 0.0, 0.0)),)
+                ),
+                "PHYSICS_JOINT_SPRING_INVALID",
+            ),
+            (
+                "IK角度制限",
+                _replace_model(base, iks=(dataclasses.replace(ik, angle_limit=huge),)),
+                "RIG_IK_ANGLE_LIMIT_INVALID",
+            ),
+        )
+        for label, model, code in cases:
+            with self.subTest(label=label):
+                report = diagnose_pmx_model(model)
+                self.assertIn(code, _codes(report))
+                self.assertTrue(report.has_errors)
 
     # {
     # 責務: [ test_finding_is_immutable: 問題データが不変で、既定値を持つことを確認する ]

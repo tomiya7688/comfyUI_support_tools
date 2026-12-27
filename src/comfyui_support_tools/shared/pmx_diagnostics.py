@@ -145,14 +145,18 @@ def _is_index(value: object, count: int) -> bool:
 
 # {
 # 責務: [ _is_finite_number: 値が有限の実数（boolでない）か判定する ]
-# 処理: [ 1: 数値型かを確認する, 2: 有限かを確認する ]
+# 処理: [ 1: 数値型かを確認する, 2: 有限かを確認する, 3: 浮動小数点に変換できない巨大な整数は非有限として扱う ]
 # 引数: [ value: 検査する値 ]
 # 戻り値: [ valid: 有限の実数ならtrue ]
 # }
 def _is_finite_number(value: object) -> bool:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
-    return math.isfinite(value)
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        # 浮動小数点の範囲を超える整数は有限の値として扱えないため、不正として報告させる
+        return False
 
 
 # {
@@ -530,7 +534,8 @@ def _diagnose_morphs(model: PmxModel, options: DiagnosisOptions) -> tuple[Findin
                     )
                 )
                 continue
-            magnitude = math.sqrt(sum(v * v for v in offset.offset))
+            # 整数のままだと巨大な値で平方根計算がOverflowErrorになるため、浮動小数点で計算する
+            magnitude = math.sqrt(sum(float(v) * float(v) for v in offset.offset))
             if magnitude > options.max_morph_offset:
                 findings.append(
                     _finding(

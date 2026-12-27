@@ -70,23 +70,27 @@ def _is_plain_int(value: object) -> bool:
 
 # {
 # 責務: [ _is_plain_number: 値がbool以外の有限な実数かを判定する ]
-# 処理: [ 1: int/floatかを確認する, 2: boolを除外する, 3: 有限値かを確認する ]
+# 処理: [ 1: int/floatかを確認する, 2: boolを除外する, 3: float変換できる範囲かを確認する（巨大な整数は範囲外として扱う）, 4: 有限値かを確認する ]
 # 引数: [ value: 判定する値 ]
 # 戻り値: [ bool: 有限な実数ならTrue ]
 # }
 def _is_plain_number(value: object) -> bool:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
-    return math.isfinite(value)
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        # float に変換できない巨大な整数は有限な実数として扱わない
+        return False
 
 
 # {
 # 責務: [ _validate_split_args: 区間分割の入力値を検証する ]
-# 処理: [ 1: 各入力値が有限な非負の数かを確認する, 2: 最小長が1以上の整数かを確認する, 3: 最大長が最小長の2倍以上の整数かを確認する, 4: 変化閾値が非負の有限値かを確認する ]
+# 処理: [ 1: 各入力値が有限な非負の数かを確認しながら累積和を求める, 2: 累積和が有限に収まるかを確認する, 3: 最小長が1以上の整数かを確認する, 4: 最大長が最小長の2倍以上の整数かを確認する, 5: 変化閾値が非負の有限値かを確認する ]
 # 引数: [ levels: フレームごとの非負の数値列, min_frames: 区間の最小フレーム数, max_frames: 区間の最大フレーム数, change_threshold: 区間境界とみなす変化量の下限 ]
 # 戻り値: [ なし ]
-# エラー: [ ValueError: 値が不正な場合 ]
-# 補足: [ max_framesを2×min_frames以上に限るのは、強制分割後の全区間が最小長を満たすための条件 ]
+# エラー: [ ValueError: 値が不正な場合、または累積和が有限な浮動小数点数の範囲を超える場合 ]
+# 補足: [ max_framesを2×min_frames以上に限るのは、強制分割後の全区間が最小長を満たすための条件。非負の値の累積和が有限なら、窓平均や区間平均の途中計算もすべて有限に収まる ]
 # }
 def _validate_split_args(
     levels: Sequence[float],
@@ -94,9 +98,13 @@ def _validate_split_args(
     max_frames: int,
     change_threshold: float,
 ) -> None:
+    total = 0.0
     for index, value in enumerate(levels):
         if not _is_plain_number(value) or value < 0:
             raise ValueError(f"levels[{index}]は有限な非負の数で指定してください: {value}")
+        total += float(value)
+    if not math.isfinite(total):
+        raise ValueError("levelsの累積和が有限な浮動小数点数の範囲を超えています")
     if not _is_plain_int(min_frames) or min_frames < 1:
         raise ValueError(f"min_framesは1以上の整数で指定してください: {min_frames}")
     if not _is_plain_int(max_frames) or max_frames < 2 * min_frames:

@@ -5,12 +5,14 @@ import unittest
 from itertools import pairwise
 
 from src.comfyui_support_tools.shared.camera_director_core import (
+    FACE_INTENSITY_THRESHOLD,
     FRAMING_CLOSE_UP,
     FRAMING_FACE,
     FRAMING_FULL_BODY,
     FRAMING_GROUP,
     FRAMING_MEDIUM,
     FRAMING_WIDE_STAGE,
+    LOW_INTENSITY_THRESHOLD,
     STYLE_BASE_FRAMING,
     STYLE_CALM,
     STYLE_CINEMATIC,
@@ -157,6 +159,28 @@ class SplitSectionsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     split_sections(levels, min_frames, max_frames, threshold)
 
+    # {
+    # 責務: [ test_huge_int_is_rejected_as_value_error: float変換できない巨大な整数がOverflowErrorではなくValueErrorになることを確認する ]
+    # 処理: [ 1: 巨大な整数の入力値で分割して ValueError を確認する, 2: 巨大な整数の変化閾値で分割して ValueError を確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_huge_int_is_rejected_as_value_error(self):
+        with self.assertRaises(ValueError):
+            split_sections([10**400] * 10, 2, 4, 0.0)
+        with self.assertRaises(ValueError):
+            split_sections([0.1] * 10, 2, 4, 10**400)
+
+    # {
+    # 責務: [ test_cumulative_overflow_is_rejected: 有限な入力でも累積和が有限に収まらない場合にValueErrorになることを確認する ]
+    # 処理: [ 1: 有限だが合計が浮動小数点数の範囲を超える入力で分割して ValueError を確認する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_cumulative_overflow_is_rejected(self):
+        with self.assertRaises(ValueError):
+            split_sections([1e308] * 4, 2, 4, 0.0)
+
 
 # {
 # 責務: [ DecideFramingTest: decide_framingの構図決定規則を確認する ]
@@ -225,8 +249,26 @@ class DecideFramingTest(unittest.TestCase):
         self.assertEqual(decide_framing(STYLE_DRAMATIC, 0.5, 1, False), FRAMING_CLOSE_UP)
 
     # {
+    # 責務: [ test_intensity_boundaries: 強度の境界値（0.3と0.8）の前後で構図が切り替わることを確認する ]
+    # 処理: [ 1: 重要な単独被写体で0.8と、その直前の値を判定する, 2: 重要でない近接構図で0.3と、その直前の値を判定する ]
+    # 引数: [ self: テストケース ]
+    # 戻り値: [ なし ]
+    # }
+    def test_intensity_boundaries(self):
+        below_face = math.nextafter(FACE_INTENSITY_THRESHOLD, 0)
+        self.assertEqual(
+            decide_framing(STYLE_IDOL, FACE_INTENSITY_THRESHOLD, 1, True), FRAMING_FACE
+        )
+        self.assertEqual(decide_framing(STYLE_IDOL, below_face, 1, True), FRAMING_CLOSE_UP)
+        below_low = math.nextafter(LOW_INTENSITY_THRESHOLD, 0)
+        self.assertEqual(
+            decide_framing(STYLE_DRAMATIC, LOW_INTENSITY_THRESHOLD, 1, False), FRAMING_CLOSE_UP
+        )
+        self.assertEqual(decide_framing(STYLE_DRAMATIC, below_low, 1, False), FRAMING_MEDIUM)
+
+    # {
     # 責務: [ test_invalid_arguments_are_rejected: 不正な引数が ValueError になることを確認する ]
-    # 処理: [ 1: 未知のスタイル、範囲外の強度、不正な人数、boolでない重要度を判定して例外を確認する ]
+    # 処理: [ 1: 未知のスタイル、範囲外の強度、不正な人数、boolでない重要度を判定して例外を確認する, 2: 巨大な整数の強度と閾値が ValueError になることを確認する ]
     # 引数: [ self: テストケース ]
     # 戻り値: [ なし ]
     # }
@@ -240,6 +282,7 @@ class DecideFramingTest(unittest.TestCase):
             (STYLE_CINEMATIC, 0.5, True, False),
             (STYLE_CUTE, 0.5, 1, 1),
             (STYLE_CUTE, 0.5, 1, None),
+            (STYLE_CUTE, 10**400, 1, False),
         ]
         for style, intensity, count, is_key in cases:
             with self.subTest(style=style, intensity=intensity, count=count, is_key=is_key):

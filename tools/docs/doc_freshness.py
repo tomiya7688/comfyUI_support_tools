@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import argparse
 import difflib
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
 
 
 # {
@@ -99,7 +99,9 @@ def compare_text(actual: str, expected: str) -> tuple[LineDifference, ...]:
 def check_freshness(name: str, actual: str, expected: str) -> FreshnessResult:
     differences = compare_text(actual, expected)
     if not differences:
-        return FreshnessResult(name=name, is_fresh=True, differences=(), summary=f"{name}: 最新です")
+        return FreshnessResult(
+            name=name, is_fresh=True, differences=(), summary=f"{name}: 最新です"
+        )
 
     first_line = differences[0].actual_line
     summary = (

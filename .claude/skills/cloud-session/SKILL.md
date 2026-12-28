@@ -54,3 +54,15 @@ Canonical rules live in `AGENTS.md` / `CLAUDE.md` / `/development-workflow`. Thi
 - "次" = proceed without confirmation to a sensible unit (tests pass, design doc updated, commit-ready).
 - When the context passes about 150k, summarise the goal, current state, evidence, and open items briefly, and move to a new session.
 - Before finishing, run `python tools/completion/completion_gate.py`.
+
+## 作業単位の検証（完了報告ごと）
+
+並列実装の完了報告を受けたら、手で確認せず次を1回実行する。
+
+```bash
+python tools/completion/unit_verify.py <ブランチ名>
+```
+
+- `VERIFIED`（終了コード0）のものだけ PR を作る。`NOT_VERIFIED` は失敗理由を見て、修正を implementer に依頼する。
+- 検証は一時的な作業ツリーで行い、現在の作業ツリーは変更しない。
+- 検査内容: 差分の行数、コミットへのモデル名混入、変更したテストの実行、quality_gate、completion_gate。

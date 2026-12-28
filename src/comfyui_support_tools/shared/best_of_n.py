@@ -278,9 +278,7 @@ def select_best_of_n(
 #     ValueError: top_n が不正、方式名が重複する、または要素が MethodResult でない場合
 #   ]
 # }
-def aggregate_ensemble(
-    method_results: Sequence[MethodResult], top_n: int
-) -> EnsembleResult:
+def aggregate_ensemble(method_results: Sequence[MethodResult], top_n: int) -> EnsembleResult:
     _require_top_n(top_n)
 
     seen_methods: set[str] = set()

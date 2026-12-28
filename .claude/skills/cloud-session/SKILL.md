@@ -61,3 +61,4 @@ Canonical rules live in `AGENTS.md` / `CLAUDE.md` / `/development-workflow`. Thi
 - 段階は、受け入れ条件が満たされるまで続けて実装する（「次」で段階を重ねる）。
 - 満たせない項目は、理由タグを付けて未達と明記する: `[blocked:GPU]`（GPU 実学習）、`[blocked:REAL_ENV]`（ComfyUI・A1111 等の実環境）、`[blocked:DECISION]`（ユーザーの判断）。理由タグ付きが残る時はクローズせず、PARTIAL と報告する。
 - 判定は `python tools/completion/issue_close_check.py <番号>` で行う。CLOSE_OK のときだけクローズする。
+- 作業対象は「受け入れ条件を満たしていない Issue」とする。着手中（PR・ブランチあり）を含み、未着手に限らない。既に PR がある Issue は、そのブランチに続きを積む。

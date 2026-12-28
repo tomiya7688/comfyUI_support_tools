@@ -145,9 +145,7 @@ class MergeTaggerOutputsTest(unittest.TestCase):
     def test_order_is_score_descending_then_name(self) -> None:
         output = _pairs([("solo", 0.5), ("smile", 0.9), ("1girl", 0.5)])
         result = merge_tagger_outputs([output])
-        self.assertEqual(
-            _as_pairs(result), [("smile", 0.9), ("1girl", 0.5), ("solo", 0.5)]
-        )
+        self.assertEqual(_as_pairs(result), [("smile", 0.9), ("1girl", 0.5), ("solo", 0.5)])
 
     # {
     #   責務: [test_result_independent_of_tagger_order: タガーの並び順を変えても統合結果が同じになることを確認する]

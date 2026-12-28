@@ -118,7 +118,9 @@ def _validate_synonyms(synonyms: Mapping[str, str] | None) -> dict[str, str]:
 #   エラー: [ValueError: 出力が文字列やScoredLabel単体、または要素が不正な場合]
 #   補足: [同じタガーが同じタグを複数回出しても、そのタガーの票は1票にする]
 # }
-def _best_per_tagger(output: Iterable[ScoredLabel], alias_map: Mapping[str, str]) -> dict[str, float]:
+def _best_per_tagger(
+    output: Iterable[ScoredLabel], alias_map: Mapping[str, str]
+) -> dict[str, float]:
     if isinstance(output, (str, bytes, ScoredLabel)):
         raise ValueError("タガーの出力はScoredLabelの列で指定してください")
     best: dict[str, float] = {}
@@ -179,8 +181,7 @@ def merge_tagger_outputs(
         for name, score in _best_per_tagger(output, alias_map).items():
             scores_by_tag.setdefault(name, []).append(score)
     merged = [
-        ScoredLabel(name, _aggregate(scores, method))
-        for name, scores in scores_by_tag.items()
+        ScoredLabel(name, _aggregate(scores, method)) for name, scores in scores_by_tag.items()
     ]
     kept = [label for label in merged if label.score >= limit]
     kept.sort(key=lambda label: (-label.score, label.name))

@@ -30,6 +30,7 @@
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Txt2GIF Anime（短尺ループアニメGIF）](txt2gif_anime/README.md) | [Txt2GIF Anime (short looping animated GIF)](en/txt2gif_anime/README.md) |
 | [Txt2GIF Anime フレーム計画（純粋ロジック）](txt2gif_anime/frame_plan.md) | [Txt2GIF Anime frame plan (pure logic)](en/txt2gif_anime/frame_plan.md) |
+| [キャラクターアニメーション（純粋ロジック）](character_animation/README.md) | [Character animation (pure logic)](en/character_animation/README.md) |
 | [Music to MMD Dance（楽曲からMMD振付）](music_dance/README.md) | [Music to MMD Dance (music to MMD choreography)](en/music_dance/README.md) |
 | [拍格子と振付セグメント列（純粋ロジック）](music_dance/timing_and_sequence.md) | [Beat grid and choreography segment sequence (pure logic)](en/music_dance/timing_and_sequence.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
@@ -78,6 +79,7 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Txt2GIF Anime（短尺ループアニメGIF）](txt2gif_anime/README.md) | [Txt2GIF Anime (short looping animated GIF)](en/txt2gif_anime/README.md) |
 | [Txt2GIF Anime フレーム計画（純粋ロジック）](txt2gif_anime/frame_plan.md) | [Txt2GIF Anime frame plan (pure logic)](en/txt2gif_anime/frame_plan.md) |
+| [キャラクターアニメーション（純粋ロジック）](character_animation/README.md) | [Character animation (pure logic)](en/character_animation/README.md) |
 | [Music to MMD Dance（楽曲からMMD振付）](music_dance/README.md) | [Music to MMD Dance (music to MMD choreography)](en/music_dance/README.md) |
 | [拍格子と振付セグメント列（純粋ロジック）](music_dance/timing_and_sequence.md) | [Beat grid and choreography segment sequence (pure logic)](en/music_dance/timing_and_sequence.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |

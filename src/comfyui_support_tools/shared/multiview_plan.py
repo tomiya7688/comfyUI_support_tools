@@ -233,7 +233,9 @@ def collect_view_warnings(
     for name in required_views:
         if name not in counts:
             warnings.append(
-                ViewWarning(WARNING_MISSING_REQUIRED, name, f"必要な視点 {name!r} が入力にありません")
+                ViewWarning(
+                    WARNING_MISSING_REQUIRED, name, f"必要な視点 {name!r} が入力にありません"
+                )
             )
 
     for record in views:

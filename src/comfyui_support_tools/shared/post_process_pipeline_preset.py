@@ -156,7 +156,7 @@ def preset_to_json(preset: Preset) -> str:
 #   引数: [text: 保存用のJSON文字列, registry: build_registry で作った処理登録簿]
 #   戻り値: [preset: 検証済みのプリセット]
 #   副作用: [なし]
-#   エラー: [PipelineValidationError: JSON不正、バージョン違い、キーの型違い、または段階列の検証失敗]
+#   エラー: [PipelineValidationError: JSON不正、バージョン違い（真偽値の版も含む）、キーの型違い、または段階列の検証失敗]
 # }
 def preset_from_json(text: str, registry: Mapping[str, ProcessorEntry]) -> Preset:
     try:
@@ -165,7 +165,9 @@ def preset_from_json(text: str, registry: Mapping[str, ProcessorEntry]) -> Prese
         raise PipelineValidationError(f"プリセットのJSONが読めません: {error}") from error
     if not isinstance(payload, dict):
         raise PipelineValidationError("プリセットはJSONオブジェクトである必要があります")
-    if payload.get("version") != PRESET_FORMAT_VERSION:
+    # Python では True == 1 のため、JSON の true が版1として通らないよう bool を先に拒否する
+    version = payload.get("version")
+    if isinstance(version, bool) or version != PRESET_FORMAT_VERSION:
         raise PipelineValidationError(
             f"未対応のプリセット形式のバージョンです: {payload.get('version')!r}"
         )

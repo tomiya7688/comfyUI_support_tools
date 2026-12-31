@@ -122,6 +122,19 @@ class PostProcessPipelineTest(unittest.TestCase):
                     preset_from_json(text, REGISTRY)
 
     # {
+    #   責務: [test_preset_from_json_rejects_bool_version: JSON の true が版1として通らないことを確認する]
+    #   処理: [1: 版が true のプリセットを拒否する, 2: 版が false のプリセットを拒否する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_preset_from_json_rejects_bool_version(self) -> None:
+        base = {"version": 1, "name": "p", "stages": [{"name": "upscale", "condition": "always"}]}
+        for version in (True, False):
+            with self.subTest(version=version):
+                with self.assertRaises(PipelineValidationError):
+                    preset_from_json(json.dumps({**base, "version": version}), REGISTRY)
+
+    # {
     #   責務: [test_resolve_preset_prefers_generation_then_function_then_default: 選択の優先順位を確認する]
     #   処理: [1: 生成ごとの指定が最優先されることを確認する, 2: 次に機能ごと、最後に既定が使われることを確認する, 3: 存在しない名前を拒否する]
     #   引数: []

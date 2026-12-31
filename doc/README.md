@@ -19,6 +19,10 @@
 
 | 日本語 | English |
 | --- | --- |
+| [共通設計（提案）](creative/foundation.md) | [foundation design (proposed)](en/creative/foundation.md) |
+| [画像・絵コンテ（提案）](creative/visual.md) | [visual design (proposed)](en/creative/visual.md) |
+| [小説（提案）](creative/novel.md) | [novel design (proposed)](en/creative/novel.md) |
+| [音楽（提案）](creative/audio.md) | [audio design (proposed)](en/creative/audio.md) |
 | [コーディング規約](コーディング規約.md) | [Coding Standards](coding-standards.md) |
 | [UPD + パーツ組み換え標準設計](architecture/upd_standard.md) | [UPD + Part Swap Standard Architecture](architecture/upd_standard.en.md) |
 | [成果物出力ポリシー](architecture/artifact_output.md) | [Artifact Output Policy](architecture/artifact_output.en.md) |
@@ -71,6 +75,10 @@ Project-owned README files and documentation are maintained in both Japanese and
 
 | Japanese | English |
 | --- | --- |
+| [共通設計（提案）](creative/foundation.md) | [foundation design (proposed)](en/creative/foundation.md) |
+| [画像・絵コンテ（提案）](creative/visual.md) | [visual design (proposed)](en/creative/visual.md) |
+| [小説（提案）](creative/novel.md) | [novel design (proposed)](en/creative/novel.md) |
+| [音楽（提案）](creative/audio.md) | [audio design (proposed)](en/creative/audio.md) |
 | [コーディング規約](コーディング規約.md) | [Coding Standards](coding-standards.md) |
 | [1回分の開発ワークフロー](ワークフロー/ワークフロー.md) | [One-cycle development workflow](ワークフロー/workflow.md) |
 | [Character Registry タグ取り込み](character_registry/tag_intake.md) | [Character Registry Tag Intake](character_registry/tag-intake.en.md) |

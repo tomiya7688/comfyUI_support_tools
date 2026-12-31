@@ -4,14 +4,16 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from src.comfyui_support_tools.shared.pixai_local_model import (
+from comfyui_support_tools.shared.pixai_local_model import (
     METADATA_FILE_NAME,
     MODEL_FILE_NAME,
     STATE_CHECKSUM_MISMATCH,
     STATE_INVALID_METADATA,
     STATE_MISSING_METADATA,
     STATE_MISSING_MODEL,
+    STATE_READ_ERROR,
     STATE_READY,
     PixaiLabel,
     PixaiModelMetadata,
@@ -20,7 +22,7 @@ from src.comfyui_support_tools.shared.pixai_local_model import (
     select_providers,
     sha256_of_file,
 )
-from src.comfyui_support_tools.shared.pixai_local_tagger import (
+from comfyui_support_tools.shared.pixai_local_tagger import (
     PixaiThresholds,
     normalize_probabilities,
     open_local_tagger,
@@ -214,6 +216,25 @@ class ModelStateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             model_dir = _write_model_dir(Path(tmp), b"model", _metadata_dict("0" * 64))
             self.assertEqual(inspect_model_dir(model_dir).state, STATE_CHECKSUM_MISMATCH)
+
+    # {
+    #   責務: [test_unreadable_model_is_read_error: モデルを読めない場合にSHA-256不一致と区別してread_errorになることを確認する]
+    #   処理: [sha256_of_fileを読込失敗に差し替え、read_errorと不一致と違う案内文を確認する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_unreadable_model_is_read_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model_dir = _write_model_dir(Path(tmp), b"model", _metadata_dict("0" * 64))
+            with patch(
+                "comfyui_support_tools.shared.pixai_local_model.sha256_of_file",
+                side_effect=OSError("permission denied"),
+            ):
+                status = inspect_model_dir(model_dir)
+            self.assertEqual(status.state, STATE_READ_ERROR)
+            self.assertFalse(status.is_ready())
+            self.assertNotIn("SHA-256", status.message)
+            self.assertNotIn("配置し直", status.message)
 
     # {
     #   責務: [test_ready_with_matching_checksum: 配置が揃いSHA-256も一致すればreadyになることを確認する]
@@ -443,7 +464,7 @@ class InterrogateTest(unittest.TestCase):
             from PIL import Image
         except ImportError:
             self.skipTest("Pillowが未導入のため画像前処理を確認できません")
-        from src.comfyui_support_tools.shared.pixai_local_tagger import PixaiLocalTagger
+        from comfyui_support_tools.shared.pixai_local_tagger import PixaiLocalTagger
 
         with tempfile.TemporaryDirectory() as tmp:
             image_path = Path(tmp) / "sample.png"

@@ -51,6 +51,7 @@ The model hash is computed by reading the file in chunks, so large files do not 
 | `missing_metadata` | `metadata.json` does not exist | Place the metadata |
 | `invalid_metadata` | Metadata format, keys, or values are invalid | Recreate the metadata |
 | `checksum_mismatch` | The model SHA-256 does not match the metadata | Place the model again |
+| `read_error` | The model file cannot be read (permissions, disk failure, etc.) | Check the permissions and location (re-placing is not needed) |
 
 Each state carries a Japanese explanation (`message`) for display.
 

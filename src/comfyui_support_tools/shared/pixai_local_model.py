@@ -32,6 +32,7 @@ STATE_MISSING_MODEL = "missing_model"
 STATE_MISSING_METADATA = "missing_metadata"
 STATE_INVALID_METADATA = "invalid_metadata"
 STATE_CHECKSUM_MISMATCH = "checksum_mismatch"
+STATE_READ_ERROR = "read_error"
 
 MAX_LABELS = 20000
 MAX_LABEL_CHARS = 256
@@ -42,7 +43,7 @@ _LAYOUTS = ("NHWC", "NCHW")
 # {
 #   責務: [LocalModelStatus: ローカルモデルの配置状態と表示用の説明を保持する]
 #   フィールド: [
-#     state: ready / missing_model / missing_metadata / invalid_metadata / checksum_mismatch のいずれか
+#     state: ready / missing_model / missing_metadata / invalid_metadata / checksum_mismatch / read_error のいずれか
 #     message: 利用者へ表示する日本語の説明
 #     model_path: 判定したモデルファイルのパス
 #     metadata: 読込済みのメタデータ（ready の時だけ設定される）
@@ -77,6 +78,7 @@ class LocalModelStatus:
             STATE_MISSING_METADATA,
             STATE_INVALID_METADATA,
             STATE_CHECKSUM_MISMATCH,
+            STATE_READ_ERROR,
         )
         if self.state not in known:
             raise ValueError("未知のローカルモデル状態です")
@@ -262,7 +264,7 @@ def sha256_of_file(path: Path) -> str:
 #     1: model.onnx の存在を確認し、無ければmissing_modelを返す
 #     2: metadata.json の存在を確認し、無ければmissing_metadataを返す
 #     3: JSONを読み込み、メタデータとして検証する（失敗はinvalid_metadata）
-#     4: sha256が指定されている場合はモデルファイルのハッシュを照合する
+#     4: sha256が指定されている場合はモデルファイルのハッシュを照合する（読込失敗はread_errorを返す）
 #     5: 全て合格ならreadyを返す
 #   ]
 #   引数: [model_dir: モデルファイルを置くディレクトリ、verify_checksum: SHA-256照合を行うか（既定True）]
@@ -298,7 +300,9 @@ def inspect_model_dir(model_dir: Path, verify_checksum: bool = True) -> LocalMod
             actual = sha256_of_file(model_path)
         except OSError as exc:
             return LocalModelStatus(
-                STATE_CHECKSUM_MISMATCH, f"モデルを読み込めません: {exc}", model_path
+                STATE_READ_ERROR,
+                f"モデルを読み込めません: {exc}。ファイルの権限と配置先を確認してください",
+                model_path,
             )
         if actual != metadata.sha256:
             return LocalModelStatus(

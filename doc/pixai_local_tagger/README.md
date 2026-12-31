@@ -45,6 +45,7 @@ GUI は ONNX Runtime を直接触らない。依存は `list_available_providers
 | `missing_metadata` | `metadata.json` が無い | メタデータを配置する |
 | `invalid_metadata` | メタデータの形式・項目・値が不正 | メタデータを作り直す |
 | `checksum_mismatch` | モデルの SHA-256 がメタデータと一致しない | モデルを配置し直す |
+| `read_error` | モデルファイルを読み込めない（権限・ディスク障害など） | 権限と配置先を確認する（配置し直しではない） |
 
 各状態には日本語の説明（`message`）を付けます。
 

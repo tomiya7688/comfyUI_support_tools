@@ -4,7 +4,7 @@
 
 ## Summary
 
-This is the design page for a feature that changes only the face region of an existing image: line, shading, medium, era, and detail density. The goal is to keep expression, identity, head pose, gaze, hair, clothing, and background. This page covers **stage 1 of Issue #384 (pure logic that uses no image, model, or GUI)**, which is implemented. Face detection, mask generation, backend calls, and GUI are left for later stages. The Japanese page is canonical.
+This is the design page for a feature that changes only the face region of an existing image: line, shading, medium, era, and detail density. The goal is to keep expression, identity, head pose, gaze, hair, clothing, and background. This page covers **stages 1 and 2 of Issue #384 (pure logic that uses no image, model, or GUI)**, which are implemented. Face detection, mask generation, backend calls, and GUI are left for later stages. The Japanese page is canonical.
 
 ## Stage 1 scope (implemented)
 
@@ -92,6 +92,38 @@ The thresholds are provisional. Calibration on real images is not confirmed.
 - Verification with real images and models (not confirmed).
 
 Of the acceptance items in Issue #384, stage 1 covers only expressing these as contract data: the preservation policy (identity, expression, head pose, and gaze are not changed), the edit modes (line only, shading only, or full style), and the evaluation contract that reports style success and preservation separately. Achieving them on real images is not confirmed.
+
+## Stage 2 scope (implemented)
+
+Stage 2 adds only deterministic computation on top of the stage 1 contract. Face detection, masks, and model calls are not included.
+
+| Item | Implementation |
+| --- | --- |
+| Instruction assembly and consistency check against preserved items | `shared/face_style_retouch/instruction_plan.py` |
+| Quality-tier candidate plan (Fast / Standard / Quality / Overnight) and local repair route per failure reason | `shared/face_style_retouch/candidate_plan.py` |
+| Normalization of multi-face scope and target sharing check | `shared/face_style_retouch/batch_scope.py` |
+| Unit tests | `tests/test_face_style_retouch_stage2.py` |
+
+- The instruction lists each changed axis as `line: thin line` and states the items to keep (identity, expression, head pose, gaze, hair, palette). The same input always produces the same text.
+- `verify_face_style_instruction` returns a tuple of violation codes; an empty tuple means consistent. Codes are `axis_missing:<axis>`, `axis_unexpected:<axis>`, `axis_value_mismatch:<axis>`, `keep_missing:<item>`, `text_missing_keep:<item>`, and `keep_violation:<item>`. An instruction that asks to change identity, expression, pose, or gaze is a `keep_violation`.
+- Provisional tier values: Fast uses 1 backend, 1 candidate, and no repair. Standard uses 3 candidates, Top-K 1, and 1 repair round. Quality uses 2 backends, 8 candidates, Top-K 2, and 2 repair rounds. Overnight uses 3 backends, 12 candidates, Top-K 3, and 3 repair rounds, with reference and no-reference variants and global re-ranking.
+- `route_local_repair` returns a route name for `identity_drift`, `expression_drift`, `hair_changed`, `boundary_seam`, `skin_tone_mismatch`, or `style_too_weak`. Each route repairs only the face region.
+- A target is shareable only when the edit mode and the whole style target (including preservation flags and strength) match.
+
+### Decisions made in stage 2 (and why)
+
+- The instruction text is in English, because the natural-language examples in the Issue are in English and this matches the backend instruction vocabulary (a reversible choice).
+- Candidate counts, Top-K, and repair rounds are provisional values derived from the Issue wording. They will be re-decided on real images.
+- The failure reasons and repair routes copy the "Local repair" table in the Issue.
+- Parsing free-form natural-language instructions is not included. Externally made instructions are checked with the verification function.
+
+### Out of scope for stage 2
+
+- Face detection, face parsing, masks, and boundary blending.
+- Connection to #64 Style Analyzer and style extraction from reference images.
+- Real backend calls, candidate generation and evaluation runs, and local repair execution.
+- Result and metadata schema (FaceStyleRetouchResult), and UI.
+- Verification on real images and models (not confirmed).
 
 ## Related
 

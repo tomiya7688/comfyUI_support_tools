@@ -22,7 +22,7 @@
 ## 要求の扱い
 
 - 参考画像は1枚以上8枚以下。先頭を正準画像とみなし、1枚だけでも開始できます。
-- モードは `precision_idle`、`expression`、`pose_full_body`、`prompt_view` のいずれかです。小さな動きと表情は精密系の能力を要求し、全身の動きは全身モーションの能力を要求します。
+- モードは `precision_idle`、`expression`、`pose_full_body`、`prompt_view` のいずれかです。小さな動き（`precision_idle`）は精密な小動作の能力（`precision_small_motion`）、表情（`expression`）は表情の能力（`face_expression`）、全身の動き（`pose_full_body`）は全身モーションの能力（`full_body_motion`）、プロンプトによる視点（`prompt_view`）は `prompt_view` の能力を要求します。
 - backend は名前で登録し、能力で選びます。呼び出し側は backend の種類を知らずに済みます。利用不可（health が unavailable）の backend へは振り分けません。
 
 ## 評価と再生成

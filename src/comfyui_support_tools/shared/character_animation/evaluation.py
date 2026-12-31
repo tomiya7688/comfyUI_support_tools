@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+import numbers
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -90,11 +91,14 @@ def fixed_region_pixel_drift(
 #     b: 特徴ベクトル（フレーム側）
 #   ]
 #   戻り値: [コサイン距離（0 が同一方向、2 が反対方向）]
-#   エラー: [ValueError: 長さ不一致、空、非有限値、ゼロベクトルの場合]
+#   エラー: [ValueError: 長さ不一致、空、非数値、非有限値、ゼロベクトルの場合]
 # }
 def cosine_distance(a: Sequence[float], b: Sequence[float]) -> float:
     if len(a) != len(b) or not a:
         raise ValueError("特徴ベクトルの長さが一致しないか、空です")
+    # 非数値（文字列・None など）は math.isfinite が TypeError を投げるため、先に ValueError にする
+    if any(not isinstance(v, numbers.Real) for v in list(a) + list(b)):
+        raise ValueError("特徴ベクトルは数値で指定してください")
     if any(not math.isfinite(v) for v in list(a) + list(b)):
         raise ValueError("特徴ベクトルは有限な数値で指定してください")
     dot = sum(x * y for x, y in zip(a, b, strict=True))

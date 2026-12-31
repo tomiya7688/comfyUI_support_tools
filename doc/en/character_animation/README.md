@@ -22,7 +22,7 @@ This is the parent page for generating animation that keeps the identity and fix
 ## Request handling
 
 - Reference images: 1 to 8. The first image is the canonical image, and a single image is enough to start.
-- Modes: `precision_idle`, `expression`, `pose_full_body`, `prompt_view`. Small motion and expression require precision capabilities; full-body motion requires the full-body capability.
+- Modes: `precision_idle`, `expression`, `pose_full_body`, `prompt_view`. Small motion (`precision_idle`) requires the precision small-motion capability (`precision_small_motion`), expression (`expression`) requires the face-expression capability (`face_expression`), full-body motion (`pose_full_body`) requires the full-body capability (`full_body_motion`), and prompt view (`prompt_view`) requires the `prompt_view` capability.
 - Backends are registered by name and selected by capability, so callers do not need to know the backend type. Backends whose health is `unavailable` are never dispatched to.
 
 ## Evaluation and retry

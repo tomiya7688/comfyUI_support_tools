@@ -293,9 +293,23 @@ class CharacterAnimationCoreTests(unittest.TestCase):
             cosine_distance([0.0, 0.0], [1.0, 0.0])
 
     # {
+    #   責務: [test_cosine_distance_rejects_non_numeric_with_value_error: 非数値の要素が TypeError ではなく ValueError になることを確認する]
+    #   処理: [
+    #     1: 文字列や None を含むベクトルを渡し、ValueError が上がることを確認する
+    #   ]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_cosine_distance_rejects_non_numeric_with_value_error(self) -> None:
+        with self.assertRaises(ValueError):
+            cosine_distance([1.0, "a"], [1.0, 0.0])
+        with self.assertRaises(ValueError):
+            cosine_distance([1.0, 0.0], [None, 1.0])
+
+    # {
     #   責務: [test_evaluate_frame_detects_identity_and_pixel_drift: 部位別の同一性ずれと固定領域の画素ずれで hard reject することを確認する]
     #   処理: [
-    #     1: 画素もの同一性も閾値内なら hard reject にならないことを確認する
+    #     1: 画素も同一性も閾値内なら hard reject にならないことを確認する
     #     2: 髪だけが大きくずれたら髪が drifted_parts に入り hard reject になることを確認する
     #     3: 固定領域の画素が大きく変わったら画素ずれの理由が付くことを確認する
     #   ]

@@ -54,3 +54,12 @@ Canonical rules live in `AGENTS.md` / `CLAUDE.md` / `/development-workflow`. Thi
 - "次" = proceed without confirmation to a sensible unit (tests pass, design doc updated, commit-ready).
 - When the context passes about 150k, summarise the goal, current state, evidence, and open items briefly, and move to a new session.
 - Before finishing, run `python tools/completion/completion_gate.py`.
+
+## 効率化の規則（2026-12-31 追加）
+
+- **未マージの滞留を先に減らす:** 開いている PR が 100 件を超えたら、新しい PR を作る前に、CI 成功の PR を先に処理する。
+- **段階は1つの PR にまとめる:** 同じ Issue の段階は、同じブランチに積み、Issue を閉じる時に1 PR にまとめる。段階ごとに PR を作らない。
+- **設計書は実装と同じ PR:** 設計書（doc/ と doc/en/）を後から追加しない。実装と同時に作る。
+- **マージ手順:** CI 成功（quality・validate-pr・build-windows）、読み取り専用の reviewer（haiku）で指摘 0 件、pr_safety、head を 40 桁で固定して squash。1 PR 1 回の呼び出し。
+- **既存の手順が非効率なら、その都度このファイルを直す。** 変更は同じ PR で記録する。
+

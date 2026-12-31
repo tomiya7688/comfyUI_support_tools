@@ -113,6 +113,7 @@ Unit tests confirm the behavior of the pure functions. They do not confirm the q
 ### 10. Unfinished items (kept as not confirmed)
 
 - Tuning by real training: adjusting learning rate, epochs, and thresholds needs real training on a GPU. Not confirmed until a GPU environment is available. Real training runs through the reserved local queue.
+- Threshold verification on real data: whether the adopted thresholds (0.8, 0.7, 0.8, 0.2) and the information ratio 0.5 are valid on real data is not confirmed. Real-data verification is needed.
 - Runs on real data: analysis and strategy decisions on real image sets are not confirmed until checked in a real environment.
 - Generation checks in ComfyUI and A1111: checking candidate evaluation for pseudo expansion and training results needs a real environment (ComfyUI and A1111).
 - GUI display range: which items appear in the GUI is undecided. It depends on the split with #280 and is pending a decision.

@@ -265,18 +265,74 @@ def profile_to_json(profile: TrainingProfile) -> str:
     return json.dumps(asdict(profile), ensure_ascii=False, sort_keys=True, indent=2)
 
 
+# 項目ごとに許可する値の型。bool は int の一種だが、int 項目には通さない。float 項目は整数も許可する（値は変換しない）
+_PROFILE_FIELD_TYPES: Mapping[str, tuple[type, ...]] = MappingProxyType(
+    {
+        "strategy": (str,),
+        "target_type": (str,),
+        "model_family": (str,),
+        "learning_rate": (float, int),
+        "epochs": (int,),
+        "repeats": (int,),
+        "rank": (int,),
+        "alpha": (int,),
+        "optimizer": (str,),
+        "scheduler": (str,),
+        "batch_strategy": (str,),
+        "regularization_strength": (str,),
+        "caption_dropout": (float, int),
+        "tag_shuffle": (bool,),
+        "augmentation_policy": (str,),
+        "validation_interval": (int,),
+        "checkpoint_interval": (int,),
+        "early_stop_patience": (int,),
+        "synthetic_expansion": (bool,),
+        "text_encoder_training": (bool,),
+        "resolution": (int,),
+        "caption_format": (str,),
+    }
+)
+
+
+# {
+#   責務: [
+#     _check_profile_types: 項目ごとの値の型が学習プロファイルの定義と合うか確認する
+#   ]
+#   処理: [
+#     1: 項目ごとに値の型を _PROFILE_FIELD_TYPES と照合する,
+#     2: bool を int 項目に通さないようにする, 3: 不一致の項目名をまとめて ValueError にする
+#   ]
+#   引数: [ data: 項目名から値への辞書（項目名は揃っている前提） ]
+#   戻り値: [ なし ]
+#   副作用: [ なし ]
+#   エラー: [ ValueError: 型が一致しない項目が1つでもある場合 ]
+#   補足: [ 値の範囲や選択肢（戦略名など）は検査しない ]
+# }
+def _check_profile_types(data: Mapping[str, Any]) -> None:
+    mismatched: list[str] = []
+    for name, allowed in _PROFILE_FIELD_TYPES.items():
+        value = data[name]
+        if isinstance(value, bool) and bool not in allowed:
+            mismatched.append(name)
+        elif not isinstance(value, allowed):
+            mismatched.append(name)
+    if mismatched:
+        raise ValueError(f"項目の型が不正です: {', '.join(mismatched)}")
+
+
 # {
 #   責務: [
 #     profile_from_json: 保存用のJSON文字列から学習プロファイルを復元する
 #   ]
 #   処理: [
 #     1: JSONを辞書にする, 2: 項目名が過不足なく揃っていることを確認する,
-#     3: 項目ごとに値を渡して TrainingProfile を作る
+#     3: 項目ごとの値の型を確認する, 4: 項目ごとに値を渡して TrainingProfile を作る
 #   ]
 #   引数: [ text: profile_to_json が作ったJSON文字列 ]
 #   戻り値: [ TrainingProfile: 復元したプロファイル ]
 #   副作用: [ なし ]
 #   エラー: [ ValueError: JSONでない、項目が揃っていない、または型が不正な場合 ]
+#   補足: [ 型のみ検査する。値の範囲や選択肢（戦略名など）は検査しない ]
 # }
 def profile_from_json(text: str) -> TrainingProfile:
     try:
@@ -290,4 +346,5 @@ def profile_from_json(text: str) -> TrainingProfile:
         missing = sorted(expected - set(data))
         extra = sorted(set(data) - expected)
         raise ValueError(f"項目が一致しません: 不足={missing}, 余分={extra}")
+    _check_profile_types(data)
     return TrainingProfile(**data)

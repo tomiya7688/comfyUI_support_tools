@@ -1,5 +1,6 @@
 """Strategy Resolver・学習プロファイル・Auto/Manual/Advanced の計画組み立てを確認するテスト。"""
 
+import json
 import random
 import unittest
 
@@ -163,6 +164,29 @@ class StrategyResolverTest(unittest.TestCase):
             profile_from_json("{}")
         with self.assertRaises(ValueError):
             profile_from_json("not json")
+
+    # {
+    #   責務: [ test_profile_json_rejects_wrong_types: 型が合わない項目を含むJSONを拒否することを確認する ]
+    #   処理: [
+    #     1: resolution を文字列にしたJSONを拒否することを確認する,
+    #     2: int 項目に bool を入れたJSONを拒否することを確認する,
+    #     3: float 項目に整数を入れたJSONは受け付けることを確認する
+    #   ]
+    #   引数: [ なし ]
+    #   戻り値: [ なし ]
+    #   副作用: [ なし ]
+    # }
+    def test_profile_json_rejects_wrong_types(self) -> None:
+        profile = resolve_training_profile("standard", "character", "sdxl")
+        base = json.loads(profile_to_json(profile))
+        string_resolution = {**base, "resolution": "512"}
+        with self.assertRaises(ValueError):
+            profile_from_json(json.dumps(string_resolution))
+        bool_epochs = {**base, "epochs": True}
+        with self.assertRaises(ValueError):
+            profile_from_json(json.dumps(bool_epochs))
+        int_learning_rate = {**base, "learning_rate": 1}
+        self.assertEqual(profile_from_json(json.dumps(int_learning_rate)).learning_rate, 1)
 
     # {
     #   責務: [ test_plan_modes_and_expansion: Auto/Manual/Advanced の切替と擬似拡張の既定を確認する ]

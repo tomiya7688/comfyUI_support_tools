@@ -6,6 +6,8 @@
 
 As Stage 1 of MMD Camera Director (Issue #380), this provides pure logic that takes only numeric data as input. It covers splitting per-frame motion strength into sections, and deciding one framing for a section from its strength, subject count, key flag, and a camera style. VMD export, music analysis, real model rendering and verification, and the DanceStyleCam adapter belong to later stages. They are not confirmed in this stage.
 
+Stage 2 adds pure calculations for camera distance, frame-fit checks, and time allocation in seconds, using only numbers (see below).
+
 ## Scope
 
 | Item | Status in this stage |
@@ -38,12 +40,22 @@ As Stage 1 of MMD Camera Director (Issue #380), this provides pure logic that ta
   5. Otherwise return the base framing.
 - Framing kinds are `full_body`, `medium`, `close_up`, `face`, `group`, and `wide_stage`.
 
+## Stage 2: Camera Distance, Frame Fit, and Time Allocation (Pure Calculation)
+
+- The scope is only the deterministic calculations in `shared/camera_director_geometry.py`. VMD export, music analysis, and checks on a real model are not included.
+- The visible height (`visible_height`) is `2 × distance × tan(vertical FOV in degrees / 2)`.
+- The per-framing coefficients (`FRAMING_COVERAGE`) are the ratio of visible height to subject height, and are design values (full_body 1.2, medium 0.7, close_up 0.4, face 0.2, group 1.5, wide_stage 2.5). Their validity on real models is not confirmed.
+- `camera_distance_for_framing` inverts the coefficient to get the distance that gives the framing's visible height. `plan_section_distances` applies it per section, matching the framing list.
+- `framing_fits` checks whether the visible height at a given distance is at least the required height. It detects a camera that is too close and pushes the subject out of frame. A camera that is too far is not rejected, so the framing size is not verified.
+- `allocate_section_timing` converts frame-based sections to seconds using fps and attaches each section's length. It requires sections to cover 0 to the total length without gaps or overlaps, and raises `ValueError` otherwise.
+
 ## Tests
 
 - `tests/test_camera_director_core.py`: section coverage, minimum and maximum length, step detection, determinism, empty input, invalid arguments, and framing rules for each style.
+- `tests/test_camera_director_geometry.py`: visible height, per-framing camera distance, frame fit, time allocation in seconds, per-section distances, and invalid arguments.
 
 ## Later stages
 
-- Stage 2: VMD export and connection of music analysis inputs.
-- Stage 3: visibility/clipping checks, section reroll, and preview.
+- Stage 3: VMD export and connection of music analysis inputs.
+- Stage 4: checks of frame retention and clipping on a real model, section reroll, and preview.
 - None of these is confirmed in this stage.

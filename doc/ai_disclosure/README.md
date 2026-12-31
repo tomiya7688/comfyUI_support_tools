@@ -6,6 +6,8 @@
 
 Issue #386 の第1段階として、AI生成の記録（生成ツール名、モデル名、生成日時、opt-in状態）から、開示用 sidecar JSON の内容を決定的に作る純粋関数とデータ型を提供します。opt-in が無効なら sidecar は作りません。C2PA の署名・画像への埋め込み・ファイル書き出しは後続段階で扱います。この機能は EU 法への準拠を保証するものではなく、技術的な開示メタデータの作成を補助するものです。
 
+第2段階では、既存の sidecar が生成情報と整合するかを判定する純粋関数を追加しました（後述の「第2段階」）。
+
 ## 対象と範囲
 
 | 項目 | 本段階の扱い |
@@ -40,10 +42,41 @@ Issue #386 の第1段階として、AI生成の記録（生成ツール名、モ
 
 ## テスト
 
+- `tests/test_ai_disclosure_check.py`（第2段階）: opt-out/opt-in の判定、JSON 形状の不整合、フィールドの過不足・型を含む値の不一致、報告の固定順、同じ入力で同じ結果、不正な生成情報の拒否。
 - `tests/test_ai_disclosure_sidecar.py`: opt-out で出力なし（検証も行わない）、opt-in の各フィールド、JST から UTC への変換、モデル名の省略、不正な型・空値・タイムゾーン無しの拒否、パスらしい値の拒否、個人情報語・余分なキーが無いこと、同じ入力で同じ結果。
+
+## 第2段階: sidecar の整合検証（純粋関数）
+
+第2段階では、既に作られた sidecar の JSON 文字列が、生成情報から決まる期待値と整合するかを判定する純粋関数 `verify_disclosure_sidecar`（`shared/ai_disclosure_check.py`）を追加します。ファイル・ネットワーク・署名は扱わず、同じ入力には常に同じ結果を返します。判定結果は技術的な整合の結果であり、法令への準拠を意味しません。
+
+| 項目 | 本段階の扱い |
+| --- | --- |
+| opt-out 時の判定 | 実装済み。sidecar が無いことを正しい状態とし、あれば不整合 |
+| opt-in 時の判定 | 実装済み。sidecar が無ければ不整合 |
+| JSON 形状の判定 | 実装済み。JSON 解析失敗・オブジェクト以外・キーの重複を不整合 |
+| フィールドの過不足・値の一致 | 実装済み。不足・余分なキー、型も含む値の不一致を報告 |
+| 署名・manifest の検証、ファイル読込 | 範囲外（後続段階） |
+
+- 入力: `AiGenerationInfo` と、検証する sidecar の JSON 文字列（無い場合は `None`）。
+- 出力 `SidecarCheckResult`（不変）: `ok`（不整合が無いか）と `issues`（`SidecarCheckIssue` の列、検証順で固定）。
+- `SidecarCheckIssue` は `code`（固定コード）と `field`（フィールド名。対象が無い場合は空文字）だけを持ちます。期待値や実値は報告に含めないため、個人情報や長い値が出力されません。
+- 型の扱い: JSON の `true` と整数の `1` は一致しないものとして扱います（`schema_version` などの型を厳密に比べる）。
+- 生成情報が `build_disclosure_sidecar` の規則に反する場合は、判定の前に `ValueError` を伝えます。
+
+| 不整合のコード | 意味 |
+| --- | --- |
+| `unexpected_sidecar` | opt-out なのに sidecar がある |
+| `missing_sidecar` | opt-in なのに sidecar が無い |
+| `invalid_json` | JSON として読めない |
+| `duplicate_key` | 同じキーが複数ある |
+| `not_object` | JSON がオブジェクトではない |
+| `missing_field` | 必須フィールドが無い |
+| `extra_field` | 期待しないフィールドがある |
+| `mismatch` | フィールドの値（型を含む）が生成情報と一致しない |
 
 ## 後続段階
 
-- C2PA Content Credentials の manifest 作成と署名、画像への埋め込み。
+- C2PA Content Credentials の manifest 作成と署名、画像への埋め込み、manifest の検証。
 - sidecar のファイル書き出しと、既存 provenance の入力からの引き継ぎ。
 - 法改正や標準更新に合わせた値の vocabulary は adapter 側で管理する（本段階では固定埋め込みしない）。
+- 既存 provenance を入力とした整合判定（既存項目との照合）。

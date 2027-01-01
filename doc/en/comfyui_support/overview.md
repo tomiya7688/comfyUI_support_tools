@@ -160,6 +160,13 @@ Summary: Generation parameters are handled in this order: specification (Paramet
 - **Namespace rule**: backend-specific parameter names start with `namespace + "."` (for example, `vendor.`). Shared names that need no namespace are declared in `core_names` and do not get this prefix. A name that is not registered, or a non-core name outside the namespace, raises `ValueError`.
 - At present, the code does not fix a single list of core names shared by all backends. Each `BackendBinding` declares its own core names.
 
+#### Schema-driven spec registration from data
+
+- `parameter_schema.py` builds specs from data (mappings). `build_spec` converts one item, and `registry_from_data` converts a list into a `ParameterRegistry`.
+- The kinds, their required fields, and their builders come from a `SpecKind` table (the default is `DEFAULT_SPEC_KINDS`: `fixed`, `number_range`, `integer_range`, `candidate`, `choice`). To add a kind, the caller passes a new table with one more entry. The core validation and conversion logic does not change.
+- Validation: a spec item must be a mapping, `name` must be a non-empty string, `kind` must be a kind in the table, and missing or unknown fields are rejected. Candidates and choices accept only a list or tuple (this prevents a string from being split). Value consistency (ranges, defaults, duplicates) is left to each `ParameterSpec`. Every violation raises `ValueError`.
+- Registration uses `ParameterRegistry.register`, so duplicate names are rejected. The output of the existing `resolve()` and the behavior of the existing spec classes are unchanged.
+
 #### ResolvedParameterSet
 
 - Each entry is a `ParameterValue` with `value`, `kind`, and `source`. `value` must be JSON-compatible, and tuples are converted to lists when saved.
@@ -175,7 +182,10 @@ Summary: Generation parameters are handled in this order: specification (Paramet
 #### Not implemented yet
 
 - Binding to the UI (the GUI settings contract) and to the preset schema (the `bindings` of a workflow sidecar) is not implemented.
-- `seed` and `scheduler` are not yet registered as official core parameters.
+- `seed` and `scheduler` are not yet registered as official core parameters. The data registration mechanism exists, but the standard registry has not been extended with them yet.
+- The UI must build its input fields from the same spec data (not implemented).
+- Migration of legacy #8 presets through the spec data path is not connected yet (legacy preset migration).
+- Writing resolved values to the Run Manifest is limited to the existing `to_manifest_settings`. Wiring that writes resolved values from the generation flow is not implemented.
 - The output of the existing `resolve()` is unchanged. Only the new `resolve_set()` was added, and the public output of existing code stays as before.
 
 ## Flow

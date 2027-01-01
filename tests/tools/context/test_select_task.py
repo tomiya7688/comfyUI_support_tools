@@ -8,10 +8,26 @@ from tools.context import select_task
 from tools.security.check_python_ca import AFFECTED_CERTIFICATES
 
 
+# {
+# 責務: [ SelectTaskTests: タスク選択の優先度、番号順、ロードマップ除外、受け入れ条件の圧縮を検証する ]
+# フィールド: [ ]
+# }
 class SelectTaskTests(unittest.TestCase):
+    # {
+    # 責務: [ issue: テスト用の Issue 情報を組み立てる ]
+    # 処理: [ 1: 番号、タイトル、本文を設定する, 2: Issue 情報を返す ]
+    # 引数: [ number: Issue 番号, title: タイトル, body: 本文 ]
+    # 戻り値: [ issue: 組み立てた Issue 情報 ]
+    # }
     def issue(self, number: int, title: str, body: str = ""):
         return select_task.Issue(number, title, body, f"https://example.invalid/{number}")
 
+    # {
+    # 責務: [ test_p0_wins_over_lower_priority: P0 の Issue が低い優先度より先に選ばれることを確認する ]
+    # 処理: [ 1: 優先度の異なる Issue を並べる, 2: 選択を実行する, 3: P0 が選ばれることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_p0_wins_over_lower_priority(self):
         issues = [
             self.issue(2, "[P1] Later"),
@@ -19,6 +35,12 @@ class SelectTaskTests(unittest.TestCase):
         ]
         self.assertEqual(select_task.select_issue(issues).number, 8)
 
+    # {
+    # 責務: [ test_oldest_number_wins_with_same_priority: 同じ優先度なら番号の古い Issue が選ばれることを確認する ]
+    # 処理: [ 1: 同じ優先度の Issue を並べる, 2: 選択を実行する, 3: 番号の古い Issue が選ばれることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_oldest_number_wins_with_same_priority(self):
         issues = [
             self.issue(9, "[P0] Newer"),
@@ -26,6 +48,12 @@ class SelectTaskTests(unittest.TestCase):
         ]
         self.assertEqual(select_task.select_issue(issues).number, 4)
 
+    # {
+    # 責務: [ test_roadmap_is_skipped: ロードマップの Issue が選択から除外されることを確認する ]
+    # 処理: [ 1: ロードマップの Issue を含める, 2: 選択を実行する, 3: 除外されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_roadmap_is_skipped(self):
         issues = [
             self.issue(1, "[P0] 開発ロードマップ / Issue索引"),
@@ -33,6 +61,12 @@ class SelectTaskTests(unittest.TestCase):
         ]
         self.assertEqual(select_task.select_issue(issues).number, 3)
 
+    # {
+    # 責務: [ test_acceptance_is_compacted: 受け入れ条件が圧縮された形で出力されることを確認する ]
+    # 処理: [ 1: 長い受け入れ条件を含む Issue を用意する, 2: 選択結果を出力する, 3: 受け入れ条件が圧縮されていることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_acceptance_is_compacted(self):
         issue = self.issue(
             5,

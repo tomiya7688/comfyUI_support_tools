@@ -5,10 +5,21 @@ from ..backend.tag_text_merger import TagTextMerger
 from ..widgets.preset_store import PresetStore
 from comfyui_support_tools.shared.contracts.text_merger_settings import TextMergerSettings
 
+# {
+# 責務: [ TextMergerTab: 複数txtのマージタブを管理する ]
+# フィールド: [ folder: 対象フォルダ, output: 出力ファイル, deduplicate: 重複タグ除外の有無, preset_store: プリセット保存先, preset_name: 選択中プリセット名 ]
+# 処理: [ 1: 画面部品を配置する, 2: txtを結合して出力する ]
+# }
 class TextMergerTab(ttk.Frame):
     DEFAULT_FOLDER = USER_PATHS["text_merger_folder"]
     DEFAULT_OUTPUT = str(WILDCARDS_DIR / "many_prompt_by_artist" / "aie-92915941.txt")
 
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力値の変数を作る, 3: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.folder = tk.StringVar(value=self.DEFAULT_FOLDER)
@@ -18,6 +29,12 @@ class TextMergerTab(ttk.Frame):
         self.preset_name = tk.StringVar()
         self._build()
 
+    # {
+    # 責務: [ _build: タブの画面部品を配置する ]
+    # 処理: [ 1: フォルダと出力ファイルの欄を置く, 2: 重複除外のチェックを置く, 3: 実行ボタンとプリセット欄を置く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _build(self):
         LabeledPathRow(self, "フォルダ", self.folder, mode="dir").pack(fill="x", pady=4)
         LabeledPathRow(self, "出力ファイル", self.output, mode="save", filetypes=[("Text files", "*.txt"), ("All files", "*.*")]).pack(fill="x", pady=4)
@@ -34,6 +51,12 @@ class TextMergerTab(ttk.Frame):
         self.logbox.pack(fill="both", expand=True)
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
@@ -46,6 +69,12 @@ class TextMergerTab(ttk.Frame):
     def settings(self):
         return TextMergerSettings(folder=self.folder.get(), output=self.output.get(), deduplicate=self.deduplicate.get())
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する, 4: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
@@ -55,6 +84,12 @@ class TextMergerTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             s = TextMergerSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
@@ -65,9 +100,22 @@ class TextMergerTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ run_thread: マージ処理を別スレッドで開始する ]
+    # 処理: [ 1: 処理をdaemonスレッドへ渡す, 2: スレッドを開始する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def run_thread(self):
         threading.Thread(target=self.merge, daemon=True).start()
 
+    # {
+    # 責務: [ merge: フォルダ内のtxtを結合して出力ファイルへ書き出す ]
+    # 処理: [ 1: 入力を検証する, 2: フォルダ内のtxtを読む, 3: 重複タグを除きながら結合する, 4: 出力ファイルへ書き出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 出力ファイルを作成または上書きする ]
+    # }
     def merge(self):
         s = self.settings()
         folder_path = s.folder.strip()

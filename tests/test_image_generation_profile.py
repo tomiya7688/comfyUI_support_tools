@@ -209,6 +209,12 @@ class ImageGenerationProfileTests(unittest.TestCase):
     #   引数: [self: test case]
     #   戻り値: []
     # }
+    # {
+    # 責務: [ test_img2img_profile_rejects_unknown_backend: 画像から画像のプロファイルで未知のバックエンドが拒否されることを確認する ]
+    # 処理: [ 1: 未知のバックエンドを指定する, 2: プロファイルの生成を試す, 3: 拒否されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_img2img_profile_rejects_unknown_backend(self):
         with self.assertRaises(ValueError):
             create_generation_profile(

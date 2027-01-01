@@ -30,6 +30,12 @@ class A1111BackendCatalog:
     #   責務: [runtime_checkpoint_folders: A1111 runtimeのcheckpoint配置先を返す]
     #   戻り値: [tuple[str, ...]: A1111のcheckpointフォルダ名]
     # }
+    # {
+    # 責務: [ runtime_checkpoint_folders: A1111の実行時checkpointフォルダ名を返す ]
+    # 処理: [ 1: Stable-Diffusionフォルダ名を返す ]
+    # 引数: []
+    # 戻り値: [ folders: フォルダ名のタプル ]
+    # }
     @property
     def runtime_checkpoint_folders(self) -> tuple[str, ...]:
         return ("Stable-diffusion",)
@@ -46,6 +52,12 @@ class A1111BackendCatalog:
     #   責務: [capabilities: A1111 adapterが提供する生成機能を返す]
     #   戻り値: [GenerationCapabilities: A1111の対応機能]
     # }
+    # {
+    # 責務: [ capabilities: A1111バックエンドの対応機能を返す ]
+    # 処理: [ 1: A1111画像生成バックエンドの機能定義を返す ]
+    # 引数: []
+    # 戻り値: [ capabilities: 生成機能の定義 ]
+    # }
     @property
     def capabilities(self) -> GenerationCapabilities:
         return A1111ImageGenerationBackend.CAPABILITIES
@@ -59,6 +71,13 @@ class A1111BackendCatalog:
     def workflow_model_inputs(self, workflow_path: str | Path) -> list[WorkflowModelInput]:
         return []
 
+    # {
+    # 責務: [ query_choices: A1111のAPIから選択肢を取得する ]
+    # 処理: [ 1: 接続先URLから/sdapi/以降を除く, 2: カテゴリごとの選択肢欄を作る, 3: 各endpointを問い合わせて値を集める, 4: 失敗したendpointは警告として記録する, 5: 選択肢と警告を返す ]
+    # 引数: [ base_url: A1111の接続先URL, request_get: GET要求を行う関数 ]
+    # 戻り値: [ choices: カテゴリごとの選択肢, warnings: 取得失敗の警告一覧 ]
+    # 副作用: [ 通信: A1111のAPIへGET要求を送る ]
+    # }
     def query_choices(self, base_url: str, request_get: RequestGet) -> tuple[ChoiceMap, list[str]]:
         normalized_url = base_url.strip().rstrip("/")
         if "/sdapi/" in normalized_url:

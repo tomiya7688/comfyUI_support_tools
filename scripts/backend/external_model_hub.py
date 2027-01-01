@@ -8,6 +8,7 @@ HF_TOKEN は環境変数からだけ読み、ログや例外文言に出さな�
 import hashlib
 import json
 import os
+import tempfile
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -213,7 +214,7 @@ DEFAULT_OPENER = urllib.request.build_opener(OriginSafeRedirectHandler())
 
 # {
 #   責務: [登録簿のモデルを取得し、サイズと SHA-256 を検証してから配置する。]
-#   処理: [ 1: エントリを取り出し、トークンと opener を決める（既定は別 origin へトークンを送らない opener）, 2: ファイルごとに .part へ取得し、サイズと SHA-256 を検証する, 3: 一致なら正式名へ置き換え、不一致なら .part を削除して送出する ]
+#   処理: [ 1: エントリを取り出し、トークンと opener を決める（既定は別 origin へトークンを送らない opener）, 2: ファイルごとに配置先ディレクトリへ排他的に一時ファイルを作って取得し、サイズと SHA-256 を検証する, 3: 一致なら正式名へ置き換え、途中のどの失敗でも一時ファイルを削除してから元の例外を再送出する ]
 #   引数: [registry, model_id, models_root, opener, token]
 #   戻り値: [配置したファイルごとの dict（path, size, sha256）のリスト。]
 # }
@@ -227,10 +228,12 @@ def fetch_model(registry, model_id, models_root, opener=None, token=None):
         opener: URL を開く関数（テスト用に差し替え可）。None なら DEFAULT_OPENER（別 origin のリダイレクトで認証ヘッダを落とす）。
         token: HF_TOKEN。None なら環境変数 HF_TOKEN を読む。
     戻り値: 配置したファイルごとの dict（path, size, sha256）のリスト。
-    副作用: models_root 配下へファイルを書く。取得中は .part を使い、検証後に名前を変える。
+    副作用: models_root 配下へファイルを書く。取得中は配置先ディレクトリに排他的に作った一時ファイルを使い、検証後に名前を変える。
     エラー:
-        ModelIntegrityError: サイズまたは SHA-256 が不一致。.part は削除する。
+        ModelIntegrityError: サイズまたは SHA-256 が不一致。一時ファイルは削除する。
+        TimeoutError や通信・書込みの例外: 一時ファイルを削除したうえで、元の例外をそのまま送出する。
         ValueError: revision 未確定、または不正な path・slot。
+    補足: 予測可能な名前（<target>.part）は開かない。既存の symlink を辿って外へ書くことを防ぐため、tempfile.mkstemp（O_CREAT|O_EXCL）で作る。
     """
     entry = find_model(registry, model_id)
     if token is None:
@@ -242,21 +245,33 @@ def fetch_model(registry, model_id, models_root, opener=None, token=None):
     for item in entry["files"]:
         target = destination_path(models_root, entry, item)
         target.parent.mkdir(parents=True, exist_ok=True)
-        partial = target.with_name(target.name + ".part")
         request = build_request(resolve_url(entry, item), token)
+        temp_path = None
         try:
-            with open_url(request) as response, open(partial, "wb") as handle:
-                for chunk in iter(lambda: response.read(CHUNK_BYTES), b""):
-                    handle.write(chunk)
-            size = partial.stat().st_size
-            digest = sha256_of_file(partial)
+            with open_url(request) as response:
+                # 配置先ディレクトリに、排他的（O_EXCL）かつ名前が推測しにくい一時ファイルを作る。
+                fd, temp_name = tempfile.mkstemp(
+                    dir=target.parent, prefix=target.name + ".", suffix=".part"
+                )
+                temp_path = Path(temp_name)
+                with os.fdopen(fd, "wb") as handle:
+                    for chunk in iter(lambda: response.read(CHUNK_BYTES), b""):
+                        handle.write(chunk)
+            size = temp_path.stat().st_size
+            digest = sha256_of_file(temp_path)
             if size != item.get("size") or digest != item.get("sha256"):
                 raise ModelIntegrityError(
                     f"integrity check failed: {model_id} {item['path']} (size={size})"
                 )
-            os.replace(partial, target)
-        except ModelIntegrityError:
-            partial.unlink(missing_ok=True)
+            os.replace(temp_path, target)
+            temp_path = None
+        except BaseException:
+            # 途中のどの失敗でも一時ファイルを消し、元の例外をそのまま送出する。
+            if temp_path is not None:
+                try:
+                    temp_path.unlink()
+                except FileNotFoundError:
+                    pass
             raise
         placed.append({"path": str(target), "size": size, "sha256": digest})
     return placed

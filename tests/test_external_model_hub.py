@@ -336,6 +336,84 @@ class ExternalModelHubTest(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
         self.assertFalse((self.root.parent / "absolute_outside").exists())
 
+    # {
+    #   責務: [予測可能な .part 名に既存の symlink があっても、外のファイルを書き換えず、配置先も symlink にならないことを確かめる。]
+    #   処理: [ 1: 外部ファイルを指す symlink を .part 名に置く, 2: 取得する, 3: 外部ファイルが不変で、配置先が通常ファイルかつ正しいサイズになることを確かめる ]
+    #   引数: [ なし ]
+    #   戻り値: [ なし ]
+    # }
+    def test_preexisting_symlink_at_partial_name_is_not_followed(self):
+        registry = make_registry(self.payload)
+        outside_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(outside_dir.cleanup)
+        outside = Path(outside_dir.name) / "outside.bin"
+        outside.write_bytes(b"ORIGINAL")
+        target = self.root / "checkpoints" / "demo.safetensors"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.with_name(target.name + ".part").symlink_to(outside)
+        hub.fetch_model(
+            registry, "demo", self.root, opener=lambda request: FakeResponse(self.payload)
+        )
+        self.assertEqual(outside.read_bytes(), b"ORIGINAL")
+        self.assertFalse(target.is_symlink())
+        self.assertEqual(target.read_bytes(), self.payload)
+
+    # {
+    #   責務: [取得途中で TimeoutError が出ても、その例外が伝わり、一時ファイルが残らないことを確かめる。]
+    #   処理: [ 1: 1 チャンク返した後に TimeoutError を出す偽の応答を使う, 2: TimeoutError が伝わることを確かめる, 3: 配置先ディレクトリに .part が残らず、配置先も無いことを確かめる ]
+    #   引数: [ なし ]
+    #   戻り値: [ なし ]
+    # }
+    def test_timeout_mid_download_propagates_and_removes_partial(self):
+        registry = make_registry(self.payload)
+        first_half = self.payload[: len(self.payload) // 2]
+
+        # {
+        #   責務: [1 チャンクを返した後に TimeoutError を出す偽の応答。]
+        #   フィールド: [ なし ]
+        # }
+        class TimeoutAfterOneChunk:
+            # {
+            #   責務: [with 文に入る時、自身を返す。]
+            #   処理: [ 1: 自身（self）を返す ]
+            #   引数: [ なし ]
+            #   戻り値: [自身。]
+            # }
+            def __enter__(self):
+                return self
+
+            # {
+            #   責務: [with 文を抜ける時、例外を抑止せず False を返す。]
+            #   処理: [ 1: 例外を握りつぶさない ]
+            #   引数: [ *exc（例外情報） ]
+            #   戻り値: [False。]
+            # }
+            def __exit__(self, *exc):
+                return False
+
+            # {
+            #   責務: [1 回目は先頭のバイト列を返し、2 回目以降は TimeoutError を出す。]
+            #   処理: [ 1: 初回なら先頭半分のバイト列を返す, 2: 以降は TimeoutError を送出する ]
+            #   引数: [size（読み取り上限）]
+            #   戻り値: [bytes。]
+            # }
+            def read(self, size=-1):
+                """
+                責務: 1 回目は先頭のバイト列を返し、2 回目以降は TimeoutError を出す。
+                """
+                if not getattr(self, "sent", False):
+                    self.sent = True
+                    return first_half
+                raise TimeoutError("timed out")
+
+        with self.assertRaises(TimeoutError):
+            hub.fetch_model(
+                registry, "demo", self.root, opener=lambda request: TimeoutAfterOneChunk()
+            )
+        target = self.root / "checkpoints" / "demo.safetensors"
+        self.assertEqual(list((self.root / "checkpoints").iterdir()), [])
+        self.assertFalse(target.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

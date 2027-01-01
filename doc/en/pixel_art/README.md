@@ -50,10 +50,21 @@ This provides only the deterministic pure logic of the shared foundation for Pix
 - The same input always gives the same output. No randomness, time, or dict insertion order affects the result.
 - The input `PixelGrid` is never modified (it is immutable).
 
+## Pixel Retouch pure logic (#374 stage 1)
+
+As the first stage of Pixel Retouch / Cleanup (Issue #374), `shared/pixel_retouch_core.py` provides deterministic pure logic. UI, Application wiring, and generation of auto-repair candidates are handled later.
+
+- `apply_pixel_edits(grid, edits)`: returns a new grid with only the specified pixels replaced at 1px granularity. Out-of-range or duplicate coordinates and invalid pixels raise errors.
+- `snap_to_palette(grid, palette)`: moves the RGB of opaque pixels to the nearest palette color (squared RGB distance; ties go to the first color). Alpha and transparent pixels are unchanged.
+- `find_isolated_pixels(grid)`: returns, in row-major order, the coordinates of opaque pixels with no 4-neighbor of the same RGBA. Nothing is deleted; the result is only used to present candidates.
+
+The input grid is not modified. The same input always gives the same result. Tests are in `tests/test_pixel_retouch_core.py`.
+
 ## Tests
 
 - `tests/test_pixel_art_core.py`: size validation, cell bounds, reduction majority/tie/transparency, palette limit, determinism.
 - `tests/test_pixel_art_image_io.py`: Pillow round trip and file loading.
+- `tests/test_pixel_retouch_core.py`: 1px edits, palette snap, isolated pixel detection, input immutability, determinism.
 
 ## Follow-up issues
 

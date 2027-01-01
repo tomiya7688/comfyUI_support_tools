@@ -20,6 +20,7 @@
 | 日本語 | English |
 | --- | --- |
 | [コーディング規約](コーディング規約.md) | [Coding Standards](coding-standards.md) |
+| [JSON-like Comment Outs 適用範囲とcoverage検査](コメント適用範囲.md) | [JSON-like Comment Outs Scope and Coverage Check](en/comment_coverage_scope.md) |
 | [UPD + パーツ組み換え標準設計](architecture/upd_standard.md) | [UPD + Part Swap Standard Architecture](architecture/upd_standard.en.md) |
 | [成果物出力ポリシー](architecture/artifact_output.md) | [Artifact Output Policy](architecture/artifact_output.en.md) |
 | [Run Manifest（再現可能な実行記録）](architecture/run_manifest.md) | [Run Manifest (Reproducible Execution Record)](architecture/run_manifest.en.md) |

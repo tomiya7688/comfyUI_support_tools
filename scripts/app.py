@@ -50,6 +50,14 @@ from .widgets.dark_theme import DarkTheme, mark_primary_actions
 from .runtime_python import venv_python
 
 
+# {
+#   責務: [選択したbackendのGUIを別Python processで起動する]
+#   処理: [1: backendのruntime directoryを解決する, 2: venvのPythonを解決する, 3: KADOKA_TOOLS_BACKENDを設定して子processを起動する]
+#   引数: [backend: 起動するbackend ID]
+#   戻り値: [subprocess.Popen: 起動した子process]
+#   エラー: [FileNotFoundError: GUI起動用Pythonが無い場合]
+#   副作用: [子processを起動する]
+# }
 def _launch_backend_gui(backend):
     runtime_directory = configured_backend_runtime_directory(backend)
     python_path = venv_python(runtime_directory / "venv")
@@ -67,6 +75,13 @@ def _launch_backend_gui(backend):
     )
 
 
+# {
+#   責務: [起動時にバックエンド選択windowを表示し、選んだGUIを起動する]
+#   処理: [1: 選択windowとボタンを作る, 2: ボタンはchooseへbackendを渡す, 3: 起動成功時だけwindowを閉じる, 4: mainloopで選択を待つ]
+#   引数: [なし]
+#   戻り値: [None]
+#   副作用: [Tk windowを作り、子processを起動する]
+# }
 def show_backend_selector():
     selector = tk.Tk()
     DarkTheme().apply(selector)
@@ -83,6 +98,12 @@ def show_backend_selector():
     ).pack(pady=(0, 14))
     status = tk.StringVar(value=f"checkpoint: {CHECKPOINTS_DIR}\nwildcard: {WILDCARDS_DIR}")
 
+    # {
+    #   責務: [指定backendのGUI起動を試み、成功時だけ選択windowを閉じる]
+    #   処理: [1: _launch_backend_guiを呼ぶ, 2: 失敗時はstatusへ例外を表示して戻る, 3: 成功時にselectorを破棄する]
+    #   引数: [backend: 選択されたbackend ID]
+    #   戻り値: [None]
+    # }
     def choose(backend):
         try:
             _launch_backend_gui(backend)
@@ -107,6 +128,10 @@ def show_backend_selector():
     selector.mainloop()
 
 
+# {
+#   責務: [全tabを束ねるメインwindowを表す]
+#   フィールド: [tab_frames: tabごとの表示frame, tab_buttons: タブ切替ボタン, tab_indicators: 選択中の下線, tab_instances: 初期化済みtab, last_settings_store: 設定保存adapter, tab_navigation: タブ一覧navigation, current_tab_index: 表示中のタブ番号]
+# }
 class TabbedToolsApp(tk.Tk):
     # {
     #   責務: [__init__: Tabbed Tools GUIと全tabを初期化する]
@@ -253,6 +278,13 @@ class TabbedToolsApp(tk.Tk):
         self.current_tab_index = index
 
 
+# {
+#   責務: [GUIアプリを生成してイベントループを開始する]
+#   処理: [1: TabbedToolsAppを生成する, 2: mainloopを実行する]
+#   引数: [なし]
+#   戻り値: [None]
+#   副作用: [Tk windowを表示する]
+# }
 def main():
     app = TabbedToolsApp()
     app.mainloop()

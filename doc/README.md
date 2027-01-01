@@ -47,6 +47,7 @@
 | [モデル学習（LoRA）](モデル学習.md) | [Model training (LoRA)](en/model_training.md) |
 | [東華の探索予算と評価履歴（段階1・純粋ロジック）](touka_search_budget.md) | [Touka search budget and evaluation history (stage 1, pure logic)](en/touka_search_budget.md) |
 | [A1111 から Stable Diffusion WebUI Neo への移行可否と差分](a1111_neo_migration.md) | [Migration from A1111 to Stable Diffusion WebUI Neo: feasibility and differences](en/a1111_neo_migration.md) |
+| [外部モデル取得（版固定・SHA-256・登録簿）](外部モデル取得.md) | [External model acquisition (pinned revision, SHA-256, registry)](en/external_model_hub.md) |
 
 ### 既存文書の移行
 
@@ -92,6 +93,7 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [Character Registry 取り込み画面](character_registry/ui.md) | [Character Registry intake screen](en/character_registry/ui.md) |
 | [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
 | [東華の探索予算と評価履歴（段階1・純粋ロジック）](touka_search_budget.md) | [Touka search budget and evaluation history (stage 1, pure logic)](en/touka_search_budget.md) |
+| [外部モデル取得（版固定・SHA-256・登録簿）](外部モデル取得.md) | [External model acquisition (pinned revision, SHA-256, registry)](en/external_model_hub.md) |
 | [A1111 から Stable Diffusion WebUI Neo への移行可否と差分](a1111_neo_migration.md) | [Migration from A1111 to Stable Diffusion WebUI Neo: feasibility and differences](en/a1111_neo_migration.md) |
 
 ### Legacy migration

@@ -8,10 +8,23 @@ import sys
 from pathlib import Path
 
 
+# {
+# 責務: [ project_root: リポジトリルートのパスを返す ]
+# 処理: [ 1: このfileの絶対pathを解決する, 2: 上位2階層のdirectoryを返す ]
+# 引数: []
+# 戻り値: [ root: リポジトリルートのPath ]
+# }
 def project_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+# {
+# 責務: [ run: 指定commandを実行し成否を表示する ]
+# 処理: [ 1: 開始行を表示する, 2: commandをrootで実行する, 3: 終了codeに応じて結果を表示する, 4: 成否を返す ]
+# 引数: [ root: 実行directory, label: 表示名, command: 実行するcommandとその引数 ]
+# 戻り値: [ ok: 終了codeが0ならtrue ]
+# 副作用: [ 標準出力へ表示する, subprocessを起動する ]
+# }
 def run(root: Path, label: str, command: list[str]) -> bool:
     print(f"[RUN] {label}: {' '.join(command)}")
     result = subprocess.run(command, cwd=root, check=False)
@@ -22,10 +35,23 @@ def run(root: Path, label: str, command: list[str]) -> bool:
     return True
 
 
+# {
+# 責務: [ existing_python_roots: 存在するPython検査対象directoryを返す ]
+# 処理: [ 1: scripts・nuno・toolsの候補を順に確認する, 2: 存在するdirectory名を返す ]
+# 引数: [ root: repository root ]
+# 戻り値: [ names: 存在するdirectory名のlist ]
+# }
 def existing_python_roots(root: Path) -> list[str]:
     return [name for name in ("scripts", "nuno", "tools") if (root / name).exists()]
 
 
+# {
+# 責務: [ main: completion checkを順に実行し終了codeを返す ]
+# 処理: [ 1: 引数を解析する, 2: 実行するcheck一覧を組み立てる, 3: 各checkを実行し失敗時は停止する, 4: git statusを表示して成功codeを返す ]
+# 引数: [ --check-generated: 生成docsを更新せず検証する, --skip-tests: unit testを省く ]
+# 戻り値: [ code: 0は成功、1は失敗 ]
+# 副作用: [ 各checkのsubprocessを起動する, 標準出力へ結果を表示する ]
+# }
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run ComfyUI Support Tools completion checks")
     parser.add_argument(

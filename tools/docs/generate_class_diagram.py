@@ -7,10 +7,27 @@ import os
 from pathlib import Path
 
 
+# {
+# 責務: [ ClassCollector: ASTからclass名・基底class・メソッド名を収集する ]
+# フィールド: [ classes: (class名, 基底class名のlist, メソッド名のlist)のlist ]
+# 処理: [ 1: ClassDefを訪問して基底とメソッドを集める, 2: 入れ子のclass定義も訪問する ]
+# }
 class ClassCollector(ast.NodeVisitor):
+    # {
+    # 責務: [ __init__: 収集結果を空の状態で用意する ]
+    # 処理: [ 1: classesを空のlistにする ]
+    # 引数: []
+    # 戻り値: []
+    # }
     def __init__(self) -> None:
         self.classes: list[tuple[str, list[str], list[str]]] = []
 
+    # {
+    # 責務: [ visit_ClassDef: classを収集し入れ子の定義も訪問する ]
+    # 処理: [ 1: 基底名を解決する, 2: 関数定義のメソッド名を集める, 3: 結果へ追加する, 4: 中の定義を訪問する ]
+    # 引数: [ node: ClassDef node ]
+    # 戻り値: []
+    # }
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         bases = [self._name(base) for base in node.bases if self._name(base)]
         methods = [
@@ -21,6 +38,12 @@ class ClassCollector(ast.NodeVisitor):
         self.classes.append((node.name, bases, methods))
         self.generic_visit(node)
 
+    # {
+    # 責務: [ _name: 基底や属性のAST nodeをdotted nameへ変換する ]
+    # 処理: [ 1: Nameならidを返す, 2: Attributeなら属性の鎖を辿って連結する, 3: 変換できなければ空文字を返す ]
+    # 引数: [ node: AST node ]
+    # 戻り値: [ name: dotted name、無ければ空文字 ]
+    # }
     @staticmethod
     def _name(node: ast.AST) -> str:
         if isinstance(node, ast.Name):
@@ -82,6 +105,13 @@ def iter_python_files(root: Path) -> list[Path]:
     return sorted(python_files)
 
 
+# {
+# 責務: [ render_class_diagram: source rootのclassをMermaid classDiagramの文字列にする ]
+# 処理: [ 1: 存在するsource rootのPython fileを走査する, 2: 構文エラーや文字化けfileを飛ばす, 3: classと基底関係を行へ変換する, 4: 重複しない継承関係を加える, 5: 改行終わりの文字列を返す ]
+# 引数: [ source_roots: source directoryのlist ]
+# 戻り値: [ diagram: Mermaid classDiagram文字列 ]
+# 副作用: [ source fileを読む（書き込みは無い） ]
+# }
 def render_class_diagram(source_roots: list[Path]) -> str:
     lines = ["classDiagram"]
     seen_relations: set[tuple[str, str]] = set()

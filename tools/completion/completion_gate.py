@@ -6,17 +6,35 @@ import sys
 from dataclasses import dataclass
 
 
+# {
+# 責務: [ CheckResult: 1つの検査の表示名と終了codeを保持する ]
+# フィールド: [ name: 表示用のcommand文字列, returncode: 終了code ]
+# }
 @dataclass(frozen=True)
 class CheckResult:
     name: str
     returncode: int
 
 
+# {
+# 責務: [ run: commandを実行して結果を返す ]
+# 処理: [ 1: subprocessでcommandを実行する, 2: 表示名と終了codeを返す ]
+# 引数: [ command: 実行するcommandのlist ]
+# 戻り値: [ result: CheckResult ]
+# 副作用: [ subprocessを起動し、出力を標準出力へ流す ]
+# }
 def run(command: list[str]) -> CheckResult:
     proc = subprocess.run(command)
     return CheckResult(" ".join(command), proc.returncode)
 
 
+# {
+# 責務: [ tracked_python_files: git管理下のPython file一覧を返す ]
+# 処理: [ 1: git ls-filesで*.pyを取得する, 2: 空行を除いて返す ]
+# 引数: []
+# 戻り値: [ files: Python file pathのlist ]
+# エラー: [ CalledProcessError: git取得に失敗した場合 ]
+# }
 def tracked_python_files() -> list[str]:
     proc = subprocess.run(["git", "ls-files", "*.py"], check=True, capture_output=True, text=True)
     return [line for line in proc.stdout.splitlines() if line.strip()]
@@ -47,6 +65,13 @@ def quality_check() -> CheckResult:
     return run([sys.executable, "tools/quality/quality_gate.py"])
 
 
+# {
+# 責務: [ test_check: unittest discoverを実行する ]
+# 処理: [ 1: tests配下のtest_*.pyを探索するcommandを組み立てる, 2: runで実行する ]
+# 引数: []
+# 戻り値: [ result: CheckResult ]
+# 副作用: [ unittestのsubprocessを起動する ]
+# }
 def test_check() -> CheckResult:
     return run([
         sys.executable,
@@ -62,18 +87,46 @@ def test_check() -> CheckResult:
     ])
 
 
+# {
+# 責務: [ generated_docs_check: 生成文書の鮮度検査を実行する ]
+# 処理: [ 1: generate_docs.py --checkを実行する ]
+# 引数: []
+# 戻り値: [ result: CheckResult ]
+# 副作用: [ subprocessを起動する ]
+# }
 def generated_docs_check() -> CheckResult:
     return run([sys.executable, "tools/docs/generate_docs.py", "--check"])
 
 
+# {
+# 責務: [ architecture_check: app boundary検査を実行する ]
+# 処理: [ 1: app_boundary_check.pyを実行する ]
+# 引数: []
+# 戻り値: [ result: CheckResult ]
+# 副作用: [ subprocessを起動する ]
+# }
 def architecture_check() -> CheckResult:
     return run([sys.executable, "tools/architecture/app_boundary_check.py"])
 
 
+# {
+# 責務: [ upd_architecture_check: UPD構成検査を実行する ]
+# 処理: [ 1: upd_check.pyを実行する ]
+# 引数: []
+# 戻り値: [ result: CheckResult ]
+# 副作用: [ subprocessを起動する ]
+# }
 def upd_architecture_check() -> CheckResult:
     return run([sys.executable, "tools/architecture/upd_check.py"])
 
 
+# {
+# 責務: [ diff_check: git diff --checkを実行する ]
+# 処理: [ 1: 空白誤りを検査するgit diff --checkを実行する ]
+# 引数: []
+# 戻り値: [ result: CheckResult ]
+# 副作用: [ subprocessを起動する ]
+# }
 def diff_check() -> CheckResult:
     return run(["git", "diff", "--check"])
 

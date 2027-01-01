@@ -97,10 +97,22 @@ _CPYTHON_EXTENSION_PINS = {
 _SUFFIXES = {".dll", ".pyd", ".exe", ".so", ".dylib"}
 
 
+# {
+# 責務: [ _key: fileを同一性比較用のkeyに変換する ]
+# 処理: [ 1: 絶対pathへ解決する, 2: 正規化して大文字小文字を無視する ]
+# 引数: [ path: 対象file ]
+# 戻り値: [ key: 比較用文字列 ]
+# }
 def _key(path: Path) -> str:
     return os.path.normcase(str(path.resolve())).casefold()
 
 
+# {
+# 責務: [ _within: pathが指定rootの配下か判定する ]
+# 処理: [ 1: rootが無ければfalse, 2: 両方を絶対pathにしてrelative_toを試す, 3: 配下ならtrueを返す ]
+# 引数: [ path: 判定するpath, root: 基準root（None可） ]
+# 戻り値: [ within: 配下ならtrue ]
+# }
 def _within(path: Path, root: Path | None) -> bool:
     if root is None:
         return False
@@ -111,6 +123,14 @@ def _within(path: Path, root: Path | None) -> bool:
         return False
 
 
+# {
+# 責務: [ _load_sources: PyInstaller COLLECT tableから配布物の元pathを読む ]
+# 処理: [ 1: tableが無ければ空を返す, 2: tableをliteralとして読む, 3: 対応suffixの項目を配布名をkeyにして集める ]
+# 引数: [ toc_path: COLLECT tableのpath（None可） ]
+# 戻り値: [ sources: 配布名をkeyとする(元path, typecode)の辞書 ]
+# エラー: [ RuntimeError: tableを解析できない ]
+# 副作用: [ tableファイルを読む ]
+# }
 def _load_sources(toc_path: Path | None) -> dict[str, tuple[Path, str]]:
     if toc_path is None or not toc_path.is_file():
         return {}
@@ -127,6 +147,12 @@ def _load_sources(toc_path: Path | None) -> dict[str, tuple[Path, str]]:
     }
 
 
+# {
+# 責務: [ _package_owners: site-packagesのfileとPython distributionの対応を作る ]
+# 処理: [ 1: site-packages内のdistributionを列挙する, 2: 対応suffixのfileを実在確認する, 3: fileのkeyへ名前とversionを対応付ける ]
+# 引数: [ site_packages: site-packages directory ]
+# 戻り値: [ owners: keyをkeyとする所有者情報の辞書 ]
+# }
 def _package_owners(site_packages: Path) -> dict[str, dict]:
     owners = {}
     for item in distributions(path=[str(site_packages)]):
@@ -142,6 +168,12 @@ def _package_owners(site_packages: Path) -> dict[str, dict]:
     return owners
 
 
+# {
+# 責務: [ _license_component: 名前に一致するlicense構成要素を返す ]
+# 処理: [ 1: 名前を正規化する, 2: 正規化名が一致する要素を最初に返す ]
+# 引数: [ name: 構成要素名, components: 構成要素のlist ]
+# 戻り値: [ component: 一致した構成要素、無ければNone ]
+# }
 def _license_component(name: str, components: list[dict]) -> dict | None:
     canonical = canonicalize_name(name)
     return next(
@@ -150,6 +182,12 @@ def _license_component(name: str, components: list[dict]) -> dict | None:
     )
 
 
+# {
+# 責務: [ _source_hint: 元fileのdirectoryから機密性の低い末尾の名前を作る ]
+# 処理: [ 1: 固有のuser名などの部分を除く, 2: 残りの末尾3要素を連結する ]
+# 引数: [ source: 元file path ]
+# 戻り値: [ hint: 参照用の短い文字列 ]
+# }
 def _source_hint(source: Path) -> str:
     parts = [
         part
@@ -159,6 +197,12 @@ def _source_hint(source: Path) -> str:
     return "/".join(parts[-3:])
 
 
+# {
+# 責務: [ _cpython_extension_attribution: CPython拡張moduleの出所情報を既知の固定値から作る ]
+# 処理: [ 1: Pythonの構成要素を探す, 2: 版と一致する固定pinを探す, 3: 関連構成要素の版が一致するか確認する, 4: 出所情報を組み立てて返す ]
+# 引数: [ filename: 拡張file名, components: 構成要素のlist ]
+# 戻り値: [ attribution: 出所情報、無ければNone ]
+# }
 def _cpython_extension_attribution(filename: str, components: list[dict]) -> dict | None:
     python = _license_component("Python", components)
     if not python:
@@ -186,6 +230,12 @@ def _cpython_extension_attribution(filename: str, components: list[dict]) -> dic
     return attribution
 
 
+# {
+# 責務: [ _attribute: 配布物1件の出所と使用許諾情報を判定する ]
+# 処理: [ 1: EXECUTABLEはPyInstaller bootloaderとして扱う, 2: site-packagesの所有者から構成要素を解決する, 3: 既知のruntime fileを対応付ける, 4: 配置場所からruntime・system・外部由来を判定する ]
+# 引数: [ source: 元file path, typecode: PyInstallerのtypecode, owners: 所有者情報, components: 構成要素, site_packages: site-packages directory, python_root: Python runtime root, system_root: Windows system root（None可） ]
+# 戻り値: [ attribution: 出所情報の辞書 ]
+# }
 def _attribute(
     source: Path,
     typecode: str,
@@ -300,6 +350,13 @@ def _attribute(
     }
 
 
+# {
+# 責務: [ collect_native_artifact_inventory: 配布物のnative fileの出所と由来情報を一覧にする ]
+# 処理: [ 1: COLLECT tableと所有者情報を読む, 2: 対象suffixのfileを昇順に走査する, 3: 元の出所を判定する（不明なら明示する）, 4: SHA-256とsizeを求める, 5: 一覧を返す ]
+# 引数: [ distribution_dir: 配布directory, toc_path: COLLECT table path（None可）, components: 構成要素, site_packages: site-packages directory, python_root: Python runtime root, system_root: Windows system root（None可） ]
+# 戻り値: [ artifacts: 配布物ごとの情報のlist ]
+# 副作用: [ 配布directory内のfileを読む（ハッシュ計算のため） ]
+# }
 def collect_native_artifact_inventory(
     distribution_dir: Path,
     toc_path: Path | None,

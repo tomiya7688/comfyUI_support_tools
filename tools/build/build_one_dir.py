@@ -42,11 +42,23 @@ def _require_supported_python(
         raise RuntimeError(f"The one-dir build requires CPython {minimum} through 3.{maximum}.")
 
 
+# {
+# 責務: [ executable_path: one-dir build出力の実行fileのpathを返す ]
+# 処理: [ 1: Windowsなら.exe拡張子を付ける, 2: 出力directoryの配下の実行file pathを返す ]
+# 引数: [ output: 出力directory ]
+# 戻り値: [ path: 実行file path ]
+# }
 def executable_path(output: Path) -> Path:
     suffix = ".exe" if os.name == "nt" else ""
     return output / APP_NAME / f"{APP_NAME}{suffix}"
 
 
+# {
+# 責務: [ _build_environment: PyInstaller実行用の環境変数を作る ]
+# 処理: [ 1: 現在の環境変数を複製する, 2: PYTHONHOMEとPYTHONPATHを除く, 3: user site を無効にする, 4: Windowsでは許可するPATHだけに絞る ]
+# 引数: []
+# 戻り値: [ environment: 環境変数の辞書 ]
+# }
 def _build_environment() -> dict[str, str]:
     environment = os.environ.copy()
     for key in ("PYTHONHOME", "PYTHONPATH"):
@@ -66,6 +78,14 @@ def _build_environment() -> dict[str, str]:
     return environment
 
 
+# {
+# 責務: [ build: PyInstallerでone-dir配布物を作り、必要なfileを同梱する ]
+# 処理: [ 1: 対応Python versionを確認する, 2: 作業directoryと出力directoryを作る, 3: PyInstallerのcommandを組み立てて実行する, 4: 学習用lora_trainer.pyと必須のlicense fileを配布先へコピーする, 5: license inventoryを集める, 6: 実行fileのpathを返す ]
+# 引数: [ root: repository root, output: 出力directory ]
+# 戻り値: [ executable: 生成された実行file path ]
+# エラー: [ FileNotFoundError: 実行file・license file・trainerが無い, CalledProcessError: PyInstallerが失敗した ]
+# 副作用: [ PyInstallerのsubprocessを起動する, build/とoutput配下を作成・上書きする, license fileとtrainerをコピーする ]
+# }
 def build(root: Path, output: Path) -> Path:
     _require_supported_python()
     work_dir = root / "build" / "pyinstaller"
@@ -122,6 +142,14 @@ def build(root: Path, output: Path) -> Path:
     return executable
 
 
+# {
+# 責務: [ run_smoke_test: 生成した実行fileを通常UIとshell UIの両方で起動確認する ]
+# 処理: [ 1: 実行fileのpathを解決する, 2: PYTHONHOME・PYTHONPATHを除いた環境を作る, 3: 一時directoryをcwdにして各flagで起動する ]
+# 引数: [ executable: 実行file path ]
+# 戻り値: []
+# エラー: [ CalledProcessError: いずれかの起動が失敗した, TimeoutExpired: 60秒以内に終わらなかった ]
+# 副作用: [ 実行fileを一時directoryで起動する, 一時directoryを作成・削除する ]
+# }
 def run_smoke_test(executable: Path) -> None:
     # Do not accidentally import from the checkout or a user's Python setup.
     executable = executable.resolve()
@@ -143,6 +171,13 @@ def run_smoke_test(executable: Path) -> None:
             )
 
 
+# {
+# 責務: [ main: one-dir buildのCLIを実行する ]
+# 処理: [ 1: 引数を解析する, 2: 出力先を決めてbuildする, 3: 指定時はsmoke testを行う, 4: 結果のdirectoryを表示する ]
+# 引数: [ --root: repository root（既定はこのfileの上位2階層）, --output: 出力directory（既定はroot/dist）, --smoke-test: 生成後に起動確認も行う ]
+# 戻り値: []
+# 副作用: [ buildの副作用を持つ, 標準出力へ結果を表示する ]
+# }
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build the Kadoka Tools one-dir distribution")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])

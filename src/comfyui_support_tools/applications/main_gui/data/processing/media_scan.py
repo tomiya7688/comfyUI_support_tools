@@ -15,6 +15,12 @@ MAX_ITEMS = 100_000
 BATCH_SIZE = 128
 
 
+# {
+# 責務: [ 指定フォルダを読み取り専用・キャンセル可能に走査し、メディア項目をバッチで通知する ]
+# 処理: [ 1: 分類とフォルダを検証する, 2: シンボリックリンクを除外して再帰的に走査する, 3: 画像・動画の拡張子で種別を判定する, 4: 128件ごとにbatchイベントを送る, 5: 完了またはエラーのイベントを送る ]
+# 引数: [ folder: 走査するフォルダ, collection: 分類名, token: 要求識別子, cancel: 取消し用Event, emit: イベント送信関数 ]
+# 戻り値: [ なし ]
+# }
 def scan_folder(folder: str, collection: str, token: int, cancel: Event,
                 emit: Callable[[MediaEvent], None]) -> None:
     """Emit up to MAX_ITEMS records; never follow directory/file symlinks."""

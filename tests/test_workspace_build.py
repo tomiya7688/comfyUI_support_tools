@@ -17,6 +17,10 @@ builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
 
 
+# {
+# 責務: [ WorkspaceBuildTests: ワークスペースのビルドで、パッケージの発見と両 UI の煙試験を検証する ]
+# フィールド: [ ]
+# }
 class WorkspaceBuildTests(unittest.TestCase):
     # {
     #   責務: [test_one_dir_build_requires_supported_cpython: 対応Python範囲外をビルドが拒否することを検証する]
@@ -38,6 +42,12 @@ class WorkspaceBuildTests(unittest.TestCase):
 
     # Windows 専用の onedir 成果物を実際に組み立てるため、固定版の CPython と PyInstaller を要する。
     # それらを満たさない環境（Linux など）では実行しない。
+    # {
+    # 責務: [ test_build_discovers_own_src_package: ビルドが各アプリ自身の src パッケージを発見することを確認する ]
+    # 処理: [ 1: ビルド対象の構成を用意する, 2: パッケージの発見を実行する, 3: 自身の src パッケージが見つかることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     @unittest.skipUnless(os.name == "nt", "requires the pinned Windows onedir build environment")
     def test_build_discovers_own_src_package(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -97,6 +107,12 @@ class WorkspaceBuildTests(unittest.TestCase):
             self.assertNotIn("PYTHONHOME", build_environment)
             self.assertEqual(build_environment["PYTHONNOUSERSITE"], "1")
 
+    # {
+    # 責務: [ test_smoke_checks_both_uis_outside_distribution_without_python_paths: 両方の UI の煙試験が配布物の外で、Python のパスを使わずに実行されることを確認する ]
+    # 処理: [ 1: 煙試験の構成を用意する, 2: 両 UI の煙試験を実行する, 3: Python のパスを使わないことを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_smoke_checks_both_uis_outside_distribution_without_python_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "KadokaTools.exe"

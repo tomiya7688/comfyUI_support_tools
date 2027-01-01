@@ -2,8 +2,8 @@
 
 ## 要約
 - 目的: Codexへリポジトリ全体を毎回読ませず、Issue・差分・検索結果から必要最小限のcontextを作る。
-- 状態: 基盤（Issue #43）を実装済み。Repository Map・Task Router・Symbol Slice・Telemetry は後続Issue（#44, #46, #34, #49, #53）。
-- 最終確認日: 2026-12-18
+- 状態: 基盤（Issue #43）を実装済み。段階1としてcontext予算と縮約計画の純粋ロジックを追加。Repository Map・Task Router・Symbol Slice・Telemetry は後続Issue（#44, #46, #34, #49, #53）。
+- 最終確認日: 2026-12-23
 - 関連: [ワークフロー](ワークフロー/workflow.md)、Issue #43、`tools/context/`、`tools/context/context_config.py`
 
 ## 構成
@@ -14,6 +14,19 @@
 | Repository Map | `tools/context/repo_map.py` | Pythonの構造（import・symbol）を `.codex/repo_map.json` へ書く。 |
 | Diff Context | `tools/context/diff_context.py` | 差分のファイル・シンボル・短い抜粋を作る。 |
 | Issue選択 | `tools/context/select_task.py` | 優先度順に1件のIssueを選ぶ。 |
+| context予算・縮約計画 | `tools/context/context_budget.py` | 候補の件数・見積もりサイズ上限を検証し、超過時に残す候補・落とす候補を決める純粋ロジック（段階1）。 |
+
+## 段階1: context予算と縮約計画
+- 目的: 初期contextの件数と見積もりサイズに上限を置き、超過時の縮約方針を一定にする。
+- 型: `ContextItem`（key・units・priority・required）、`ContextBudget`（max_items・max_units）、`ReductionPlan`（keep・drop・kept_units・over_budget）。
+- `validate_budget` は上限が1以上の整数か、`validate_items` は key の空・重複、units の負値、型の誤りを拒否する（ValueError）。
+- `plan_reduction` の方針:
+  1. 必須候補（`required: true`）は予算を超えても必ず残す。超過した場合は `over_budget: true` を返す。
+  2. 任意候補は優先度の高い順（同点は入力順）に並べ、件数と合計サイズの両方が収まる候補だけを残す。収まらない候補は飛ばして次を試す。
+  3. `keep` と `drop` は入力順で返す。全候補が収まる場合は `drop` が空になる。
+- 入力は変更しない。ファイル読込・外部ツール起動・I/Oは行わない。
+- 範囲外（後続段階で扱う）: 実際のファイル走査、Repository Map との接続、ログ圧縮（#49）、Telemetry（#53）、設定ファイルからの予算読込、各ツールへの接続。
+- テスト: `python -m unittest tests.tools.context.test_context_budget -q`（`PYTHONPATH=src` を付ける）。
 
 ## 処理の流れ
 1. `context_config.load_config` が `.codex/context_config.json` を読む（無ければ既定値: すべてON）。

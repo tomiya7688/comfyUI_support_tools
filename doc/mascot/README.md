@@ -4,20 +4,21 @@
 
 ## 要約
 
-おばけ・動物・キャラクターグッズなど、人物ではないマスコットを、形状・代表色・質感・表情・小道具・差分で定義し、表示名に依存しない安定IDで保存・再読込するための基盤です。この段階では、データモデル（`shared/contracts`）と JSON 保存/読込（`shared/mascot_profile_store.py`）だけを提供します。代表色の抽出、プロンプト展開、生成への接続、UIは後続の段階で扱います。
+おばけ・動物・キャラクターグッズなど、人物ではないマスコットを、形状・代表色・質感・表情・小道具・差分で定義し、表示名に依存しない安定IDで保存・再読込するための基盤です。登録ロジック（作成・更新・改名、参照画像からの代表色抽出）は、純粋関数（`shared/mascot_registration.py`）として提供します。登録 UI（tkinter）は後続の残作業で、この段階では画面部品を作りません。
 
 人物向けの Character Registry（[#455](https://github.com/tomiya7688/comfyUI_support_tools/issues/455)）とは別の登録単位です。人物の体型・衣装・インナー・年齢は持たず、Character Registry の内容は変更しません。
 
 ## 対象と範囲
 
-Issue #529 の Required 1 段階目「データモデルと Store」と、2 段階目「代表色の抽出、prompt builder、採用項目の一覧」を対象にします。
+Issue #529 の Required 1 段階目「データモデルと Store」、2 段階目「代表色の抽出、prompt builder、採用項目の一覧」、および 4 段階目の登録ロジック（UI を除く）を対象にします。
 
 | 段階 | 内容 | 状態 |
 | --- | --- | --- |
 | 1 | データモデル（`MascotProfile` と関連型）と JSON 保存/読込 | 完了 |
-| 2 | 代表色の抽出（決定的な量子化）、prompt builder、採用項目の一覧 | この PR |
-| 3 | 生成パイプラインへの接続（Run Manifest への記録を含む） | 未実装 |
-| 4 | 登録 UI | 未実装 |
+| 2 | 代表色の抽出（決定的な量子化）、prompt builder、採用項目の一覧 | 完了 |
+| 3 | Run Manifest に記録する設定辞書（生成パイプラインへの組み込みは未実装） | 完了（辞書まで） |
+| 4 | 登録ロジック（作成・更新・改名、参照画像の登録と代表色の抽出。純粋関数） | この PR |
+| 4 の残り | 登録 UI（tkinter。Store と登録関数を呼ぶだけ） | 未実装（残作業） |
 | 5 | 学習への接続 | 未実装 |
 
 ## データモデル
@@ -119,6 +120,31 @@ Issue #529 の Required 1 段階目「データモデルと Store」と、2 段�
 
 - 返す辞書はJSONに変換できる値だけで構成します。人物向けのキーは含みません。
 - 生成パイプラインへの組み込み（呼び出し側での記録）は、この単位では行いません。組み込みには #442 の Generation Parameter Resolver が必要です。
+
+## 段階4: 登録ロジック（純粋関数）
+
+登録の処理は `shared/mascot_registration.py` にまとめます。ファイルへの保存は呼び出し側が `MascotProfileStore` で行い、この関数は入出力を持ちません（時刻は引数で受けます）。
+
+- `register_mascot_profile(existing, *, now, display_name, kind, form, material, expression, accessories, variants, negative_terms)`
+  - `existing` が `None` の場合は新規作成です。`mascot_id` を一度だけ生成し、作成元は `manual`、作成時刻と更新時刻を `now` にします。表示名は必須です。
+  - `existing` がある場合は更新です。`mascot_id`、作成元、作成時刻、代表色は変えず、指定された項目だけ置き換えます（省略は既存値のまま）。更新時刻は `now` になります。
+  - 改名は表示名の更新として扱います。`mascot_id` は変わりません。
+  - `now` が作成時刻より前の場合、または timezone の無い時刻の場合は `ValueError` です。
+  - 引数に代表色と人物向けの項目はありません。代表色は次の参照画像の登録でのみ決まります。
+- `register_reference_image(profile, image_path, *, now, replace_palette, max_colors)`
+  - 画像のバイト列の SHA-256 から参照画像ID（`sha256-<64桁>`、`CharacterReferenceImage` と同じ形式）を作り、`reference_image_ids` に追加します。画像はコピーしません。
+  - 代表色は、まだ代表色が無い時、または `replace_palette=True` の時だけ、この画像から `extract_palette_from_image` で抽出した値にします。2枚目以降の画像では既存の代表色を保ちます（複数画像の色を混ぜる規則は、この段階では定めません）。
+  - 同じ画像を再登録した場合、`replace_palette=False` なら入力と同じ内容を返します。
+  - 存在しないパスは `FileNotFoundError`、空の内容、または画像として読めない内容は `ValueError` です。
+- `reference_image_id_for_bytes(data)`: バイト列から参照画像IDを作る純粋関数です。空のバイト列は `ValueError` です。
+
+どの関数も、同じ入力と同じ `now` に対して同じ結果を返します（`register_reference_image` は画像の内容だけに依存します）。
+
+### 残作業（この段階の対象外）
+
+- 登録 UI（tkinter）: 種別・形状・質感・表情・小道具を選択肢と自由記述で入力する画面。処理は持たず、`MascotProfileStore` と上記の登録関数を呼ぶだけにします（EXT003 準拠）。画面から代表色を手入力する欄は作りません。
+- 登録の保存の組み立て（登録関数 → `MascotProfileStore.save`）の呼び出し側。
+- 既存の代表色の再抽出の操作（`replace_palette=True` を UI から呼ぶ）。
 
 ## 未確認事項
 

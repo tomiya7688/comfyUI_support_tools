@@ -25,6 +25,7 @@ description: クラウド環境(claude.ai/code)でcomfyUI_support_toolsを作業
 - 広い調査は Explore agent に任せ、結論だけ受け取る。
 - 1回の指示では途中で止まらず、キリのいい所まで進める。往復が増えるほどキャッシュ読み取りの使用量が増えるため、判断待ちだけの返答や小刻みな報告をしない。
 - 「次」= キリのいい所(テスト通過・設計書更新・コミット可能)まで確認なしで進める。
+- 並列作業の目安: 「次」の1回で、衝突しない独立したIssue/作業単位を8件程度、`isolation: "worktree"` の `implementer`（haiku）に並列で割り振る。「無理」と判断して1件ずつにしない（ユーザー指示）。衝突する作業（同じ中央registryなど）だけ直列にする。sonnetは haiku 97% / sonnet 3% を超えない。
 - コンテキストが約150kを超えたら、目的・現状・証拠・未完了を短く要約して新セッションへ。
 - 完了前は `python tools/completion/completion_gate.py`。
 
@@ -52,5 +53,6 @@ Canonical rules live in `AGENTS.md` / `CLAUDE.md` / `/development-workflow`. Thi
 - Hand broad research to the Explore agent and take only its conclusion.
 - Do not stop partway through a single instruction: carry it to a sensible unit. Each round trip adds cache-read usage, so avoid replies that only wait for a decision or report in small steps.
 - "次" = proceed without confirmation to a sensible unit (tests pass, design doc updated, commit-ready).
+- Parallel rule: one "次" should fan out about 8 independent units to `implementer` (haiku) subagents in parallel (`isolation: "worktree"`). Serialize only units that touch the same shared file. Keep sonnet at most 3%.
 - When the context passes about 150k, summarise the goal, current state, evidence, and open items briefly, and move to a new session.
 - Before finishing, run `python tools/completion/completion_gate.py`.

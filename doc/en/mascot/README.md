@@ -4,20 +4,21 @@
 
 ## Summary
 
-This is the foundation for defining non-human mascots such as ghosts, animals, and character goods by their shape, representative colors, material, expression, accessories, and variants. Each mascot is saved and reloaded under a stable ID that does not depend on its display name. This stage provides only the data model (`shared/contracts`) and the JSON save/load store (`shared/mascot_profile_store.py`). Palette extraction, prompt expansion, generation wiring, and UI are handled in later stages.
+This is the foundation for defining non-human mascots such as ghosts, animals, and character goods by their shape, representative colors, material, expression, accessories, and variants. Each mascot is saved and reloaded under a stable ID that does not depend on its display name. Registration logic (create, update, rename, and reference image registration with palette extraction) is provided as pure functions (`shared/mascot_registration.py`). The registration UI (tkinter) is remaining work; this stage creates no widgets.
 
 This is a separate registration unit from the person-oriented Character Registry ([#455](https://github.com/tomiya7688/comfyUI_support_tools/issues/455)). It holds no body, outfit, innerwear, or age fields, and the Character Registry is not changed.
 
 ## Scope
 
-This covers stage 1 (data model and store) and stage 2 (palette extraction, prompt builder, and the list of adopted items) of Required in Issue #529.
+This covers stage 1 (data model and store), stage 2 (palette extraction, prompt builder, and the list of adopted items), and stage 4 (registration logic, without the UI) of Required in Issue #529.
 
 | Stage | Content | Status |
 | --- | --- | --- |
 | 1 | Data model (`MascotProfile` and related types) and JSON save/load | Done |
-| 2 | Palette extraction (deterministic quantization), prompt builder, list of adopted items | This PR |
-| 3 | Connection to the generation pipeline (including recording in the Run Manifest) | Not implemented |
-| 4 | Registration UI | Not implemented |
+| 2 | Palette extraction (deterministic quantization), prompt builder, list of adopted items | Done |
+| 3 | Settings dictionary recorded in the Run Manifest (not yet wired into the generation pipeline) | Done (dictionary only) |
+| 4 | Registration logic (create, update, rename, reference image registration and palette extraction; pure functions) | This PR |
+| 4 (rest) | Registration UI (tkinter; only calls the Store and the registration functions) | Not implemented (remaining work) |
 | 5 | Connection to training | Not implemented |
 
 ## Data model
@@ -119,6 +120,31 @@ Body, outfit, innerwear, and age have no meaning for a mascot, so the schema doe
 
 - The returned dictionary contains only JSON-serializable values. It has no person-oriented keys.
 - Wiring into the generation pipeline (the call site that records this) is not done in this unit. It needs the Generation Parameter Resolver (#442).
+
+## Stage 4: Registration logic (pure functions)
+
+Registration is implemented in `shared/mascot_registration.py`. The caller saves the result with `MascotProfileStore`; these functions do no I/O of their own and take the time as an argument.
+
+- `register_mascot_profile(existing, *, now, display_name, kind, form, material, expression, accessories, variants, negative_terms)`
+  - If `existing` is `None`, this creates a new profile. It generates `mascot_id` once, sets the source to `manual`, and sets both creation and update times to `now`. The display name is required.
+  - If `existing` is given, this updates it. `mascot_id`, the source, the creation time, and the palette are kept. Only the fields passed are replaced (omitted fields keep their existing values). The update time becomes `now`.
+  - A rename is treated as a display name update. `mascot_id` does not change.
+  - A `now` earlier than the creation time, or a naive (no timezone) time, raises `ValueError`.
+  - There are no palette parameters and no person-oriented parameters. The palette is set only by reference image registration.
+- `register_reference_image(profile, image_path, *, now, replace_palette, max_colors)`
+  - It computes a reference image ID (`sha256-<64 hex digits>`, the same format as `CharacterReferenceImage`) from the SHA-256 of the image bytes, and adds it to `reference_image_ids`. The image is not copied.
+  - The palette is set from `extract_palette_from_image` for this image only when no palette exists yet, or when `replace_palette=True`. For a second image, the existing palette is kept. (A rule for merging colors from several images is not defined at this stage.)
+  - Registering the same image again returns the same content when `replace_palette=False`.
+  - A missing path raises `FileNotFoundError`. Empty content, or content that cannot be read as an image, raises `ValueError`.
+- `reference_image_id_for_bytes(data)`: a pure function that builds a reference image ID from bytes. Empty bytes raise `ValueError`.
+
+Every function returns the same result for the same input and the same `now` (`register_reference_image` depends only on the image content).
+
+### Remaining work (outside this stage)
+
+- Registration UI (tkinter): a screen where kind, form, material, expression, and accessories are entered as choices and free text. It holds no logic and only calls `MascotProfileStore` and the functions above (EXT003 compliant). The screen has no manual color entry.
+- The caller that combines registration and `MascotProfileStore.save`.
+- An operation to re-extract the palette (calling `replace_palette=True` from the UI).
 
 ## Unverified items
 

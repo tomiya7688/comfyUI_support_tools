@@ -5,6 +5,12 @@ import time
 import threading
 
 
+# {
+# 責務: [ create_samples: メディア検証用のサンプル画像・動画・破損fileを作る ]
+# 処理: [ 1: フォルダを作る, 2: 日本語名のPNGと大文字拡張子のJPGを作る, 3: 不正なPNGを作る, 4: MJPGの5フレームのaviを作る ]
+# 引数: [ root: 作成先フォルダ ]
+# 戻り値: [ None ]
+# }
 def create_samples(root: Path) -> None:
     from PIL import Image, ImageDraw
     import cv2
@@ -26,6 +32,12 @@ def create_samples(root: Path) -> None:
         video.release()
 
 
+# {
+# 責務: [ wait_until: 条件が真になるまでTk windowを進めて待つ ]
+# 処理: [ 1: 期限まで更新と条件判定を繰り返す, 2: 10ms休止する, 3: 期限切れならRuntimeErrorにする ]
+# 引数: [ window: Tk window, predicate: 条件関数, timeout: 待機秒数 ]
+# 戻り値: [ None ]
+# }
 def wait_until(window, predicate, timeout=12.0):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -36,6 +48,12 @@ def wait_until(window, predicate, timeout=12.0):
     raise RuntimeError("Media browser probe timed out")
 
 
+# {
+# 責務: [ exercise_media: メディアブラウザの読込・選択・フィルタ・検索を検証する ]
+# 処理: [ 1: 一時フォルダにサンプルを作り読み込む, 2: 4件の読込と複数選択がInspectorへ届くか確認する, 3: 動画フィルタ・リスト表示・日本語検索を確認する, 4: 閉じた後にワーカースレッドの終了を待つ ]
+# 引数: [ window: 検証対象のShell window ]
+# 戻り値: [ None: 失敗時はRuntimeErrorを送出する ]
+# }
 def exercise_media(window) -> None:
     with tempfile.TemporaryDirectory(prefix="kadoka_media_") as temporary:
         root = Path(temporary) / "日本語 media"

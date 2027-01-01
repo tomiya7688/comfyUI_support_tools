@@ -19,17 +19,39 @@ MAX_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_RESPONSE_BYTES = 1024 * 1024
 
 
+# {
+# 責務: [ リダイレクトを追跡しないHTTPハンドラです ]
+# フィールド: [ なし ]
+# 処理: [ 1: redirect_requestでNoneを返し追跡を止める ]
+# }
 class NoRedirect(HTTPRedirectHandler):
+    # {
+    # 責務: [ リダイレクト要求を追跡せず拒否する ]
+    # 処理: [ 1: Noneを返して追跡しない ]
+    # 引数: [ req: 元の要求, fp: 応答本体, code: HTTPステータス, msg: 理由, headers: 応答ヘッダー, newurl: 転送先URL ]
+    # 戻り値: [ None ]
+    # }
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
+# {
+# 責務: [ Media ActionからTagger APIへHTTPで問い合わせるクライアントです（プロキシ・リダイレクトを使わない） ]
+# フィールド: [ _opener: プロキシ無効・リダイレクト無効・certifi信頼のHTTPオープナー ]
+# 処理: [ 1: モデル一覧を取得し検証する, 2: 画像をbase64のJSONにして送りタグ結果を得る, 3: 上限を超える応答やサイズを拒否する ]
+# }
 class TaggerTransport:
     # {
     #   Responsibility: [__init__: Prepare a proxy-free Tagger client with the filtered CA bundle]
     #   Processing: [1: Build a direct opener, 2: Restrict HTTPS trust to certifi]
     #   Arguments: [self: TaggerTransport instance]
     #   Returns: []
+    # }
+    # {
+    # 責務: [ 既定のプロキシ無効・リダイレクト禁止・certifi信頼のHTTPオープナーを作る ]
+    # 処理: [ 1: プロキシ無効・NoRedirect・certifi付きHTTPSハンドラでオープナーを組み立てる ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
     # }
     def __init__(self):
         self._opener = build_opener(
@@ -38,6 +60,12 @@ class TaggerTransport:
             HTTPSHandler(context=create_certifi_context()),
         )
 
+    # {
+    # 責務: [ JSONのPOST/GETを行い、応答を上限付きで読む ]
+    # 処理: [ 1: 必要ならJSONを作る, 2: 応答を1MiB上限で読む, 3: JSONとして解析する, 4: HTTP・接続・JSONの失敗を値エラーにする ]
+    # 引数: [ url: 要求先URL, timeout: 秒数, payload: 送信する辞書（省略時はGET） ]
+    # 戻り値: [ 解析済みのJSON値 ]
+    # }
     def _json(self, url, timeout, payload=None):
         body = None if payload is None else json.dumps(payload, allow_nan=False).encode("utf-8")
         request = Request(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})
@@ -56,6 +84,12 @@ class TaggerTransport:
         except (UnicodeError, json.JSONDecodeError):
             raise ValueError("Tagger APIのJSON応答が不正です") from None
 
+    # {
+    # 責務: [ Taggerのモデル一覧を取得し検証する ]
+    # 処理: [ 1: backendとURLを解決する, 2: /interrogatorsへ問い合わせる, 3: モデル名の形式と件数を検証する, 4: 重複を除いて返す ]
+    # 引数: [ settings: Tagger設定 ]
+    # 戻り値: [ tuple[str]: モデル名の配列 ]
+    # }
     def probe(self, settings):
         resolve_backend(settings.backend, settings.url)
         result = self._json(settings.url.rsplit("/", 1)[0] + "/interrogators", min(10, settings.timeout))
@@ -66,6 +100,12 @@ class TaggerTransport:
             raise ValueError("Taggerのモデル一覧が空または不正です")
         return tuple(dict.fromkeys(models))
 
+    # {
+    # 責務: [ 1枚の画像をTagger APIへ送りタグ結果を得る ]
+    # 処理: [ 1: backendを解決する, 2: 画像のパス・サイズ・更新時刻を確認する, 3: 読み込み中の変化を検出する, 4: 画像の形式・画素数・フレーム数を検証する, 5: base64のJSONを作って送信する ]
+    # 引数: [ item: 対象画像, settings: Tagger設定 ]
+    # 戻り値: [ 解析済みのJSON値（APIの応答） ]
+    # }
     def tag(self, item, settings):
         backend = resolve_backend(settings.backend, settings.url)
         path = Path(item.path)

@@ -31,6 +31,12 @@ class ComfyUIBackendCatalog:
     #   責務: [runtime_checkpoint_folders: ComfyUI runtimeのcheckpoint配置先を返す]
     #   戻り値: [tuple[str, ...]: ComfyUIのcheckpointフォルダ名]
     # }
+    # {
+    # 責務: [ runtime_checkpoint_folders: ComfyUIの実行時checkpointフォルダ名を返す ]
+    # 処理: [ 1: checkpointsフォルダ名を返す ]
+    # 引数: []
+    # 戻り値: [ folders: フォルダ名のタプル ]
+    # }
     @property
     def runtime_checkpoint_folders(self) -> tuple[str, ...]:
         return ("checkpoints",)
@@ -48,6 +54,12 @@ class ComfyUIBackendCatalog:
     #   責務: [capabilities: ComfyUI adapterが提供する生成機能を返す]
     #   戻り値: [GenerationCapabilities: ComfyUIの対応機能]
     # }
+    # {
+    # 責務: [ capabilities: ComfyUIバックエンドの対応機能を返す ]
+    # 処理: [ 1: ComfyUI画像生成バックエンドの機能定義を返す ]
+    # 引数: []
+    # 戻り値: [ capabilities: 生成機能の定義 ]
+    # }
     @property
     def capabilities(self) -> GenerationCapabilities:
         return ComfyUIImageGenerationBackend.CAPABILITIES
@@ -61,6 +73,13 @@ class ComfyUIBackendCatalog:
     def workflow_model_inputs(self, workflow_path: str | Path) -> list[WorkflowModelInput]:
         return ComfyUIClient.model_inputs(workflow_path)
 
+    # {
+    # 責務: [ query_choices: ComfyUIのobject_infoから選択肢を取得する ]
+    # 処理: [ 1: 接続先URLを整える, 2: カテゴリごとの選択肢欄を作る, 3: 各ノードのobject_infoを問い合わせて必須入力の候補を集める, 4: 失敗したノードは警告として記録する, 5: 選択肢と警告を返す ]
+    # 引数: [ base_url: ComfyUIの接続先URL, request_get: GET要求を行う関数 ]
+    # 戻り値: [ choices: カテゴリごとの選択肢, warnings: 取得失敗の警告一覧 ]
+    # 副作用: [ 通信: ComfyUIのAPIへGET要求を送る ]
+    # }
     def query_choices(self, base_url: str, request_get: RequestGet) -> tuple[ChoiceMap, list[str]]:
         normalized_url = base_url.strip().rstrip("/")
         choices: ChoiceMap = {"checkpoints": [], "unets": [], "loras": [], "vaes": [], "upscalers": [], "samplers": []}

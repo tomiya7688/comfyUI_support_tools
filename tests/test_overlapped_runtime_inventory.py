@@ -8,7 +8,17 @@ from unittest.mock import patch
 from tools.build import native_artifact_inventory
 
 
+# {
+# 責務: [ OverlappedRuntimeInventoryTests: CPython の _overlapped 拡張のライセンス紐付けを検証する ]
+# フィールド: [ ]
+# }
 class OverlappedRuntimeInventoryTests(unittest.TestCase):
+    # {
+    # 責務: [ _collect: 指定の Python の版で台帳を収集する ]
+    # 処理: [ 1: 台帳収集の入力を組み立てる, 2: 収集を実行して台帳を返す ]
+    # 引数: [ python_version: Python の版 ]
+    # 戻り値: [ inventory: 収集した台帳 ]
+    # }
     def _collect(self, python_version: str):
         temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)
@@ -33,6 +43,12 @@ class OverlappedRuntimeInventoryTests(unittest.TestCase):
                 distribution, toc, [python_component], root / "site-packages", python_root, None
             )[0]
 
+    # {
+    # 責務: [ test_links_pinned_extension_to_python_license_and_sources: 固定版の拡張が Python のライセンスと出典に紐付くことを確認する ]
+    # 処理: [ 1: 固定版の台帳を収集する, 2: ライセンスと出典への紐付けを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_links_pinned_extension_to_python_license_and_sources(self):
         artifact = self._collect("3.10.11")
         self.assertEqual(artifact["origin_type"], "python-runtime-extension")
@@ -45,6 +61,12 @@ class OverlappedRuntimeInventoryTests(unittest.TestCase):
             artifact["source_reference_urls"],
         )
 
+    # {
+    # 責務: [ test_links_cpython_31118_extension_to_python_license_and_sources: CPython 3.11.8 の拡張が Python のライセンスと出典に紐付くことを確認する ]
+    # 処理: [ 1: 3.11.8 の台帳を収集する, 2: ライセンスと出典への紐付けを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_links_cpython_31118_extension_to_python_license_and_sources(self):
         artifact = self._collect("3.11.18")
         self.assertEqual(artifact["origin_component"], "Python _overlapped")
@@ -58,6 +80,12 @@ class OverlappedRuntimeInventoryTests(unittest.TestCase):
             ],
         )
 
+    # {
+    # 責務: [ test_does_not_apply_pinned_evidence_to_another_runtime_version: 固定の根拠が別の Python の版に適用されないことを確認する ]
+    # 処理: [ 1: 別の版の台帳を収集する, 2: 固定の根拠が使われないことを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_does_not_apply_pinned_evidence_to_another_runtime_version(self):
         artifact = self._collect("3.11.0")
         self.assertEqual(artifact["origin_type"], "python-runtime")

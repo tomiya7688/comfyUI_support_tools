@@ -23,10 +23,20 @@ from comfyui_support_tools.shared.contracts.sequence_contracts import (
 )
 
 
+# {
+# 責務: [ _OllamaHandler: Ollama の API を模擬する HTTP ハンドラーを表す ]
+# フィールド: [ ]
+# }
 class _OllamaHandler(BaseHTTPRequestHandler):
     request_payload: dict[str, Any] = {}
     generated_prompt = "corrected prompt"
 
+    # {
+    # 責務: [ do_POST: プロンプト生成の要求に対して模擬応答を返す ]
+    # 処理: [  ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def do_POST(self) -> None:
         type(self).request_payload = json.loads(
             self.rfile.read(int(self.headers["Content-Length"]))
@@ -36,11 +46,27 @@ class _OllamaHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps({"response": type(self).generated_prompt}).encode("utf-8"))
 
+    # {
+    # 責務: [ log_message: HTTP サーバーの標準ログ出力を抑止する ]
+    # 処理: [ 1: 何も出力しない ]
+    # 引数: [ _format: ログの書式, _args: ログの引数 ]
+    # 戻り値: [ ]
+    # }
     def log_message(self, _format: str, *_args: Any) -> None:
         return
 
 
+# {
+# 責務: [ OllamaPromptCommandTests: Ollama のプロンプト生成コマンドで、前後の値、非ストリーミング API、次のステップへの受け渡しを検証する ]
+# フィールド: [ ]
+# }
 class OllamaPromptCommandTests(unittest.TestCase):
+    # {
+    # 責務: [ setUpClass: 模擬 Ollama サーバーを起動し、テストクラス全体で使う環境を用意する ]
+    # 処理: [  ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     @classmethod
     def setUpClass(cls) -> None:
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), _OllamaHandler)
@@ -48,16 +74,34 @@ class OllamaPromptCommandTests(unittest.TestCase):
         cls.thread.start()
         cls.api_url = f"http://127.0.0.1:{cls.server.server_address[1]}"
 
+    # {
+    # 責務: [ tearDownClass: テストクラス終了時に模擬サーバーを停止する ]
+    # 処理: [  ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     @classmethod
     def tearDownClass(cls) -> None:
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=2)
 
+    # {
+    # 責務: [ setUp: 各テストの前に一時ディレクトリを用意する ]
+    # 処理: [  ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def setUp(self) -> None:
         _OllamaHandler.request_payload = {}
         _OllamaHandler.generated_prompt = "corrected prompt"
 
+    # {
+    # 責務: [ test_returns_before_and_after_and_uses_non_streaming_api: 生成前後の値が返り、非ストリーミング API が使われることを確認する ]
+    # 処理: [ 1: プロンプト生成コマンドを実行する, 2: 前後の値を確認する, 3: 非ストリーミングの要求であることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_returns_before_and_after_and_uses_non_streaming_api(self) -> None:
         command = OllamaPromptCommand(timeout=2)
         result = command(
@@ -70,6 +114,12 @@ class OllamaPromptCommandTests(unittest.TestCase):
         self.assertEqual(_OllamaHandler.request_payload["model"], "model:latest")
         self.assertFalse(_OllamaHandler.request_payload["stream"])
 
+    # {
+    # 責務: [ test_corrected_prompt_flows_directly_into_next_command: 修正されたプロンプトが次のコマンドへ直接渡ることを確認する ]
+    # 処理: [ 1: 生成を実行する, 2: 次のコマンドを実行する, 3: 修正済みのプロンプトが渡ることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_corrected_prompt_flows_directly_into_next_command(self) -> None:
         generated_prompts: list[str] = []
         definition = SequenceDefinition(
@@ -92,6 +142,12 @@ class OllamaPromptCommandTests(unittest.TestCase):
             ),
         )
 
+        # {
+        # 責務: [ generate: 次のコマンドとして、前段の修正済みプロンプトを受け取って検証する ]
+        # 処理: [ 1: 前段の出力を受け取り検証する ]
+        # 引数: [ inputs: 前段の出力, _context: 実行文脈（未使用） ]
+        # 戻り値: [ ]
+        # }
         def generate(inputs, _context):
             generated_prompts.append(inputs["prompt"])
             return {"submitted_prompt": inputs["prompt"]}
@@ -103,6 +159,12 @@ class OllamaPromptCommandTests(unittest.TestCase):
         self.assertEqual(result.state, "done")
         self.assertEqual(generated_prompts, ["corrected prompt"])
 
+    # {
+    # 責務: [ test_rejects_missing_model_and_non_base_api_url: モデルの指定がない場合と基底でない API URL が拒否されることを確認する ]
+    # 処理: [ 1: モデルを指定せずに実行する, 2: 基底でない URL を指定して実行する, 3: いずれも拒否されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_rejects_missing_model_and_non_base_api_url(self) -> None:
         command = OllamaPromptCommand(timeout=2)
         with self.assertRaisesRegex(ValueError, "model"):

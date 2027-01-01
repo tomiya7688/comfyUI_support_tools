@@ -13,7 +13,9 @@ from dataclasses import dataclass
 import certifi
 
 DEFAULT_REPOSITORY = "tomiya7688/comfyUI_support_tools"
-SAFE_MERGEABLE_STATES = {"clean", "unstable"}
+# behind は「head が base より古いだけで競合は無い」状態で、GitHub はそのままマージできる。
+# 停止条件は競合（mergeable=False）と不明（mergeable=None / unknown）なので behind は許可する。
+SAFE_MERGEABLE_STATES = {"clean", "unstable", "behind"}
 BLOCKING_STATUS_STATES = {"failure", "error"}
 SAFE_CHECK_CONCLUSIONS = {"success", "neutral", "skipped"}
 

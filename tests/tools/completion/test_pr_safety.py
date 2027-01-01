@@ -47,6 +47,24 @@ class PrSafetyTests(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertTrue(any("default branch" in reason for reason in result.reasons))
 
+    # {
+    #   責務: [test_behind_but_mergeable_branch_is_allowed: base より遅れただけの head が許可されることを検証する]
+    #   処理: [1: mergeable_state=behind のPRデータを作る, 2: evaluateで判定する, 3: 停止理由が無いことを確かめる]
+    #   引数: [self: テストケース]
+    #   戻り値: [なし]
+    #   補足: [behind は競合が無く GitHub がそのままマージできる状態]
+    # }
+    def test_behind_but_mergeable_branch_is_allowed(self):
+        result = pr_safety.evaluate(
+            "feature/example",
+            pr_payload(mergeable=True, mergeable_state="behind"),
+            {"state": "success"},
+            {"check_runs": [{"name": "build", "status": "completed", "conclusion": "success"}]},
+            ["tools/completion/pr_safety.py"],
+        )
+        self.assertTrue(result.ok)
+        self.assertEqual(result.reasons, ())
+
     def test_unknown_mergeability_is_blocked(self):
         result = pr_safety.evaluate(
             "feature/example",

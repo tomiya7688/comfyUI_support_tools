@@ -1,0 +1,196 @@
+{
+  "allow": [
+    {
+      "path": "scripts/backend/a1111_backend_catalog.py",
+      "rule": "XQG101",
+      "max_count": 2,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issue: #3 generation backend extension boundary。"
+    },
+    {
+      "path": "scripts/backend/ai_origin_clustering.py",
+      "rule": "XQG101",
+      "max_count": 1,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issueは未割当（次段で割当予定）。"
+    },
+    {
+      "path": "scripts/backend/body_prompt_generator.py",
+      "rule": "XQG102",
+      "max_count": 1,
+      "reason": "既存の中央分岐。新規の分岐追加は禁止し、登録型へ置き換える。所有Issueは未割当（次段で割当予定）。"
+    },
+    {
+      "path": "scripts/backend/comfyui_backend_catalog.py",
+      "rule": "XQG101",
+      "max_count": 1,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issue: #3 generation backend extension boundary。"
+    },
+    {
+      "path": "scripts/backend/embedded_random_image.py",
+      "rule": "XQG302",
+      "max_count": 1,
+      "reason": "既存の大きなクラス。新責務の追加は分割レビュー対象。所有Issue: #10 Random Image responsibility split。"
+    },
+    {
+      "path": "scripts/backend/folder_tagger_tags.py",
+      "rule": "XQG101",
+      "max_count": 2,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issueは未割当（次段で割当予定）。"
+    },
+    {
+      "path": "scripts/backend/model_training_env.py",
+      "rule": "XQG101",
+      "max_count": 1,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issueは未割当（次段で割当予定）。"
+    },
+    {
+      "path": "scripts/backend/outfit_part_regions.py",
+      "rule": "XQG101",
+      "max_count": 1,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issueは未割当（次段で割当予定）。"
+    },
+    {
+      "path": "scripts/backend/outfit_photo_classifier.py",
+      "rule": "XQG101",
+      "max_count": 2,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issueは未割当（次段で割当予定）。"
+    },
+    {
+      "path": "scripts/backend/outfit_wildcard.py",
+      "rule": "XQG101",
+      "max_count": 3,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issueは未割当（次段で割当予定）。"
+    },
+    {
+      "path": "scripts/backend/prompt_generate_settings.py",
+      "rule": "XQG101",
+      "max_count": 1,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issue: #2 settings/preset schema。"
+    },
+    {
+      "path": "scripts/backend/random_image_options.py",
+      "rule": "XQG101",
+      "max_count": 1,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issue: #10 Random Image responsibility split。"
+    },
+    {
+      "path": "scripts/backend/touka_auto_object.py",
+      "rule": "XQG101",
+      "max_count": 1,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issue: #444 Touka evaluator/ranker debt。"
+    },
+    {
+      "path": "scripts/backend/touka_run_plan.py",
+      "rule": "XQG101",
+      "max_count": 2,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issue: #444 Touka evaluator/ranker debt。"
+    },
+    {
+      "path": "scripts/context.py",
+      "rule": "XQG101",
+      "max_count": 1,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issueは未割当（次段で割当予定）。"
+    },
+    {
+      "path": "scripts/tabs/ffmpeg_repair.py",
+      "rule": "XQG102",
+      "max_count": 1,
+      "reason": "既存の中央分岐。新規の分岐追加は禁止し、登録型へ置き換える。所有Issue: #228 video backend/direct FFmpeg / #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/ffmpeg_repair.py",
+      "rule": "XQG201",
+      "max_count": 4,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #228 video backend/direct FFmpeg / #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/flat_file_copy.py",
+      "rule": "XQG201",
+      "max_count": 2,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/folder_tagger.py",
+      "rule": "XQG201",
+      "max_count": 2,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/folder_tagger.py",
+      "rule": "XQG302",
+      "max_count": 1,
+      "reason": "既存の大きなクラス。新責務の追加は分割レビュー対象。所有Issue: #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/movie_to_text.py",
+      "rule": "XQG201",
+      "max_count": 1,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/random_image.py",
+      "rule": "XQG302",
+      "max_count": 1,
+      "reason": "既存の大きなクラス。新責務の追加は分割レビュー対象。所有Issue: #10 Random Image responsibility split。"
+    },
+    {
+      "path": "scripts/tabs/random_img2img.py",
+      "rule": "XQG101",
+      "max_count": 1,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issue: #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/random_img2img.py",
+      "rule": "XQG201",
+      "max_count": 1,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/screenshot_from_movie.py",
+      "rule": "XQG201",
+      "max_count": 2,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #228 video backend/direct FFmpeg / #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/touka_enhancer.py",
+      "rule": "XQG201",
+      "max_count": 3,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #444 Touka evaluator/ranker debt / #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/touka_enhancer.py",
+      "rule": "XQG302",
+      "max_count": 1,
+      "reason": "既存の大きなクラス。新責務の追加は分割レビュー対象。所有Issue: #444 Touka evaluator/ranker debt / #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/video_reencoder.py",
+      "rule": "XQG201",
+      "max_count": 2,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #228 video backend/direct FFmpeg / #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/wildcard_move.py",
+      "rule": "XQG201",
+      "max_count": 1,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/youtube_downloader.py",
+      "rule": "XQG201",
+      "max_count": 1,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/tabs/zipper.py",
+      "rule": "XQG201",
+      "max_count": 1,
+      "reason": "既存のUI層の外部処理。新規追加は禁止し、Processing/Adapterへ移す。所有Issue: #223 legacy GUI migration。"
+    },
+    {
+      "path": "scripts/widgets/dark_theme.py",
+      "rule": "XQG101",
+      "max_count": 1,
+      "reason": "既存の中央固定リスト。新規の要素追加はregistry登録へ分ける。所有Issueは未割当（次段で割当予定）。"
+    }
+  ]
+}

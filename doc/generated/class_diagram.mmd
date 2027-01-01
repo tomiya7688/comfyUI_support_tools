@@ -108,6 +108,12 @@ classDiagram
         +request_stop()
         +request_start()
     }
+    class ModelIntegrityError {
+    }
+    RuntimeError <|-- ModelIntegrityError
+    class ModelNotRegisteredError {
+    }
+    KeyError <|-- ModelNotRegisteredError
     class FashionClipScorer {
         +__init__()
         +_label_probs()

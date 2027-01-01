@@ -16,6 +16,10 @@ CHUNK_BYTES = 8 * 1024 * 1024
 DEFAULT_TIMEOUT_SECONDS = 120
 
 
+# {
+#   責務: [取得したファイルのサイズまたは SHA-256 が登録簿と一致しないことを表す。]
+#   フィールド: [ なし ]
+# }
 class ModelIntegrityError(RuntimeError):
     """
     責務: 取得したファイルのサイズまたは SHA-256 が登録簿と一致しないことを表す。
@@ -23,12 +27,22 @@ class ModelIntegrityError(RuntimeError):
     """
 
 
+# {
+#   責務: [指定された id が登録簿に無いことを表す。]
+#   フィールド: [ なし ]
+# }
 class ModelNotRegisteredError(KeyError):
     """
     責務: 指定された id が登録簿に無いことを表す。
     """
 
 
+# {
+#   責務: [登録簿 JSON を読み込む。]
+#   処理: [ 1: ファイルを UTF-8 で読む, 2: JSON として解析して dict を返す ]
+#   引数: [path]
+#   戻り値: [dict（schema_version と models を持つ）。]
+# }
 def load_registry(path):
     """
     責務: 登録簿 JSON を読み込む。
@@ -39,6 +53,12 @@ def load_registry(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+# {
+#   責務: [登録簿から id の一致するエントリを取り出す。]
+#   処理: [ 1: エントリを先頭から順に走査する, 2: id が一致する dict を返す, 3: 無ければ ModelNotRegisteredError を送出する ]
+#   引数: [registry, model_id]
+#   戻り値: [エントリ dict。]
+# }
 def find_model(registry, model_id):
     """
     責務: 登録簿から id の一致するエントリを取り出す。
@@ -52,6 +72,12 @@ def find_model(registry, model_id):
     raise ModelNotRegisteredError(model_id)
 
 
+# {
+#   責務: [版固定された公開 URL を組み立てる。]
+#   処理: [ 1: revision が無ければ ValueError を送出する, 2: 版固定の URL を組み立てる ]
+#   引数: [entry, item]
+#   戻り値: [URL 文字列。]
+# }
 def resolve_url(entry, item):
     """
     責務: 版固定された公開 URL を組み立てる。
@@ -65,6 +91,12 @@ def resolve_url(entry, item):
     return f"{HF_BASE_URL}/{entry['repo']}/resolve/{revision}/{item['path']}"
 
 
+# {
+#   責務: [配置先のファイルパスを決める。]
+#   処理: [ 1: path が絶対パスか親参照（..）かを検証する, 2: models_root/slot/ファイル名 を組み立てる ]
+#   引数: [models_root, entry, item]
+#   戻り値: [Path。]
+# }
 def destination_path(models_root, entry, item):
     """
     責務: 配置先のファイルパスを決める。
@@ -78,6 +110,12 @@ def destination_path(models_root, entry, item):
     return Path(models_root) / entry["slot"] / relative.name
 
 
+# {
+#   責務: [ファイルの SHA-256 を、チャンク単位で計算する。]
+#   処理: [ 1: ファイルを CHUNK_BYTES ずつ読む, 2: 読んだ chunk を順に SHA-256 へ加える, 3: 16 進の文字列を返す ]
+#   引数: [path]
+#   戻り値: [16 進の文字列。]
+# }
 def sha256_of_file(path):
     """
     責務: ファイルの SHA-256 を、チャンク単位で計算する。
@@ -91,6 +129,12 @@ def sha256_of_file(path):
     return digest.hexdigest()
 
 
+# {
+#   責務: [取得用の HTTP リクエストを作る。トークンは Authorization ヘッダにだけ載せる。]
+#   処理: [ 1: User-Agent ヘッダを設定する, 2: トークンがあれば Authorization ヘッダに載せる, 3: Request を返す ]
+#   引数: [url, token]
+#   戻り値: [urllib.request.Request。]
+# }
 def build_request(url, token):
     """
     責務: 取得用の HTTP リクエストを作る。トークンは Authorization ヘッダにだけ載せる。
@@ -104,6 +148,12 @@ def build_request(url, token):
     return urllib.request.Request(url, headers=headers)
 
 
+# {
+#   責務: [登録簿のモデルを取得し、サイズと SHA-256 を検証してから配置する。]
+#   処理: [ 1: エントリを取り出し、トークンと opener を決める, 2: ファイルごとに .part へ取得し、サイズと SHA-256 を検証する, 3: 一致なら正式名へ置き換え、不一致なら .part を削除して送出する ]
+#   引数: [registry, model_id, models_root, opener, token]
+#   戻り値: [配置したファイルごとの dict（path, size, sha256）のリスト。]
+# }
 def fetch_model(registry, model_id, models_root, opener=None, token=None):
     """
     責務: 登録簿のモデルを取得し、サイズと SHA-256 を検証してから配置する。
@@ -122,7 +172,9 @@ def fetch_model(registry, model_id, models_root, opener=None, token=None):
     entry = find_model(registry, model_id)
     if token is None:
         token = os.environ.get("HF_TOKEN") or None
-    open_url = opener or (lambda request: urllib.request.urlopen(request, timeout=DEFAULT_TIMEOUT_SECONDS))
+    open_url = opener or (
+        lambda request: urllib.request.urlopen(request, timeout=DEFAULT_TIMEOUT_SECONDS)
+    )
     placed = []
     for item in entry["files"]:
         target = destination_path(models_root, entry, item)
@@ -147,6 +199,12 @@ def fetch_model(registry, model_id, models_root, opener=None, token=None):
     return placed
 
 
+# {
+#   責務: [モデルの取得状態を返す。GUI のボタン表示に使う。]
+#   処理: [ 1: 各ファイルの存在を確認する, 2: サイズを確認する, 3: verify_hash なら SHA-256 も確認する ]
+#   引数: [registry, model_id, models_root, verify_hash]
+#   戻り値: ["not_fetched"、"fetched"、"corrupt" のいずれか。]
+# }
 def model_status(registry, model_id, models_root, verify_hash=False):
     """
     責務: モデルの取得状態を返す。GUI のボタン表示に使う。

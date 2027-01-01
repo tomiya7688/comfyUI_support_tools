@@ -12,10 +12,18 @@ import sys
 import urllib.request
 from pathlib import Path
 
-REGISTRY_PATH = Path(__file__).resolve().parents[2] / "scripts" / "backend" / "external_model_registry.json"
+REGISTRY_PATH = (
+    Path(__file__).resolve().parents[2] / "scripts" / "backend" / "external_model_registry.json"
+)
 API_TEMPLATE = "https://huggingface.co/api/models/{repo}?blobs=true"
 
 
+# {
+#   責務: [1 リポジトリの公開メタデータを取得する。]
+#   処理: [ 1: 公開 API の URL を組み立てる, 2: タイムアウト付きで取得し JSON として読む ]
+#   引数: [repo]
+#   戻り値: [API の JSON（dict）。]
+# }
 def fetch_repo_metadata(repo):
     """
     責務: 1 リポジトリの公開メタデータを取得する。
@@ -27,6 +35,12 @@ def fetch_repo_metadata(repo):
         return json.load(response)
 
 
+# {
+#   責務: [API の siblings を、ファイル名から（サイズ, sha256）へ対応付ける。]
+#   処理: [ 1: siblings を順に見る, 2: LFS の sha256 を持つものだけを、ファイル名をキーに登録する ]
+#   引数: [metadata]
+#   戻り値: [dict。キーはファイル名、値は {"size": int, "sha256": str}。]
+# }
 def index_files(metadata):
     """
     責務: API の siblings を、ファイル名から（サイズ, sha256）へ対応付ける。
@@ -42,6 +56,12 @@ def index_files(metadata):
     return table
 
 
+# {
+#   責務: [登録簿の各エントリを API の値で更新し、ファイルへ書き戻す。]
+#   処理: [ 1: 登録簿を読む, 2: 各エントリの revision と各ファイルの size・sha256 を API の値で埋める, 3: 未登録ファイルがあれば何も書かず 1 を返し、無ければ書き戻して 0 を返す ]
+#   引数: [ なし ]
+#   戻り値:[終了コード（0 成功、1 失敗）。]
+# }
 def main():
     """
     責務: 登録簿の各エントリを API の値で更新し、ファイルへ書き戻す。
@@ -61,7 +81,9 @@ def main():
                 return 1
             item["size"] = found["size"]
             item["sha256"] = found["sha256"]
-    REGISTRY_PATH.write_text(json.dumps(registry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    REGISTRY_PATH.write_text(
+        json.dumps(registry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     print(f"updated {REGISTRY_PATH}")
     return 0
 

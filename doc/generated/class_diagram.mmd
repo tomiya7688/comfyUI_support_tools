@@ -114,6 +114,10 @@ classDiagram
     class ModelNotRegisteredError {
     }
     KeyError <|-- ModelNotRegisteredError
+    class OriginSafeRedirectHandler {
+        +redirect_request()
+    }
+    urllib.request.HTTPRedirectHandler <|-- OriginSafeRedirectHandler
     class FashionClipScorer {
         +__init__()
         +_label_probs()

@@ -184,6 +184,14 @@ flowchart LR
 - `to_manifest_settings(parameters)` は、`settings["resolved_parameters"]` の下に名前順の `to_dict` 形式を入れた新しい dict を返します。入力は変更しません。
 - `from_manifest_settings(settings)` は、そのキーを検証して `ResolvedParameterSet` に戻します。キーが無い、またはmappingでない場合は `ValueError` にします。
 
+#### 段階 3: 解決順と確定値の検証（純粋ロジック）
+
+- 実装は `shared/parameter_verification.py` にあります。UI・プリセット・既存の `resolve()` には接続していません。
+- `resolution_order` は、パラメータを解決する順序を登録順で返します。`resolve_all` も登録順に解決し、結果は名前順に並びます。そのため、登録順を変えても確定値の組は同じになります。
+- `verify_resolved_set` は、確定値の組が登録簿と一致するかを検証します。名前の不足と余分、種類（`_kind_of` で決まる integer・number・choice）の不一致、由来（`default`・`configuration`・`migrated` のいずれか）の未対応、仕様の `validate_value` に合わない値を、すべて `ValueError` で拒否します。
+- `resolve_verified` は、`resolve_all` で解決した結果を `verify_resolved_set` で検証してから返します。値の正規化で保存形式になったタプル候補も、そのまま検証できます。
+- 新しい種類や仕様を追加しても、この検証の本体は変更しません。仕様の `validate_value` と `_kind_of` の対応だけで判定します。
+
 #### 現時点で未実装のこと
 
 - UI（GUI の設定契約）とプリセットスキーマ（workflow の sidecar の `bindings`）への結び付けは未実装です。UI は同じ仕様データから入力欄を作る必要があります（未実装）。

@@ -9,7 +9,18 @@ from comfyui_support_tools.applications.main_gui.data.processing.tagger_transpor
 from comfyui_support_tools.shared.contracts.inspector_contracts import ActionEvent
 
 
+# {
+# 責務: [ Inspector用のAction（接続確認・タグ付け・Export）を有界なワーカーで実行し、結果イベントを送るクラスです ]
+# フィールド: [ _transport: Tagger API通信, _jobs_owned: JobRuntimeを自分で作ったかどうか, _jobs: 共有ジョブ管理, _events: UIへ渡すイベントキュー（上限64）, _lock: 開始処理の排他ロック, _cancel: 現在のActionの取消しEvent, _closed: 終了済みフラグ, _thread: 実行中のワーカースレッド, last_job_id: 直近に作成したジョブID ]
+# 処理: [ 1: 依頼の種類と件数を検証する, 2: ジョブを作りワーカースレッドで実行する, 3: 結果・進捗・エラーをイベントとして送る, 4: 取消しと終了を管理する ]
+# }
 class ActionIO:
+    # {
+    # 責務: [ 通信とジョブ管理を受け取り、未指定なら既定の実装を作る ]
+    # 処理: [ 1: transportが無ければTaggerTransportを作る, 2: jobsが無ければJobRuntimeを作り所有を記録する, 3: イベントキューとロックなどを初期化する ]
+    # 引数: [ transport: Tagger API通信（省略可）, jobs: 共有JobRuntime（省略可） ]
+    # 戻り値: [ なし ]
+    # }
     def __init__(self, transport=None, jobs=None):
         self._transport = transport or TaggerTransport()
         self._jobs_owned = jobs is None
@@ -21,6 +32,12 @@ class ActionIO:
         self._thread = None
         self.last_job_id = ""
 
+    # {
+    # 責務: [ Action（probe・tag・export）を検証してジョブを作り、ワーカーを開始する ]
+    # 処理: [ 1: 実行中・終了済みでないか確認する, 2: 依頼種別と件数・Export条件を検証する, 3: 種別に応じたジョブ名を決めてジョブを作る, 4: daemonスレッドで_runを開始する ]
+    # 引数: [ request: Action依頼（kind・items・settings等） ]
+    # 戻り値: [ なし ]
+    # }
     def start(self, request):
         with self._lock:
             if self._closed or (self._thread and self._thread.is_alive()):
@@ -54,6 +71,12 @@ class ActionIO:
             )
             self._thread.start()
 
+    # {
+    # 責務: [ イベントをキューへ入れる（満杯なら終了まで再試行する） ]
+    # 処理: [ 1: 終了していなければキューへ入れる, 2: 満杯なら短い待ち時間で再試行する ]
+    # 引数: [ event: 送るActionEvent ]
+    # 戻り値: [ なし ]
+    # }
     def _emit(self, event):
         while not self._closed:
             try:
@@ -62,6 +85,12 @@ class ActionIO:
             except Full:
                 continue
 
+    # {
+    # 責務: [ Actionの本体をワーカースレッドで実行し、結果・進捗・完了を報告する ]
+    # 処理: [ 1: 開始許可を待つ, 2: probeはモデル一覧を取得する, 3: tagは項目ごとにAPIへ送り結果を出す, 4: exportはexport_recordsで出力する, 5: 例外・取消し・完了に応じてジョブ状態と完了イベントを送る ]
+    # 引数: [ request: Action依頼, job_id: ジョブID ]
+    # 戻り値: [ なし ]
+    # }
     def _run(self, request, job_id):
         failed = False
         if not self._jobs.wait_start(job_id):
@@ -98,6 +127,12 @@ class ActionIO:
                         log,
                     )
             else:
+                # {
+                # 責務: [ Export中の進捗を報告し、取消し要求があれば中断する ]
+                # 処理: [ 1: 取消し要求を確認する, 2: ジョブの進捗とファイル名を更新する ]
+                # 引数: [ index: 処理済み件数, total: 総件数, name: 出力中のファイル名 ]
+                # 戻り値: [ なし ]
+                # }
                 def progress(index, total, name):
                     if self._cancel.is_set():
                         raise ValueError("Export停止要求を受信しました")
@@ -138,6 +173,12 @@ class ActionIO:
                 message="停止しました" if self._cancel.is_set() else "完了",
             ))
 
+    # {
+    # 責務: [ 溜まっているActionイベントを最大64件まで取り出す ]
+    # 処理: [ 1: キューから非待機で取り出す, 2: 空になるか64件で止める ]
+    # 引数: [ なし ]
+    # 戻り値: [ tuple: ActionEventの配列 ]
+    # }
     def poll(self):
         events = []
         for _ in range(64):
@@ -147,11 +188,23 @@ class ActionIO:
                 break
         return tuple(events)
 
+    # {
+    # 責務: [ 実行中のActionに取消しを要求する ]
+    # 処理: [ 1: 取消しEventを立てる, 2: 直近のジョブがあればJobRuntimeへ取消しを依頼する ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
     def cancel(self):
         self._cancel.set()
         if self.last_job_id:
             self._jobs.cancel(self.last_job_id)
 
+    # {
+    # 責務: [ Action IOを終了し、自分で作ったジョブ管理を閉じる ]
+    # 処理: [ 1: 終了フラグを立てる, 2: 取消しを要求する, 3: 所有しているJobRuntimeなら閉じる ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
     def close(self):
         self._closed = True
         self.cancel()

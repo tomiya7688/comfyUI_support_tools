@@ -11,11 +11,27 @@ sys.path.insert(0, str(MODULE_DIR))
 import app_boundary_check  # noqa: E402
 
 
+# {
+# 責務: [ AppBoundaryCheckTests: アプリ境界の検査で、外部への依存や起動方法の違反を検出し、許可された形を通すことを検証する ]
+# フィールド: [ ]
+# }
 class AppBoundaryCheckTests(unittest.TestCase):
+    # {
+    # 責務: [ test_detects_external_import: 境界の外からの import が検出されることを確認する ]
+    # 処理: [ 1: 外部 import を含むソースを用意する, 2: 検査を実行する, 3: 違反として検出されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_detects_external_import(self):
         violations = app_boundary_check.scan_source("scripts/example.py", "import nuno.worker\n")
         self.assertEqual([item.rule for item in violations], ["ARCH001"])
 
+    # {
+    # 責務: [ test_detects_sys_executable_script_launch: sys.executable によるスクリプト起動が検出されることを確認する ]
+    # 処理: [ 1: 該当の起動を含むソースを用意する, 2: 検査を実行する, 3: 違反として検出されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_detects_sys_executable_script_launch(self):
         source = "import subprocess, sys\nsubprocess.Popen([sys.executable, 'other.py'])\n"
         rules = [
@@ -24,6 +40,12 @@ class AppBoundaryCheckTests(unittest.TestCase):
         self.assertIn("ARCH002", rules)
         self.assertIn("ARCH004", rules)
 
+    # {
+    # 責務: [ test_detects_path_python: PATH 上の python を直接呼ぶ起動が検出されることを確認する ]
+    # 処理: [ 1: PATH の python 呼び出しを含むソースを用意する, 2: 検査を実行する, 3: 違反として検出されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_detects_path_python(self):
         source = (
             "import shutil, subprocess\nshutil.which('python')\nsubprocess.run(['py', 'tool.py'])\n"
@@ -31,6 +53,12 @@ class AppBoundaryCheckTests(unittest.TestCase):
         rules = [item.rule for item in app_boundary_check.scan_source("scripts/example.py", source)]
         self.assertEqual(rules.count("ARCH003"), 2)
 
+    # {
+    # 責務: [ test_allows_packaged_exe_and_http_client: 同梱の実行ファイルと HTTP クライアントの利用は許可されることを確認する ]
+    # 処理: [ 1: 許可される呼び出しを含むソースを用意する, 2: 検査を実行する, 3: 違反にならないことを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_allows_packaged_exe_and_http_client(self):
         source = "import subprocess\nimport requests\nsubprocess.Popen(['OtherService.exe', '--port', '8188'])\nrequests.get('http://127.0.0.1:8188/health')\n"
         self.assertEqual(app_boundary_check.scan_source("scripts/example.py", source), [])

@@ -6,10 +6,21 @@ from ..widgets.preset_store import PresetStore
 from comfyui_support_tools.shared.contracts.screenshot_from_movie_settings import ScreenshotFromMovieSettings
 from ..backend.screenshot_frame_times import pick_frame_times
 
+# {
+# 責務: [ ScreenshotFromMovieTab: 動画からスクリーンショットを抽出するタブを管理する ]
+# フィールド: [ input_dir: 入力動画フォルダ, output_dir: 出力フォルダ, frames: 抽出フレーム数, image_format: 画像形式, max_workers: 並列数, cpu_cores: 使用CPU論理数, preset_store: プリセット保存先 ]
+# 処理: [ 1: 画面部品を配置する, 2: 動画の長さを取得する, 3: フレームを並列に抽出する ]
+# }
 class ScreenshotFromMovieTab(ttk.Frame):
     DEFAULT_INPUT_DIR = USER_PATHS["screenshot_input_dir"]
     DEFAULT_OUTPUT_DIR = USER_PATHS["screenshot_output_dir"]
     VIDEO_EXTS = (".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v")
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力値の変数を作る, 3: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.input_dir = tk.StringVar(value=self.DEFAULT_INPUT_DIR)
@@ -38,6 +49,12 @@ class ScreenshotFromMovieTab(ttk.Frame):
         ttk.Button(buttons, text="保存", command=self.save_preset).pack(side="left", padx=4)
         ttk.Button(buttons, text="読込", command=self.load_preset).pack(side="left", padx=4)
         self.logbox=LogBox(self); self.logbox.pack(fill="both", expand=True); self._refresh_preset_choices()
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self): self.preset_combo.configure(values=self.preset_store.names())
     # {
     #   責務: [settings: 画面のTk変数をScreenshotFromMovieSettingsへ変換する]
@@ -46,30 +63,68 @@ class ScreenshotFromMovieTab(ttk.Frame):
     #   戻り値: [ScreenshotFromMovieSettings: 処理へ渡す設定値]
     # }
     def settings(self): return ScreenshotFromMovieSettings(input_dir=self.input_dir.get(),output_dir=self.output_dir.get(),frames=self.frames.get(),image_format=self.image_format.get(),max_workers=self.max_workers.get(),cpu_cores=self.cpu_cores.get(),low_priority=self.low_priority.get())
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             values = self.settings().to_preset()
             path = self.preset_store.save(self.preset_name.get(), values); self.preset_name.set(path.stem); self._refresh_preset_choices(); self.logbox.log(f"プリセットを保存しました: {path}")
         except Exception as error: self.logbox.log(f"プリセット保存エラー: {error}")
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             s = ScreenshotFromMovieSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings()); self.input_dir.set(s.input_dir); self.output_dir.set(s.output_dir); self.frames.set(s.frames); self.image_format.set(s.image_format); self.max_workers.set(s.max_workers); self.cpu_cores.set(s.cpu_cores); self.low_priority.set(s.low_priority); self.logbox.log("プリセットを読み込みました")
         except Exception as error: self.logbox.log(f"プリセット読込エラー: {error}")
+    # {
+    # 責務: [ _duration: ffprobeで動画の長さ（秒）を取得する ]
+    # 処理: [ 1: ffprobeを実行する, 2: JSON出力から長さを取り出す ]
+    # 引数: [ path: 動画のパス ]
+    # 戻り値: [ duration: 動画の長さ（秒） ]
+    # }
     def _duration(self, path):
         import json
         p=subprocess.run(["ffprobe","-v","error","-print_format","json","-show_format",path],capture_output=True,text=True,encoding="utf-8",errors="ignore",check=True)
         return float(json.loads(p.stdout)["format"]["duration"])
+    # {
+    # 責務: [ _low_kwargs: 低優先度指定に応じてsubprocessの追加引数を返す ]
+    # 処理: [ 1: 低優先度が不要なら空を返す, 2: Windowsなら優先度フラグを返す, 3: それ以外はnice値を指定する ]
+    # 引数: [ low_priority: 低優先度で実行するか ]
+    # 戻り値: [ kwargs: subprocessへ渡す追加引数 ]
+    # }
     def _low_kwargs(self, low_priority):
         if not low_priority: return {}
         if os.name=="nt": return {"creationflags":0x00000040}
         return {"preexec_fn":lambda: os.nice(19)}
 
+    # {
+    # 責務: [ _extract: 指定時刻の1フレームを画像として抽出する ]
+    # 処理: [ 1: 出力フォルダを作る, 2: ffmpegコマンドを組み立てる, 3: 子プロセスを起動する, 4: CPU使用数を適用する, 5: 終了を待つ ]
+    # 引数: [ video: 動画のパス, ts: 抽出時刻（秒）, out: 出力画像のパス, cpu_cores: 使用CPU数, low_priority: 低優先度で実行するか ]
+    # 戻り値: [  ]
+    # 副作用: [ 出力フォルダと画像ファイルを作成する ]
+    # }
     def _extract(self, video, ts, out, cpu_cores, low_priority):
         os.makedirs(os.path.dirname(out), exist_ok=True)
         cmd=["ffmpeg","-y","-ss",f"{ts:.6f}","-i",video,"-frames:v","1","-q:v","2",out]
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **self._low_kwargs(low_priority))
         ProcessCpuLimiter.apply(proc.pid, cpu_cores)
         proc.wait()
+    # {
+    # 責務: [ run: 動画の指定フレームを並列に抽出して保存する ]
+    # 処理: [ 1: 設定を読み込んで検証する, 2: 各動画の長さを取得する, 3: 抽出時刻を決める, 4: 並列に抽出を実行する, 5: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 出力フォルダに画像ファイルを作成する ]
+    # }
     def run(self):
         from concurrent.futures import ThreadPoolExecutor, as_completed
         s=self.settings()

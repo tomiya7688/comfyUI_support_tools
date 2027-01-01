@@ -8,12 +8,32 @@ HF_TOKEN は環境変数からだけ読み、ログや例外文言に出さな�
 import hashlib
 import json
 import os
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 HF_BASE_URL = "https://huggingface.co"
 CHUNK_BYTES = 8 * 1024 * 1024
 DEFAULT_TIMEOUT_SECONDS = 120
+
+
+# {
+#   責務: [URL から origin（scheme・host・port の組）を取り出す。]
+#   処理: [ 1: URL を分解する, 2: port が無ければ scheme の既定ポートを補う, 3: (scheme, host, port) を返す ]
+#   引数: [url]
+#   戻り値: [(scheme, host, port) のタプル。]
+# }
+def origin_of(url):
+    """
+    責務: URL から origin（scheme・host・port の組）を取り出す。
+    引数: url（文字列）。
+    戻り値: (scheme, host, port) のタプル。
+    補足: 既定ポート（http は 80、https は 443）を補い、ポート違いを別 origin として扱う。
+    """
+    parts = urllib.parse.urlsplit(url)
+    scheme = parts.scheme.lower()
+    port = parts.port or {"http": 80, "https": 443}.get(scheme)
+    return (scheme, (parts.hostname or "").lower(), port)
 
 
 # {
@@ -92,22 +112,31 @@ def resolve_url(entry, item):
 
 
 # {
-#   責務: [配置先のファイルパスを決める。]
-#   処理: [ 1: path が絶対パスか親参照（..）かを検証する, 2: models_root/slot/ファイル名 を組み立てる ]
+#   責務: [配置先のファイルパスを決める。slot と path が models_root の外を指さないことも確かめる。]
+#   処理: [ 1: path が絶対パスか親参照（..）かを検証する, 2: slot が相対かつ空でなく、親参照を含まないことを検証する, 3: models_root/slot/ファイル名 を組み立て、解決後も models_root の内側か確かめる ]
 #   引数: [models_root, entry, item]
 #   戻り値: [Path。]
 # }
 def destination_path(models_root, entry, item):
     """
-    責務: 配置先のファイルパスを決める。
+    責務: 配置先のファイルパスを決める。slot と path が models_root の外を指さないことも確かめる。
     引数: models_root（Path）、entry、item。
     戻り値: Path。
-    エラー: item の path が親を指す（..）場合は ValueError を送出する。
+    エラー: path または slot が絶対パス・親参照（..）を含む、または解決後に models_root の外へ出る場合は ValueError を送出する。
     """
     relative = Path(item["path"])
     if relative.is_absolute() or ".." in relative.parts:
         raise ValueError(f"unsafe path in registry: {item['path']}")
-    return Path(models_root) / entry["slot"] / relative.name
+    slot = Path(entry["slot"])
+    if not slot.parts or slot.is_absolute() or ".." in slot.parts:
+        raise ValueError(f"unsafe slot in registry: {entry['slot']}")
+    root = Path(models_root)
+    target = root / slot / relative.name
+    try:
+        target.resolve().relative_to(root.resolve())
+    except ValueError as error:
+        raise ValueError(f"destination is outside models_root: {target}") from error
+    return target
 
 
 # {
@@ -149,8 +178,42 @@ def build_request(url, token):
 
 
 # {
+#   責務: [リダイレクト先の origin が元と異なる時、Authorization ヘッダを落とす。]
+#   フィールド: [ なし ]
+# }
+class OriginSafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """
+    責務: リダイレクト先の origin が元と異なる時、Authorization ヘッダを落とす。
+    補足: Hugging Face は署名付きの配布 URL へ転送するため、別ホストへはトークンを送らない。同一 origin では維持する。
+    """
+
+    # {
+    #   責務: [リダイレクト用の新しい Request を作り、origin が変わる時は認証ヘッダを外す。]
+    #   処理: [ 1: 親クラスで新しい Request を作る, 2: 元と転送先の origin を比べる, 3: 異なれば Authorization を外して返す ]
+    #   引数: [req, fp, code, msg, headers, newurl]
+    #   戻り値: [urllib.request.Request、または転送しない場合 None。]
+    # }
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """
+        責務: リダイレクト用の新しい Request を作り、origin が変わる時は認証ヘッダを外す。
+        引数: req（元の Request）、fp、code、msg、headers、newurl（転送先の絶対 URL）。
+        戻り値: urllib.request.Request、または None。
+        """
+        new_request = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_request is not None and origin_of(req.full_url) != origin_of(newurl):
+            # 転送先が別 origin なら、トークンを送らない。
+            new_request.headers.pop("Authorization", None)
+            new_request.unredirected_hdrs.pop("Authorization", None)
+        return new_request
+
+
+# 既定の opener。リダイレクト時に別 origin へトークンを送らないハンドラを使う。
+DEFAULT_OPENER = urllib.request.build_opener(OriginSafeRedirectHandler())
+
+
+# {
 #   責務: [登録簿のモデルを取得し、サイズと SHA-256 を検証してから配置する。]
-#   処理: [ 1: エントリを取り出し、トークンと opener を決める, 2: ファイルごとに .part へ取得し、サイズと SHA-256 を検証する, 3: 一致なら正式名へ置き換え、不一致なら .part を削除して送出する ]
+#   処理: [ 1: エントリを取り出し、トークンと opener を決める（既定は別 origin へトークンを送らない opener）, 2: ファイルごとに .part へ取得し、サイズと SHA-256 を検証する, 3: 一致なら正式名へ置き換え、不一致なら .part を削除して送出する ]
 #   引数: [registry, model_id, models_root, opener, token]
 #   戻り値: [配置したファイルごとの dict（path, size, sha256）のリスト。]
 # }
@@ -161,19 +224,19 @@ def fetch_model(registry, model_id, models_root, opener=None, token=None):
         registry: load_registry の戻り値。
         model_id: 登録簿の id。
         models_root: 配置先のルート（Path）。
-        opener: URL を開く関数（テスト用に差し替え可）。None なら urllib.request.urlopen。
+        opener: URL を開く関数（テスト用に差し替え可）。None なら DEFAULT_OPENER（別 origin のリダイレクトで認証ヘッダを落とす）。
         token: HF_TOKEN。None なら環境変数 HF_TOKEN を読む。
     戻り値: 配置したファイルごとの dict（path, size, sha256）のリスト。
     副作用: models_root 配下へファイルを書く。取得中は .part を使い、検証後に名前を変える。
     エラー:
         ModelIntegrityError: サイズまたは SHA-256 が不一致。.part は削除する。
-        ValueError: revision 未確定、または不正な path。
+        ValueError: revision 未確定、または不正な path・slot。
     """
     entry = find_model(registry, model_id)
     if token is None:
         token = os.environ.get("HF_TOKEN") or None
     open_url = opener or (
-        lambda request: urllib.request.urlopen(request, timeout=DEFAULT_TIMEOUT_SECONDS)
+        lambda request: DEFAULT_OPENER.open(request, timeout=DEFAULT_TIMEOUT_SECONDS)
     )
     placed = []
     for item in entry["files"]:

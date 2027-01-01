@@ -1,12 +1,59 @@
 """外部モデル取得の単体テスト。実際の通信はしない（偽の opener を使う）。"""
 
 import hashlib
+import http.server
 import io
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts.backend import external_model_hub as hub
+
+
+# {
+#   責務: [ローカルのテスト用サーバとして、受け取った Authorization を記録し、本体または 302 を返す。]
+#   フィールド: [ なし ]
+# }
+class ScriptedHandler(http.server.BaseHTTPRequestHandler):
+    """
+    責務: ローカルのテスト用サーバとして、受け取った Authorization を記録し、本体または 302 を返す。
+    補足: server.redirect_to が設定されていれば /example/ 配下への要求を 302 で転送先へ送る。
+    """
+
+    # {
+    #   責務: [GET 要求を記録し、設定に応じて 302 か本体を返す。]
+    #   処理: [ 1: path と Authorization を記録する, 2: redirect_to があれば 302 を返す, 3: 無ければ本体を返す ]
+    #   引数: [ なし ]
+    #   戻り値: [ なし ]
+    # }
+    def do_GET(self):
+        """
+        責務: GET 要求を記録し、設定に応じて 302 か本体を返す。
+        """
+        self.server.requests.append((self.path, self.headers.get("Authorization")))
+        if self.server.redirect_to and self.path.startswith("/example/"):
+            self.send_response(302)
+            self.send_header("Location", self.server.redirect_to)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(self.server.body)))
+        self.end_headers()
+        self.wfile.write(self.server.body)
+
+    # {
+    #   責務: [テスト中のアクセスログを標準出力に出さない。]
+    #   処理: [ 1: 何もしない ]
+    #   引数: [*args]
+    #   戻り値: [ なし ]
+    # }
+    def log_message(self, *args):
+        """
+        責務: テスト中のアクセスログを標準出力に出さない。
+        """
 
 
 # {
@@ -200,6 +247,94 @@ class ExternalModelHubTest(unittest.TestCase):
             hub.fetch_model(
                 registry, "demo", self.root, opener=lambda request: FakeResponse(self.payload)
             )
+
+    # {
+    #   責務: [127.0.0.1 上のテスト用サーバを起動し、テスト後に停止する。]
+    #   処理: [ 1: 空きポートでサーバを作る, 2: 本体と転送先を設定する, 3: 別スレッドで応答させ、停止を登録する ]
+    #   引数: [body, redirect_to]
+    #   戻り値: [起動したサーバ（requests に受信記録が入る）。]
+    # }
+    def start_server(self, body, redirect_to=""):
+        """
+        責務: 127.0.0.1 上のテスト用サーバを起動し、テスト後に停止する。
+        引数: body（bytes）、redirect_to（302 の転送先 URL、空なら 302 しない）。
+        戻り値: 起動したサーバ。
+        """
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ScriptedHandler)
+        server.body = body
+        server.redirect_to = redirect_to
+        server.requests = []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server
+
+    # {
+    #   責務: [別 origin（別ポート）へのリダイレクトでは Authorization が転送先に届かないことを確かめる。]
+    #   処理: [ 1: 起点サーバと別ポートの配布サーバを立てる, 2: 起点で 302 させて取得する, 3: 配布サーバに Authorization が無いことを確かめる ]
+    #   引数: [ なし ]
+    #   戻り値: [ なし ]
+    # }
+    def test_authorization_is_dropped_on_cross_origin_redirect(self):
+        registry = make_registry(self.payload)
+        cdn = self.start_server(self.payload)
+        cdn_url = f"http://127.0.0.1:{cdn.server_address[1]}/cdn/demo.safetensors"
+        origin = self.start_server(b"", redirect_to=cdn_url)
+        base = f"http://127.0.0.1:{origin.server_address[1]}"
+        with mock.patch.object(hub, "HF_BASE_URL", base):
+            placed = hub.fetch_model(registry, "demo", self.root, token="secret-token")
+        self.assertEqual(len(placed), 1)
+        self.assertEqual(origin.requests[0][1], "Bearer secret-token")
+        self.assertEqual(len(cdn.requests), 1)
+        self.assertIsNone(cdn.requests[0][1])
+
+    # {
+    #   責務: [同一 origin へのリダイレクトでは Authorization が維持されることを確かめる。]
+    #   処理: [ 1: 同じサーバ内で 302 させて取得する, 2: 転送先への要求に Authorization が残ることを確かめる ]
+    #   引数: [ なし ]
+    #   戻り値: [ なし ]
+    # }
+    def test_authorization_is_kept_on_same_origin_redirect(self):
+        registry = make_registry(self.payload)
+        server = self.start_server(self.payload)
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        server.redirect_to = f"{base}/cdn/demo.safetensors"
+        with mock.patch.object(hub, "HF_BASE_URL", base):
+            hub.fetch_model(registry, "demo", self.root, token="secret-token")
+        self.assertEqual(len(server.requests), 2)
+        self.assertEqual(server.requests[1][0], "/cdn/demo.safetensors")
+        self.assertEqual(server.requests[1][1], "Bearer secret-token")
+
+    # {
+    #   責務: [絶対 slot と親参照の slot が拒否され、root の外に何も書かれないことを確かめる。]
+    #   処理: [ 1: 各 slot で取得すると ValueError になることを確かめる, 2: 偽の opener が呼ばれず、root が空のままなことを確かめる ]
+    #   引数: [ なし ]
+    #   戻り値: [ なし ]
+    # }
+    def test_unsafe_slot_is_rejected_and_nothing_is_written(self):
+        registry = make_registry(self.payload)
+        calls = []
+
+        # {
+        #   責務: [呼ばれたことを記録する偽の opener。]
+        #   処理: [ 1: 呼び出しを記録し、偽応答を返す ]
+        #   引数: [request]
+        #   戻り値: [FakeResponse。]
+        # }
+        def opener(request):
+            calls.append(request)
+            return FakeResponse(self.payload)
+
+        absolute_slot = str(self.root.parent / "absolute_outside")
+        for slot in ["../outside", absolute_slot]:
+            registry["models"][0]["slot"] = slot
+            with self.subTest(slot=slot):
+                with self.assertRaises(ValueError):
+                    hub.fetch_model(registry, "demo", self.root, opener=opener)
+        self.assertEqual(calls, [])
+        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertFalse((self.root.parent / "absolute_outside").exists())
 
 
 if __name__ == "__main__":

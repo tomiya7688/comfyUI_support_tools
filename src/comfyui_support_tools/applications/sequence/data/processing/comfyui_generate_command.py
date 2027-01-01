@@ -27,11 +27,27 @@ MAX_IMAGE_BYTES = 100 * 1024 * 1024
 MAX_TIMEOUT = 3600
 
 
+# {
+# 責務: [ _NoRedirect: HTTPリダイレクトを追従しないハンドラを表す ]
+# フィールド: []
+# 処理: [ 1: リダイレクト要求を受けたら追従せず止める ]
+# }
 class _NoRedirect(HTTPRedirectHandler):
+    # {
+    # 責務: [ redirect_request: リダイレクト要求を追従せずNoneを返す ]
+    # 処理: [ 1: 受け取ったリダイレクト要求を破棄する, 2: Noneを返して標準のリダイレクト処理を止める ]
+    # 引数: [ req: 元の要求, fp: 応答本体, code: HTTPステータス, msg: ステータスメッセージ, headers: 応答ヘッダ, newurl: 転送先URL ]
+    # 戻り値: [ None: 追従しないことを示す値 ]
+    # }
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
+# {
+# 責務: [ ComfyUIGenerateCommand: ComfyUIへworkflowを送信して先頭画像を保存し、保存先を返すコマンドを表す ]
+# フィールド: [ _timeout: 既定のtimeout秒, _poll_interval: 履歴確認の間隔秒, _opener: プロキシなし・リダイレクト非追従・certifi TLSのHTTP opener ]
+# 処理: [ 1: workflowを準備して入力値を適用する, 2: ComfyUIへ送信してprompt_idを得る, 3: 履歴から先頭画像の情報を待つ, 4: 画像を取得して保存する ]
+# }
 class ComfyUIGenerateCommand:
     """Submit an API-format workflow, save its first image, and expose its path."""
 
@@ -51,6 +67,14 @@ class ComfyUIGenerateCommand:
             ProxyHandler({}), _NoRedirect(), HTTPSHandler(context=create_certifi_context())
         )
 
+    # {
+    # 責務: [ __call__: ComfyUIでworkflowを実行し先頭画像を1枚保存する ]
+    # 処理: [ 1: workflowを読み込んで複製・検証する, 2: promptとnegative_promptを該当ノードへ適用する, 3: overridesを適用する, 4: api_urlとtimeoutを検証する, 5: 出力先を検証して作成する, 6: workflowを送信してprompt_idを得る, 7: 完了まで待って画像情報を得る, 8: 画像を取得する, 9: 画像を保存して結果を返す ]
+    # 引数: [ inputs: workflow・workflow_path・prompt・negative_prompt・overrides・api_url・timeout・output_dirを含む入力値, _context: 文脈（未使用） ]
+    # 戻り値: [ image: 保存した画像のパス文字列, prompt_id: ComfyUIのprompt ID, backend: 固定値 comfyui ]
+    # 副作用: [ ComfyUIへHTTP要求を送り、出力先に画像ファイルを新規作成する ]
+    # エラー: [ ValueError: 入力値やworkflowが不正な時, RuntimeError: ComfyUIのエラー・応答不正・画像取得失敗の時, TimeoutError: timeout内に完了しない時 ]
+    # }
     def __call__(self, inputs: Mapping[str, Any], _context: Mapping[str, Any]) -> Mapping[str, Any]:
         workflow = self._workflow(inputs)
         prompt = self._required_text(inputs, "prompt")
@@ -70,6 +94,13 @@ class ComfyUIGenerateCommand:
         image_path = self._save_image(output_dir, image_info["filename"], prompt_id, image_data)
         return {"image": str(image_path), "prompt_id": prompt_id, "backend": "comfyui"}
 
+    # {
+    # 責務: [ _required_text: 必須の非空文字列を入力値から取り出す ]
+    # 処理: [ 1: 値を取り出す, 2: 文字列で空白以外を含むか確認する, 3: 前後の空白を除いて返す ]
+    # 引数: [ inputs: 入力値の辞書, key: キー名 ]
+    # 戻り値: [ text: 前後の空白を除いた文字列 ]
+    # エラー: [ ValueError: 値が非空文字列でない時 ]
+    # }
     @staticmethod
     def _required_text(inputs: Mapping[str, Any], key: str) -> str:
         value = inputs.get(key)
@@ -77,6 +108,13 @@ class ComfyUIGenerateCommand:
             raise ValueError(f"{key} must be a non-empty string")
         return value.strip()
 
+    # {
+    # 責務: [ _workflow: 入力値からAPI形式workflowを取得して複製し検証する ]
+    # 処理: [ 1: workflow値がなければworkflow_pathからJSONを読み込む, 2: 絶対パス・非シンボリックリンク・サイズ上限を確認する, 3: UTF-8のJSONとして解析する, 4: 空でないmappingか確認する, 5: 深いコピーを作る, 6: 各ノードがclass_typeとinputsを持つか確認する, 7: コピーを返す ]
+    # 引数: [ inputs: 入力値の辞書 ]
+    # 戻り値: [ workflow: 検証済みの複製workflow ]
+    # エラー: [ ValueError: 読込・形式・サイズが不正な時 ]
+    # }
     @classmethod
     def _workflow(cls, inputs: Mapping[str, Any]) -> dict[str, Any]:
         value = inputs.get("workflow")
@@ -105,6 +143,14 @@ class ComfyUIGenerateCommand:
                 raise ValueError("workflow must contain API-format nodes with class_type and inputs")
         return workflow
 
+    # {
+    # 責務: [ _apply_prompts: 正・負のプロンプトを該当するCLIPTextEncodeノードへ書き込む ]
+    # 処理: [ 1: text入力を持つCLIPTextEncodeノードを集める, 2: 正のノードIDを決める（指定がなければタイトルにnegativeを含まないもの）, 3: 負のノードIDを決める（指定がなければタイトルにnegativeを含むもの、無ければ正以外の先頭）, 4: 正のプロンプトを書き込む, 5: 負のプロンプトがあれば書き込む ]
+    # 引数: [ workflow: 書き換え対象のworkflow, prompt: 正のプロンプト, negative_prompt: 負のプロンプト, inputs: prompt_node_ids等を含む入力値 ]
+    # 戻り値: []
+    # 副作用: [ workflow内のCLIPTextEncodeのtext入力を書き換える ]
+    # エラー: [ ValueError: 指定されたノードIDが不正な時 ]
+    # }
     @staticmethod
     def _apply_prompts(
         workflow: dict[str, Any],
@@ -134,6 +180,14 @@ class ComfyUIGenerateCommand:
         if negative_prompt and negative_ids:
             ComfyUIGenerateCommand._assign_prompt_nodes(clip_nodes, negative_ids, negative_prompt)
 
+    # {
+    # 責務: [ _assign_prompt_nodes: 指定されたノードIDへプロンプトを書き込む ]
+    # 処理: [ 1: IDが文字列の配列か確認する, 2: 空配列なら値の有無で成否を決める, 3: 各IDがCLIPTextEncodeのtext入力か確認する, 4: textへ値を書き込む ]
+    # 引数: [ clip_nodes: CLIPTextEncodeノード群, node_ids: 対象ノードIDの配列, value: 書き込む文字列 ]
+    # 戻り値: []
+    # 副作用: [ clip_nodesの該当ノードのinputs.textを書き換える ]
+    # エラー: [ ValueError: IDが不正、または対象が無いのに値がある時 ]
+    # }
     @staticmethod
     def _assign_prompt_nodes(
         clip_nodes: Mapping[str, Any], node_ids: Any, value: str
@@ -149,6 +203,14 @@ class ComfyUIGenerateCommand:
                 raise ValueError(f"prompt node {node_id} is not a CLIPTextEncode text input")
             clip_nodes[node_id]["inputs"]["text"] = value
 
+    # {
+    # 責務: [ _apply_overrides: 指定されたノード入力値をworkflowへ上書きする ]
+    # 処理: [ 1: overridesがmappingか確認する, 2: ノードIDと入力名が存在するか確認する, 3: 値を上書きする ]
+    # 引数: [ workflow: 書き換え対象のworkflow, overrides: ノードIDから入力値mappingへの辞書 ]
+    # 戻り値: []
+    # 副作用: [ workflowの各ノードのinputsを書き換える ]
+    # エラー: [ ValueError: 指定が不正、またはノードか入力名が存在しない時 ]
+    # }
     @staticmethod
     def _apply_overrides(workflow: dict[str, Any], overrides: Any) -> None:
         if not isinstance(overrides, Mapping):
@@ -161,6 +223,14 @@ class ComfyUIGenerateCommand:
                     raise ValueError(f"workflow override input not found: {node_id}.{field}")
                 workflow[node_id]["inputs"][field] = value
 
+    # {
+    # 責務: [ _output_directory: 絶対パスの出力先ディレクトリを検証して作成する ]
+    # 処理: [ 1: 空でない文字列か確認する, 2: 絶対パスでシンボリックリンクでないか確認する, 3: 親を含めてディレクトリを作成する, 4: ディレクトリであることを確認する ]
+    # 引数: [ value: 入力された出力先 ]
+    # 戻り値: [ path: 出力先のPath ]
+    # 副作用: [ 出力先ディレクトリを作成する ]
+    # エラー: [ ValueError: 出力先が不正な時 ]
+    # }
     @staticmethod
     def _output_directory(value: Any) -> Path:
         if not isinstance(value, str) or not value.strip():
@@ -173,11 +243,25 @@ class ComfyUIGenerateCommand:
             raise ValueError("output_dir must be a directory")
         return path
 
+    # {
+    # 責務: [ _validate_timeout: timeoutが有効な秒数か検証する ]
+    # 処理: [ 1: bool・非数値を除外する, 2: 0より大きく上限以下か確認する ]
+    # 引数: [ value: 検証する秒数 ]
+    # 戻り値: []
+    # エラー: [ ValueError: 範囲外の時 ]
+    # }
     @staticmethod
     def _validate_timeout(value: Any) -> None:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= MAX_TIMEOUT:
             raise ValueError(f"timeout must be between 0 and {MAX_TIMEOUT} seconds")
 
+    # {
+    # 責務: [ _validate_api_url: api_urlがlocalhostまたはloopbackのHTTP(S)基底URLか検証する ]
+    # 処理: [ 1: 文字列か確認する, 2: URLを分解してホストとポートを取り出す, 3: スキーム・認証情報・クエリ・フラグメント・パスを確認する, 4: ポート範囲を確認する, 5: scheme://netlocを返す ]
+    # 引数: [ value: 入力されたapi_url ]
+    # 戻り値: [ base_url: 検証済みのscheme://netloc ]
+    # エラー: [ ValueError: 不正なURLの時 ]
+    # }
     @staticmethod
     def _validate_api_url(value: Any) -> str:
         if not isinstance(value, str):
@@ -206,6 +290,14 @@ class ComfyUIGenerateCommand:
             raise ValueError("api_url contains an invalid port")
         return f"{parsed.scheme}://{parsed.netloc}"
 
+    # {
+    # 責務: [ _submit: workflowをComfyUIのpromptへ送信しprompt_idを得る ]
+    # 処理: [ 1: /promptへPOSTで送信する, 2: 応答のprompt_idが非空文字列か確認する, 3: prompt_idを返す ]
+    # 引数: [ base_url: ComfyUIの基底URL, workflow: 送信するAPI形式workflow, timeout: 通信timeout秒 ]
+    # 戻り値: [ prompt_id: ComfyUIが採番したID ]
+    # 副作用: [ ComfyUIへ生成ジョブを投入する ]
+    # エラー: [ RuntimeError: prompt_idが無い時、または通信に失敗した時 ]
+    # }
     def _submit(self, base_url: str, workflow: Mapping[str, Any], timeout: float) -> str:
         data = self._request_json(
             f"{base_url}/prompt", {"prompt": workflow}, timeout, method="POST"
@@ -215,6 +307,14 @@ class ComfyUIGenerateCommand:
             raise RuntimeError("ComfyUI did not return a prompt_id")
         return prompt_id
 
+    # {
+    # 責務: [ _wait_for_image: 生成完了まで履歴を確認し、先頭画像の情報を返す ]
+    # 処理: [ 1: 期限を計算する, 2: 期限内で履歴を取得する, 3: エラー状態なら失敗にする, 4: 出力の先頭画像のファイル名・サブフォルダ・種別を検証する, 5: 画像が無ければ間隔を空けて再確認する, 6: 期限切れならTimeoutErrorにする ]
+    # 引数: [ base_url: ComfyUIの基底URL, prompt_id: 対象のprompt ID, timeout: 全体のtimeout秒 ]
+    # 戻り値: [ image: filename・subfolder・typeを持つmapping ]
+    # 副作用: [ ComfyUIへ履歴取得要求を繰り返し送り、poll_interval秒の間隔で待機する ]
+    # エラー: [ RuntimeError: 生成エラーや画像メタデータ不正の時, TimeoutError: 期限内に完了しない時 ]
+    # }
     def _wait_for_image(self, base_url: str, prompt_id: str, timeout: float) -> Mapping[str, str]:
         import time
 
@@ -245,6 +345,13 @@ class ComfyUIGenerateCommand:
             time.sleep(min(self._poll_interval, max(0, deadline - time.monotonic())))
         raise TimeoutError(f"ComfyUI generation did not finish within {timeout} seconds")
 
+    # {
+    # 責務: [ _download_image: ComfyUIのviewエンドポイントから画像のバイト列を取得する ]
+    # 処理: [ 1: 画像情報をクエリにする, 2: リダイレクトを追従しないopenerで取得する, 3: HTTPと通信のエラーを失敗に変換する, 4: 空または上限超過を確認する, 5: バイト列を返す ]
+    # 引数: [ base_url: ComfyUIの基底URL, image: filename・subfolder・typeを持つmapping, timeout: 通信timeout秒 ]
+    # 戻り値: [ data: 画像のバイト列 ]
+    # エラー: [ RuntimeError: 取得失敗、空、または100 MiB超過の時 ]
+    # }
     def _download_image(self, base_url: str, image: Mapping[str, str], timeout: float) -> bytes:
         query = urlencode(image)
         request = Request(f"{base_url}/view?{query}", headers={"Accept": "image/*"})
@@ -261,6 +368,13 @@ class ComfyUIGenerateCommand:
             raise RuntimeError("ComfyUI image response is empty or exceeds 100 MiB")
         return data
 
+    # {
+    # 責務: [ _request_json: ComfyUI APIへJSON要求を送り、JSON objectの応答を返す ]
+    # 処理: [ 1: payloadがあればJSONへ直列化する, 2: 指定メソッドの要求を作る, 3: リダイレクトを追従しないopenerで送る, 4: HTTPと通信のエラーを失敗に変換する, 5: サイズ上限を確認する, 6: UTF-8のJSONとして解析しobjectか確認する, 7: 解析結果を返す ]
+    # 引数: [ url: 送信先URL, payload: POST本文（GETの時はNone）, timeout: 通信timeout秒, method: HTTPメソッド ]
+    # 戻り値: [ data: 解析したJSON object ]
+    # エラー: [ RuntimeError: 通信失敗、サイズ超過、JSON不正の時 ]
+    # }
     def _request_json(
         self, url: str, payload: Mapping[str, Any] | None, timeout: float, method: str = "GET"
     ) -> Mapping[str, Any]:
@@ -290,6 +404,14 @@ class ComfyUIGenerateCommand:
             raise RuntimeError("ComfyUI response must be a JSON object")
         return data
 
+    # {
+    # 責務: [ _save_image: 拡張子を検証して画像を新規ファイルとして保存する ]
+    # 処理: [ 1: 拡張子を許可一覧で確認する, 2: prompt_idから安全な識別子を作る, 3: 元のファイル名と識別子から保存先を作る, 4: 排他的に新規作成して書き込む, 5: 同名がある時は一意な名前で書き込む, 6: 保存先を返す ]
+    # 引数: [ directory: 保存先ディレクトリ, filename: ComfyUIのファイル名, prompt_id: prompt ID, data: 画像のバイト列 ]
+    # 戻り値: [ path: 保存したファイルのPath ]
+    # 副作用: [ 新規の画像ファイルを作成する ]
+    # エラー: [ RuntimeError: 未対応の拡張子の時, OSError: 書込みに失敗した時 ]
+    # }
     @staticmethod
     def _save_image(directory: Path, filename: str, prompt_id: str, data: bytes) -> Path:
         suffix = Path(filename).suffix.lower()

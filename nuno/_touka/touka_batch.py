@@ -35,11 +35,23 @@ SURFACE_PRESETS = {
 }
 
 
+# {
+# 責務: [ surface_alpha_for: 表面素材プリセットに応じて表面の透過度を決める ]
+# 処理: [ 1: プリセットの倍率を選ぶ（未知のプリセットはauto）, 2: 基準の透過度に倍率を掛ける, 3: 0.05〜0.30の範囲に収める ]
+# 引数: [ alpha: 基準の透過度, surface_preset: 表面素材プリセット名 ]
+# 戻り値: [ alpha: 補正後の透過度 ]
+# }
 def surface_alpha_for(alpha, surface_preset):
     scale = SURFACE_PRESETS.get(surface_preset, SURFACE_PRESETS["auto"])
     return max(0.05, min(0.30, float(alpha) * scale))
 
 
+# {
+# 責務: [ estimate_surface_color: 画像の周辺部から表面色の代表値を4色求める ]
+# 処理: [ 1: RGBをLABへ変換する, 2: 上下左右の縁の画素を集める, 3: k-meansで4色の中心を求める, 4: RGBへ戻して整数の色にする ]
+# 引数: [ rgb: RGB画像の配列 ]
+# 戻り値: [ colors: RGB整数タプルの一覧 ]
+# }
 def estimate_surface_color(rgb):
     import cv2, numpy as np
 
@@ -62,6 +74,12 @@ def estimate_surface_color(rgb):
     return [tuple(int(v) for v in color) for color in rgb_centers]
 
 
+# {
+# 責務: [ estimate_surface_alpha: 周辺部の色のばらつきから表面の透過度を推定する ]
+# 処理: [ 1: RGBをLABへ変換する, 2: 縁の画素のばらつきを求める, 3: ばらつきが大きいほど低い値にして0.08〜0.24に収める ]
+# 引数: [ rgb: RGB画像の配列 ]
+# 戻り値: [ alpha: 推定した透過度 ]
+# }
 def estimate_surface_alpha(rgb):
     import cv2, numpy as np
 
@@ -80,6 +98,12 @@ def estimate_surface_alpha(rgb):
     return float(np.clip(0.28 - spread / 180.0, 0.08, 0.24))
 
 
+# {
+# 責務: [ weaken_surface_component: 画素ごとに最も近い表面色の成分を弱めて補正する ]
+# 処理: [ 1: 表面色をLABへ変換する, 2: 各画素と表面色の距離を求める, 3: 最も近い表面色と距離に応じた透過度を決める, 4: 表面色の寄与を差し引いて0〜255へ収める ]
+# 引数: [ rgb: RGB画像の配列, clusters: 表面色のRGB一覧, alpha: 基準の透過度 ]
+# 戻り値: [ corrected: 補正後のuint8 RGB配列 ]
+# }
 def weaken_surface_component(rgb, clusters, alpha=0.16):
     import cv2, numpy as np
 
@@ -100,6 +124,12 @@ def weaken_surface_component(rgb, clusters, alpha=0.16):
     return corrected.astype("uint8")
 
 
+# {
+# 責務: [ enhance_local_contrast: 明るさ成分へCLAHEを掛けて局所コントラストを上げる ]
+# 処理: [ 1: RGBをLABへ変換する, 2: L成分にCLAHEを適用する, 3: LABを合成してRGBへ戻す ]
+# 引数: [ rgb: RGB画像の配列 ]
+# 戻り値: [ rgb: 補正後のRGB配列 ]
+# }
 def enhance_local_contrast(rgb):
     import cv2
 
@@ -109,6 +139,12 @@ def enhance_local_contrast(rgb):
     return cv2.cvtColor(cv2.merge((l, a, b)), cv2.COLOR_LAB2RGB)
 
 
+# {
+# 責務: [ reduce_low_frequency_shading: 大きな陰影（低周波の明るさむら）を弱める ]
+# 処理: [ 1: L成分を大きくぼかして低周波成分を求める, 2: 低周波成分の平均からの偏差に強さを掛けて元のLから引く, 3: LABからRGBへ戻す ]
+# 引数: [ rgb: RGB画像の配列, strength: 陰影を弱める強さ ]
+# 戻り値: [ rgb: 補正後のRGB配列 ]
+# }
 def reduce_low_frequency_shading(rgb, strength=0.45):
     import cv2, numpy as np
 
@@ -123,6 +159,12 @@ def reduce_low_frequency_shading(rgb, strength=0.45):
     return cv2.cvtColor(cv2.merge((normalized, a, b)), cv2.COLOR_LAB2RGB)
 
 
+# {
+# 責務: [ shape_features: エッジの輪郭から形状の特徴量を求める ]
+# 処理: [ 1: グレースケールのCannyエッジを求める, 2: 面積12以上の輪郭数と面積合計を求める, 3: 縦横比3以上の細長い輪郭を数える, 4: 穴を持つ輪郭を数える, 5: 左右反転との一致率を求める ]
+# 引数: [ rgb: RGB画像の配列 ]
+# 戻り値: [ features: (輪郭数, 面積合計, 細長い輪郭数, 穴の数, 左右対称の一致率) ]
+# }
 def shape_features(rgb):
     import cv2
 
@@ -149,6 +191,12 @@ def shape_features(rgb):
     return float(len(areas)), float(sum(areas)), float(elongated), holes, symmetry
 
 
+# {
+# 責務: [ refine_object_mask: 物体マスクを2値化し、物体プリセットに応じて形態学処理で整える ]
+# 処理: [ 1: 127より大きい画素を255にして2値化する, 2: プリセットごとに閉じる・開く処理を選んで適用する, 3: 整えた2値マスクを返す ]
+# 引数: [ mask: 物体マスク, preset: 物体プリセット名 ]
+# 戻り値: [ binary: 0と255の2値マスク ]
+# }
 def refine_object_mask(mask, preset):
     import cv2
 
@@ -188,6 +236,12 @@ def refine_object_mask(mask, preset):
     return binary
 
 
+# {
+# 責務: [ skeleton_features: マスクの骨格の画素数と端点数を求める ]
+# 処理: [ 1: マスクを2値化する, 2: 開く処理との差分を集めて骨格を作る, 3: 骨格の8近傍の数から端点を数える ]
+# 引数: [ mask: 物体マスク ]
+# 戻り値: [ features: (骨格の画素数, 端点数) ]
+# }
 def skeleton_features(mask):
     import cv2, numpy as np
 
@@ -205,6 +259,12 @@ def skeleton_features(mask):
     return float(points.sum()), float(endpoints)
 
 
+# {
+# 責務: [ recommend_object_preset: マスクの外形から推奨の物体プリセット名を選ぶ ]
+# 処理: [ 1: 2値化して外輪郭を求める, 2: 最大輪郭の縦横比と面積割合を求める, 3: 細長い・ほぼ全面・その他の順に判定して名前を返す ]
+# 引数: [ mask: 物体マスク ]
+# 戻り値: [ preset: 推奨の物体プリセット名（輪郭が無ければgeneric） ]
+# }
 def recommend_object_preset(mask):
     import cv2
 
@@ -223,6 +283,12 @@ def recommend_object_preset(mask):
     return "cloth" if aspect <= 1.8 else "regular"
 
 
+# {
+# 責務: [ denoise_reference_image: 有効な時だけ参考画像のノイズを抑える ]
+# 処理: [ 1: 無効なら入力をそのまま返す, 2: グレースケールはメディアン、アルファ付きはRGBだけバイラテラル、その他はバイラテラルで平滑化する ]
+# 引数: [ image: OpenCVで読んだ画像配列, enabled: ノイズ除去を行うか ]
+# 戻り値: [ image: 平滑化後の画像配列 ]
+# }
 def denoise_reference_image(image, enabled):
     if not enabled:
         return image
@@ -237,6 +303,12 @@ def denoise_reference_image(image, enabled):
     return cv2.bilateralFilter(image, 7, 40, 40)
 
 
+# {
+# 責務: [ reference_shape_distance: 2つの参考形状の違いを面積と縦横比から測る ]
+# 処理: [ 1: 面積の対数差の絶対値を求める, 2: 縦横比の対数差の絶対値に0.5を掛ける, 3: 2つを足す ]
+# 引数: [ first: 形状特徴の辞書, second: 比較する形状特徴の辞書 ]
+# 戻り値: [ distance: 形状の違いの大きさ ]
+# }
 def reference_shape_distance(first, second):
     import math
 
@@ -245,6 +317,12 @@ def reference_shape_distance(first, second):
     return area_distance + aspect_distance * 0.5
 
 
+# {
+# 責務: [ reference_shape_consistency: 参考形状群の揃い具合を0〜1で求める ]
+# 処理: [ 1: 件数が2未満なら1.0を返す, 2: 全ての組の形状距離を集める, 3: 平均距離から1/(1+平均)を求める ]
+# 引数: [ descriptors: 形状特徴の辞書一覧 ]
+# 戻り値: [ consistency: 揃い具合（1に近いほど揃っている） ]
+# }
 def reference_shape_consistency(descriptors):
     import math
 
@@ -257,6 +335,12 @@ def reference_shape_consistency(descriptors):
     return 1.0 / (1.0 + sum(distances) / max(1, len(distances)))
 
 
+# {
+# 責務: [ reference_shape_summary: 参考画像フォルダの形状から代表的な物体プリセットと信頼度を求める ]
+# 処理: [ 1: フォルダが無ければ既定値を返す, 2: 画像を最大100枚読み、アルファまたは輪郭からマスクを作る, 3: 面積と縦横比の特徴を集める, 4: プリセットごとに揃った共通群を求めて最も有力なものを選ぶ, 5: 件数・信頼度・分布・外れ値数を返す ]
+# 引数: [ reference_dir: 参考画像フォルダ（Noneや非フォルダは既定値）, denoise: ノイズ除去を行うか ]
+# 戻り値: [ summary: preset・image_count・confidence・distribution等を含む辞書 ]
+# }
 def reference_shape_summary(reference_dir, denoise=False):
     import collections, cv2, numpy as np
 
@@ -340,11 +424,23 @@ def reference_shape_summary(reference_dir, denoise=False):
     }
 
 
+# {
+# 責務: [ reference_shape_hint: 参考形状の要約から推奨プリセットと画像数を取り出す ]
+# 処理: [ 1: reference_shape_summaryを呼ぶ, 2: presetとimage_countを取り出す ]
+# 引数: [ reference_dir: 参考画像フォルダ, denoise: ノイズ除去を行うか ]
+# 戻り値: [ hint: (推奨プリセット名, 使った画像数) ]
+# }
 def reference_shape_hint(reference_dir, denoise=False):
     summary = reference_shape_summary(reference_dir, denoise)
     return summary["preset"], summary["image_count"]
 
 
+# {
+# 責務: [ reference_surface_hint: 参考画像フォルダから表面色と透過度の目安を求める ]
+# 処理: [ 1: フォルダが無ければ空の結果を返す, 2: 画像を最大100枚読み、表面色と透過度を集める, 3: 表面色をk-meansで最大4色にまとめる, 4: 色・平均透過度・使った枚数を返す ]
+# 引数: [ reference_dir: 参考画像フォルダ, denoise: ノイズ除去を行うか ]
+# 戻り値: [ hint: (表面色のRGB一覧またはNone, 平均透過度またはNone, 使った枚数) ]
+# }
 def reference_surface_hint(reference_dir, denoise=False):
     import cv2, numpy as np
 
@@ -377,6 +473,12 @@ def reference_surface_hint(reference_dir, denoise=False):
     )
 
 
+# {
+# 責務: [ settings_for: 処理プロファイル名から画像補正の設定を作る ]
+# 処理: [ 1: プロファイルごとの値を選ぶ（未知はbalanced）, 2: EnhanceSettingsへ反映する, 3: 繰り返し回数は1にする ]
+# 引数: [ profile: 処理プロファイル名 ]
+# 戻り値: [ settings: 画像補正の設定 ]
+# }
 def settings_for(profile):
     values = {
         "color": (22, -12, 5, 5, 68),
@@ -400,6 +502,12 @@ def settings_for(profile):
     )
 
 
+# {
+# 責務: [ correct_surface_image: 画像の表面色と陰影と局所コントラストを補正する ]
+# 処理: [ 1: RGBAを分け、RGBを作る, 2: 表面色が有れば表面成分を弱める, 3: プロファイルに応じて低周波の陰影を弱める, 4: 局所コントラストを上げ、アルファを戻す ]
+# 引数: [ image: 補正する画像, surface_clusters: 表面色のRGB一覧, surface_alpha: 表面の透過度, profile: 処理プロファイル名 ]
+# 戻り値: [ image: 補正後のRGBA画像 ]
+# }
 def correct_surface_image(image, surface_clusters, surface_alpha, profile):
     import numpy as np
 
@@ -412,6 +520,14 @@ def correct_surface_image(image, surface_clusters, surface_alpha, profile):
     return Image.fromarray(np.dstack((rgb, rgba[..., 3])), "RGBA")
 
 
+# {
+# 責務: [ process_images: 画像または画像フォルダを表面補正と画像補正して保存する ]
+# 処理: [ 1: 入力の画像一覧を作る（無ければ例外）, 2: 形状参考からプリセットを補う, 3: 表面参考から表面色と透過度を求める, 4: 保存先を決める, 5: 画像ごとに表面色・透過度を推定して補正し、画像補正をかけて保存する ]
+# 引数: [ source: 入力の画像ファイルまたはフォルダ, target: 出力先ファイルまたはフォルダ, profile: 補正プロファイル名, object_preset: 物体プリセット名, reference_dir: 形状参考画像フォルダ, surface_reference_dir: 表面参考画像フォルダ, surface_preset: 表面補正プリセット名, denoise_reference: 参考画像のノイズ除去を行うか ]
+# 戻り値: [ ]
+# 副作用: [ target: 補正後の画像ファイルを書き出す, 標準出力: 処理した画像と参考情報を表示する ]
+# エラー: [ ValueError: 画像ファイルが1枚も見つからない場合 ]
+# }
 def process_images(
     source: Path,
     target: Path,
@@ -993,6 +1109,14 @@ def process_video(
     }
 
 
+# {
+# 責務: [ process_videos: 動画または動画フォルダを候補ごとに処理し、評価結果を保存して返す ]
+# 処理: [ 1: 出力フォルダを作る, 2: 入力の動画一覧を作る（無ければ例外）, 3: 動画ごとにprocess_videoを呼び評価値を集める, 4: スコア順に並べてJSONとMarkdownの報告を書く ]
+# 引数: [ source: 入力の動画ファイルまたはフォルダ, target: 出力フォルダ, profile: 補正プロファイル名, object_preset: 物体プリセット名, preview_seconds: 処理する秒数（0なら全尺）, roi: 正規化した対象範囲またはNone, preview_start_seconds: 処理開始秒, reference_dir: 形状参考画像フォルダ, surface_reference_dir: 表面参考画像フォルダ, surface_preset: 表面補正プリセット名, denoise_reference: 参考画像のノイズ除去を行うか ]
+# 戻り値: [ scores: 動画ごとの結果辞書をスコア順に並べた一覧 ]
+# 副作用: [ target: 動画・candidate_scores.json・best_candidate.json・candidate_report.mdを書き出す, 標準出力: 処理した動画を表示する ]
+# エラー: [ ValueError: 動画ファイルが1本も見つからない場合 ]
+# }
 def process_videos(
     source,
     target,
@@ -1068,6 +1192,13 @@ def process_videos(
     return scores
 
 
+# {
+# 責務: [ write_candidate_comparison: 上位の候補動画の先頭フレームを並べた比較画像を保存する ]
+# 処理: [ 1: 先頭12件の出力動画から1フレーム読む, 2: 各フレームを縮小してラベル付きの枠に置く, 3: 3列の格子に並べて保存する ]
+# 引数: [ entries: 候補の結果辞書一覧, output: 比較画像の保存先フォルダ ]
+# 戻り値: [ path: 保存した比較画像のパス（読めた候補が無ければNone） ]
+# 副作用: [ output/candidate_comparison.png: 比較画像を書き出す ]
+# }
 def write_candidate_comparison(entries, output):
     import cv2
 
@@ -1100,6 +1231,14 @@ def write_candidate_comparison(entries, output):
     return path
 
 
+# {
+# 責務: [ main: コマンドライン引数に従い、参考形状の分析・画像処理・動画処理を実行する ]
+# 処理: [ 1: 引数を解析する, 2: 参考フォルダとROIを検査する, 3: 形状分析のみならJSONを表示して終了する, 4: 必須引数とROIを検査する, 5: プロファイルallなら全プロファイルを処理して比較結果を書く, 6: 単一プロファイルで画像または動画を処理する ]
+# 引数: [ ]
+# 戻り値: [ ]
+# 副作用: [ 出力フォルダ: 画像・動画・報告を書き出す, 標準出力: 進捗と結果を表示する ]
+# エラー: [ ValueError: 参考フォルダ・必須引数・ROIが不正な場合 ]
+# }
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("image", "video"), default="")

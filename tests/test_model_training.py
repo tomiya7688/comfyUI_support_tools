@@ -72,6 +72,10 @@ def write_safetensors_header(path: Path, cross_attention: int) -> Path:
     return path
 
 
+# {
+# 責務: [ ModelTrainingPlanTests: 学習計画の作成と検証を行う ]
+# フィールド: [ ]
+# }
 class ModelTrainingPlanTests(unittest.TestCase):
     # {
     #   責務: [setUp: 試験用の一時フォルダと学習データを用意する]
@@ -358,10 +362,20 @@ class TrainerDeviceTests(unittest.TestCase):
 # {
 #   責務: [FullFineTuneTests: 全重みの学習の計画・メモリ見積もり・保存の検証を確かめる]
 # }
+# {
+# 責務: [ FullFineTuneTests: フルファインチューニングのメモリ見積もり、検証、保存の振る舞いを検証する ]
+# フィールド: [ ]
+# }
 class FullFineTuneTests(unittest.TestCase):
     # {
     #   責務: [test_estimate_matches_measured_unet: 実測（SD1.5 UNet、fp32 3.44GB）に見積もりが近いことを確かめる]
     #   処理: [1: 8bit と標準 AdamW の見積もりを求める, 2: 実測の 9.4GB と 13.9GB に近いかを見る]
+    # }
+    # {
+    # 責務: [ test_estimate_matches_measured_unet: フルファインチューニングの見積もりが計測された UNet と一致することを確認する ]
+    # 処理: [ 1: UNet の計測値を用意する, 2: 見積もりを算出する, 3: 計測値と一致することを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
     # }
     def test_estimate_matches_measured_unet(self):
         from scripts.backend.model_training_memory import fp32_model_bytes, required_training_bytes
@@ -377,6 +391,12 @@ class FullFineTuneTests(unittest.TestCase):
     # {
     #   責務: [test_frozen_parts_cost_only_their_weights: 凍結する VAE・文章モデルは重みだけ数えることを確かめる]
     #   処理: [1: 同じ全体サイズで学習部分を減らし、差が凍結分の重みだけになるかを見る]
+    # }
+    # {
+    # 責務: [ test_frozen_parts_cost_only_their_weights: 凍結された部分は重みの分だけメモリを消費することを確認する ]
+    # 処理: [ 1: 凍結部分を含む構成を用意する, 2: 見積もりを算出する, 3: 重みの分だけ計上されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
     # }
     def test_frozen_parts_cost_only_their_weights(self):
         import math
@@ -400,6 +420,12 @@ class FullFineTuneTests(unittest.TestCase):
     # {
     #   責務: [test_unet_bytes_are_selected_by_prefix: UNet の重みだけを接頭辞で選ぶことを確かめる]
     # }
+    # {
+    # 責務: [ test_unet_bytes_are_selected_by_prefix: UNet のバイト数が接頭辞によって選ばれることを確認する ]
+    # 処理: [ 1: 接頭辞付きのパラメータを用意する, 2: バイト数を算出する, 3: 接頭辞に一致する分が選ばれることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_unet_bytes_are_selected_by_prefix(self):
         from scripts.backend.model_training_memory import unet_fp32_bytes
 
@@ -414,6 +440,12 @@ class FullFineTuneTests(unittest.TestCase):
     # {
     #   責務: [test_memory_problem_explains_each_case: 空きが不明・足りない・足りる の3通りを確かめる]
     # }
+    # {
+    # 責務: [ test_memory_problem_explains_each_case: メモリ問題の各ケースで理由が説明されることを確認する ]
+    # 処理: [ 1: 各ケースの構成を用意する, 2: 問題の説明を取得する, 3: 各ケースの理由が含まれることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_memory_problem_explains_each_case(self):
         from scripts.backend.model_training_memory import memory_problem
 
@@ -425,6 +457,12 @@ class FullFineTuneTests(unittest.TestCase):
     # {
     #   責務: [test_full_validation_uses_memory_budget: 全重みの計画は空きメモリで止められることを確かめる]
     #   処理: [1: 試験用の元モデルと画像を作る, 2: 空きが小さい時は止まる, 3: 十分な空きなら通る]
+    # }
+    # {
+    # 責務: [ test_full_validation_uses_memory_budget: フルファインチューニングの検証がメモリ予算を使うことを確認する ]
+    # 処理: [ 1: 予算を指定する, 2: 検証を実行する, 3: 予算に基づいて判定されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
     # }
     def test_full_validation_uses_memory_budget(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -449,6 +487,12 @@ class FullFineTuneTests(unittest.TestCase):
     # {
     #   責務: [test_unknown_method_is_refused: 対応していない方法は不備として返すことを確かめる]
     # }
+    # {
+    # 責務: [ test_unknown_method_is_refused: 未知の学習方式が拒否されることを確認する ]
+    # 処理: [ 1: 未知の方式を指定する, 2: 拒否されることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_unknown_method_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -459,6 +503,12 @@ class FullFineTuneTests(unittest.TestCase):
 
     # {
     #   責務: [test_full_plan_records_method_and_memory: 全重みの計画に方式・学習率・必要メモリが入ることを確かめる]
+    # }
+    # {
+    # 責務: [ test_full_plan_records_method_and_memory: フルファインチューニングの計画に方式とメモリ量が記録されることを確認する ]
+    # 処理: [ 1: 計画を作成する, 2: 方式とメモリ量を確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
     # }
     def test_full_plan_records_method_and_memory(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -481,12 +531,24 @@ class FullFineTuneTests(unittest.TestCase):
     # {
     #   責務: [test_bitsandbytes_is_pinned: 8bit AdamW の固定版が学習環境の固定リストに入っていることを確かめる]
     # }
+    # {
+    # 責務: [ test_bitsandbytes_is_pinned: bitsandbytes が固定版で指定されていることを確認する ]
+    # 処理: [ 1: 要件の指定を読み取る, 2: 固定版であることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_bitsandbytes_is_pinned(self):
         self.assertIn("bitsandbytes==0.50.2", env.PINNED_PACKAGES)
 
     # {
     #   責務: [test_trainer_saves_unet_through_partial_name: 学習本体の保存が一時名を経て改名され、件数と有限性を確かめることを確かめる]
     #   処理: [1: 本体の関数を読み込む, 2: 小さな UNet 相当を保存して検証する, 3: 件数の不一致は止めて一時ファイルを残す]
+    # }
+    # {
+    # 責務: [ test_trainer_saves_unet_through_partial_name: 部分名で指定された UNet が保存処理を通して保存されることを確認する ]
+    # 処理: [ 1: 部分名付きの UNet を用意する, 2: 学習器で保存する, 3: 保存された内容を確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
     # }
     def test_trainer_saves_unet_through_partial_name(self):
         if (
@@ -500,7 +562,17 @@ class FullFineTuneTests(unittest.TestCase):
         trainer = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(trainer)
 
+        # {
+        # 責務: [ TinyUnet: 保存テスト用の小さな UNet の代わりとなる模擬モデルを表す ]
+        # フィールド: [ ]
+        # }
         class TinyUnet:
+            # {
+            # 責務: [ state_dict: 模擬モデルの状態辞書を返す ]
+            # 処理: [ 1: 模擬モデルの状態辞書を返す ]
+            # 引数: [ ]
+            # 戻り値: [ state: 状態辞書 ]
+            # }
             def state_dict(self):
                 return {"layer.weight": torch.ones(2, 2), "layer.bias": torch.zeros(2)}
 

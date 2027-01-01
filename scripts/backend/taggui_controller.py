@@ -17,13 +17,30 @@ runpy.run_path(str(run_gui), run_name="__main__")
 """
 
 
+# {
+# 責務: [ TagGUIController: 指定フォルダを読み込んだTagGUIの起動と停止を管理する ]
+# フィールド: [ _process: 起動したTagGUIのプロセス（未起動はNone）, _lock: プロセス状態を守る排他ロック ]
+# 処理: [ 1: 画像フォルダを指定してTagGUIを起動する, 2: 起動中なら再起動せず通知する, 3: 終了要求を出してTagGUIを停止する ]
+# }
 class TagGUIController:
     """指定フォルダを読み込んだ状態でTagGUIを起動する。"""
 
+    # {
+    # 責務: [ __init__: TagGUI管理の初期状態を作る ]
+    # 処理: [ 1: プロセス参照をNoneにする, 2: 状態保護用のロックを作る ]
+    # 引数: []
+    # 戻り値: []
+    # }
     def __init__(self):
         self._process = None
         self._lock = threading.Lock()
 
+    # {
+    # 責務: [ _write_log: ログ関数へメッセージを渡し、失敗を握りつぶす ]
+    # 処理: [ 1: ログ関数が無ければ何もしない, 2: メッセージを渡す, 3: ログ関数の例外は無視する ]
+    # 引数: [ log: メッセージを受け取る関数（None可）, message: 出力する文字列 ]
+    # 戻り値: []
+    # }
     @staticmethod
     def _write_log(log, message):
         if log is not None:
@@ -79,6 +96,13 @@ class TagGUIController:
             )
         self._write_log(log, f"✅ TagGUIを起動しました: {image_directory}")
 
+    # {
+    # 責務: [ stop: 起動したTagGUIを停止する ]
+    # 処理: [ 1: 管理中のプロセスを取り出して参照を外す, 2: 無ければ通知して戻る, 3: terminateを送り5秒待つ, 4: 応答がなければkillして待つ, 5: 停止をログに出す ]
+    # 引数: [ log: ログ関数（None可） ]
+    # 戻り値: []
+    # 副作用: [ プロセス: TagGUIの子プロセスを終了させる ]
+    # }
     def stop(self, log=None):
         with self._lock:
             process = self._process

@@ -17,6 +17,8 @@ This provides only the deterministic pure logic of the shared foundation for Pix
 | Pillow load/convert adapter | Implemented (`shared/pixel_art_image_io.py`) |
 | Generation model calls (#372/#373) | Out of scope |
 | UI, Application wiring, preview, export | Out of scope |
+| Text to Pixel Art stage-1 plan (size choice, strategy name, palette choice, applying reduction; `shared/pixel_art_plan.py`) | Implemented (#372 stage 1) |
+| Generation model calls (#372 stage 2 onward) | Out of scope |
 | monochrome, custom palette, palette import/export | Out of scope (later) |
 | Evaluator (silhouette, clusters, etc.) | Out of scope (later) |
 
@@ -45,6 +47,18 @@ This provides only the deterministic pure logic of the shared foundation for Pix
 - Replace each pixel with the nearest representative color (squared RGB distance; the first wins on ties). Alpha is kept.
 - Transparent pixels are not counted and are left unchanged.
 
+## Text to Pixel Art stage-1 plan (#372)
+
+`shared/pixel_art_plan.py` decides the conversion plan as pure logic, without calling a generation model.
+
+- `select_size_preset(size)`: checks that a side is one of `SIZE_PRESETS` (256 to 8). Values outside the presets are rejected.
+- `strategy_for_size(size)`: returns the strategy name for each size band. 256/192/128 map to `illustration`, 96/64 to `character`, 32 to `rpg_sprite`, 16 to `tiny_icon`, and 8 to `symbol`. Generation and evaluation in stage 2 onward branch on this name.
+- `resolve_palette_limit(palette)`: converts a palette choice to a color limit. Accepts `auto` (no limit), `32`, `16`, `8`, and `4`. `monochrome` and custom palettes are not supported.
+- `build_plan(size, palette="auto")`: gathers the above into an immutable `PixelArtPlan` (width, height, strategy, palette, max_colors).
+- `apply_plan(plan, grid)`: reduces to the target size with the existing `downsample_grid`, then limits colors with `limit_palette`. Size validation and quantization reuse the existing functions and are not reimplemented.
+
+Transparent background, Best-of-N, evaluator, preview and export, and generation model calls are out of scope for stage 1.
+
 ## Determinism and side effects
 
 - The same input always gives the same output. No randomness, time, or dict insertion order affects the result.
@@ -54,6 +68,7 @@ This provides only the deterministic pure logic of the shared foundation for Pix
 
 - `tests/test_pixel_art_core.py`: size validation, cell bounds, reduction majority/tie/transparency, palette limit, determinism.
 - `tests/test_pixel_art_image_io.py`: Pillow round trip and file loading.
+- `tests/test_pixel_art_plan.py`: accepting standard sizes, strategy per size band, palette choice conversion, applying a plan (reduction and color limit), determinism.
 
 ## Follow-up issues
 

@@ -8,7 +8,17 @@ from unittest.mock import patch
 from tools.build import native_artifact_inventory as inventory
 
 
+# {
+# 責務: [ NativeArtifactInventoryTests: ネイティブ成果物の台帳で、Python 同梱ライブラリの分類、ライセンス紐付け、絶対パスの非開示を検証する ]
+# フィールド: [ ]
+# }
 class NativeArtifactInventoryTests(unittest.TestCase):
+    # {
+    # 責務: [ test_attributes_python_native_runtime_libraries_separately: Python のネイティブ実行時ライブラリが個別に帰属されることを確認する ]
+    # 処理: [ 1: 同梱ライブラリを含む台帳を収集する, 2: 個別の帰属を確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_attributes_python_native_runtime_libraries_separately(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -58,6 +68,12 @@ class NativeArtifactInventoryTests(unittest.TestCase):
         self.assertEqual(by_path["pyexpat.pyd"]["license_files"], ["licenses/Python/LICENSE.txt", "licenses/expat/LICENSE.txt"])
         self.assertEqual(by_path["VCRUNTIME140.dll"]["audit_status"], "redistribution-terms-review-required")
 
+    # {
+    # 責務: [ test_links_distribution_owned_artifact_to_component_license: 配布物の所有する成果物がコンポーネントのライセンスに紐付くことを確認する ]
+    # 処理: [ 1: 配布物の成果物を用意する, 2: ライセンスへの紐付けを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_links_distribution_owned_artifact_to_component_license(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -80,6 +96,12 @@ class NativeArtifactInventoryTests(unittest.TestCase):
             self.assertEqual(entries[0]["license_files"], component["license_files"])
             self.assertEqual(entries[0]["audit_status"], "origin-and-license-document-linked")
 
+    # {
+    # 責務: [ test_external_source_hint_does_not_disclose_absolute_builder_path: 外部のソースの手がかりがビルダーの絶対パスを開示しないことを確認する ]
+    # 処理: [ 1: 外部のソースの手がかりを用意する, 2: 出力を取得する, 3: 絶対パスが含まれないことを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_external_source_hint_does_not_disclose_absolute_builder_path(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

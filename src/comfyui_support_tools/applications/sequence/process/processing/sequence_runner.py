@@ -18,9 +18,20 @@ from comfyui_support_tools.shared.run_recorder import RunRecorder
 Command = Callable[[Mapping[str, Any], Mapping[str, Any]], Mapping[str, Any]]
 
 
+# {
+# 責務: [ SequenceRunner: 登録済みコマンドを系列の順に実行し、結果を組み立てる ]
+# フィールド: [ _commands: コマンド名からコマンド関数への辞書 ]
+# 処理: [ 1: 各ステップの入力参照を解決する, 2: 登録コマンドを実行して文脈へ結果を積む, 3: 失敗方針に従って後続を飛ばす ]
+# }
 class SequenceRunner:
     """Resolve explicit context references and execute commands sequentially."""
 
+    # {
+    # 責務: [ __init__: 登録コマンドを複製して保持する ]
+    # 処理: [ 1: 渡されたmappingを辞書へ複製する, 2: 内部に保持する ]
+    # 引数: [ commands: コマンド名からコマンド関数へのmapping ]
+    # 戻り値: []
+    # }
     def __init__(self, commands: Mapping[str, Command]) -> None:
         self._commands = dict(commands)
 
@@ -103,6 +114,13 @@ class SequenceRunner:
         if error:
             recorder.add_error(error)
 
+    # {
+    # 責務: [ _resolve: 入力値の中の{"$ref": ...}を文脈の値へ置き換える ]
+    # 処理: [ 1: dictが$refだけを持つなら文脈から参照する, 2: dictなら各値を再帰的に解決する, 3: listなら各要素を再帰的に解決する, 4: それ以外はそのまま返す ]
+    # 引数: [ value: 解決する入力値, context: 文脈 ]
+    # 戻り値: [ resolved: 解決後の値 ]
+    # エラー: [ ValueError: 参照形式が不正な時, KeyError: 参照先が無い時 ]
+    # }
     @classmethod
     def _resolve(cls, value: Any, context: Mapping[str, Any]) -> Any:
         if isinstance(value, dict):
@@ -113,6 +131,13 @@ class SequenceRunner:
             return [cls._resolve(item, context) for item in value]
         return value
 
+    # {
+    # 責務: [ _lookup: context.<ステップ>.<キー>形式の参照から値を取り出す ]
+    # 処理: [ 1: ドットで分割し先頭がcontextか確認する, 2: 各キーをたどって値を取り出す, 3: 取り出した値を返す ]
+    # 引数: [ reference: 参照文字列, context: 文脈 ]
+    # 戻り値: [ value: 参照先の値 ]
+    # エラー: [ ValueError: 参照形式が不正な時, KeyError: 参照先が無い時 ]
+    # }
     @staticmethod
     def _lookup(reference: str, context: Mapping[str, Any]) -> Any:
         parts = reference.split(".")

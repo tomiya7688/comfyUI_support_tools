@@ -24,7 +24,18 @@ NOTE_FIELDS = (
 TUPLE_FIELDS = {"content_tags", "style_tags", "character_tags", "copyright_tags"}
 
 
+# {
+# 責務: [ 選択メディアへのAction実行・メモ編集・Export・API設定の操作を提供するInspector操作パネルです ]
+# フィールド: [ commander: Inspectorの命令部品, log: ログ出力の関数, selection: 選択中のメディア項目, _closed: 終了済みフラグ, _last_notes: 前回表示したメモ, _settings_window: API設定ダイアログ（開いていれば）, _export_window: Exportダイアログ（開いていれば）, _pending_edits: 未反映のメモ編集があるか, _editing_fields: 入力欄へ値を設定中か, status_text: 状態表示の変数, reason_text: 実行不可の理由の変数, analysis_meta: 解析結果の出所の変数, action: 選択中のActionの表示名の変数, run_button: 実行ボタン, reason: 理由ラベル, cancel_button: 停止ボタン, notes_hint: 選択内容の案内ラベル, fields: メモ項目別の入力欄, save_button: メモ反映ボタン, export_button: Exportボタン, _after: 定期取得の予約ID ]
+# 処理: [ 1: Actionの可否と実行を管理する, 2: メモ入力欄の内容を選択中の項目へ反映する, 3: Export・API設定のダイアログを開く, 4: 定期的にInspectorの結果を取り出して表示する ]
+# }
 class InspectorPanel(ttk.Frame):
+    # {
+    # 責務: [ 命令部品とログ関数を受け取り、操作画面を組み立てて初期表示する ]
+    # 処理: [ 1: 状態の初期値を設定する, 2: Action選択・実行・停止・API設定・メモ欄・Export欄を配置する, 3: 初回の表示更新と定期取得を始める, 4: 破棄時の処理を結びつける ]
+    # 引数: [ master: 親ウィジェット, commander: Inspectorの命令部品, log: ログ出力の関数 ]
+    # 戻り値: [ なし ]
+    # }
     def __init__(self, master, commander: InspectorUiCommander, log):
         super().__init__(master)
         self.commander = commander
@@ -89,6 +100,12 @@ class InspectorPanel(ttk.Frame):
         self._after = self.after(70, self._poll)
         self.bind("<Destroy>", self._destroyed, add=True)
 
+    # {
+    # 責務: [ 選択が変わった時に、命令部品へ選択を渡しメモを読み直す ]
+    # 処理: [ 1: 同じ選択なら何もしない, 2: 未反映のメモがあれば警告ログを出す, 3: 選択を保存して命令部品へ渡す, 4: 表示を更新する ]
+    # 引数: [ items: 選択された項目の列 ]
+    # 戻り値: [ なし ]
+    # }
     def select(self, items):
         values = tuple(items)
         if values != self.selection:
@@ -99,6 +116,12 @@ class InspectorPanel(ttk.Frame):
             self.commander.select(values)
             self.refresh(force_notes=True)
 
+    # {
+    # 責務: [ 入力欄が編集された時に、ユーザーの編集として未反映フラグを立てる ]
+    # 処理: [ 1: 編集フラグを読む, 2: 表示更新中でなければ未反映にする, 3: 編集フラグを戻す ]
+    # 引数: [ event: Textの変更イベント ]
+    # 戻り値: [ なし ]
+    # }
     def _modified(self, event):
         widget = event.widget
         if widget.edit_modified():
@@ -106,6 +129,12 @@ class InspectorPanel(ttk.Frame):
                 self._pending_edits = True
             widget.edit_modified(False)
 
+    # {
+    # 責務: [ メモを入力欄へ表示する（表示更新中は編集扱いにしない） ]
+    # 処理: [ 1: 表示更新中の印を付ける, 2: 各入力欄をメモの値で置き換える, 3: 編集状態を戻し、最後のメモを保存する ]
+    # 引数: [ notes: 表示するメモ（None可） ]
+    # 戻り値: [ なし ]
+    # }
     def _set_notes(self, notes):
         self._editing_fields = True
         values = asdict(notes or MediaNotes())
@@ -120,6 +149,12 @@ class InspectorPanel(ttk.Frame):
         self._pending_edits = False
         self._last_notes = notes
 
+    # {
+    # 責務: [ 入力欄の内容をMediaNotesへ変換し、命令部品へ保存する ]
+    # 処理: [ 1: 現在のメモを取る, 2: 入力欄の文字を取り出す, 3: タグ項目をカンマ区切りの重複なし配列にする, 4: 保存して表示を更新する ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
     def save_notes(self):
         try:
             current = self.commander.notes() or MediaNotes()
@@ -136,6 +171,12 @@ class InspectorPanel(ttk.Frame):
         except (ValueError, TypeError) as exc:
             self.log(str(exc))
 
+    # {
+    # 責務: [ 実行状態・Actionの可否・メモ・Export可否・解析結果の表示を更新する ]
+    # 処理: [ 1: 状態とActionの可否を取る, 2: 実行ボタンと停止ボタンを切り替える, 3: 未反映でなければメモを表示する, 4: 編集・保存・Exportの有効状態を決める, 5: 解析結果と案内文を表示する, 6: API設定画面が開いていれば更新する ]
+    # 引数: [ force_notes: メモを強制的に表示し直すか ]
+    # 戻り値: [ なし ]
+    # }
     def refresh(self, force_notes=False):
         status = self.commander.status()
         options = self.commander.options()
@@ -175,10 +216,22 @@ class InspectorPanel(ttk.Frame):
         if self._settings_window and self._settings_window.winfo_exists():
             self._settings_window.refresh(status)
 
+    # {
+    # 責務: [ 選択中のActionを実行する ]
+    # 処理: [ 1: 表示名からActionを探す, 2: 実行処理へ渡す ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
     def run_selected(self):
         option = next(value for value in self.commander.options() if value.definition.label == self.action.get())
         self.run_action(option.definition.id)
 
+    # {
+    # 責務: [ 指定したActionを確認ダイアログの後で開始する ]
+    # 処理: [ 1: 実行可能か確認する, 2: 送信内容の確認ダイアログを出す, 3: 選択と設定が変わっていないか確認する, 4: 未反映メモがあれば止める, 5: 命令部品のstartを呼ぶ ]
+    # 引数: [ action_id: Actionの識別子 ]
+    # 戻り値: [ なし ]
+    # }
     def run_action(self, action_id):
         option = next((value for value in self.commander.options() if value.definition.id == action_id), None)
         if option is None or not option.enabled:
@@ -208,6 +261,12 @@ class InspectorPanel(ttk.Frame):
         except ValueError as exc:
             self.log(str(exc))
 
+    # {
+    # 責務: [ Exportダイアログを開く（既に開いていれば前面に出す） ]
+    # 処理: [ 1: 未反映メモがあれば止める, 2: 開いていれば前面に出す, 3: 無ければExportDialogを作る ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
     def open_export(self):
         if self._pending_edits:
             self.log("未反映メモを先にセッションへ反映してください。")
@@ -217,6 +276,12 @@ class InspectorPanel(ttk.Frame):
             return
         self._export_window = ExportDialog(self, self.export_results, self.log)
 
+    # {
+    # 責務: [ Exportの設定を確認してから命令部品へ書出しを依頼する ]
+    # 処理: [ 1: 画像のみか確認する, 2: 出力内容の確認ダイアログを出す, 3: 選択とメモが変わっていないか確認する, 4: 命令部品のexportを呼ぶ, 5: 失敗はログへ出す ]
+    # 引数: [ settings: Export設定 ]
+    # 戻り値: [ bool: 書出しを依頼できたか ]
+    # }
     def export_results(self, settings):
         snapshot = self.selection
         if not snapshot or any(item.kind != "image" for item in snapshot):
@@ -248,6 +313,12 @@ class InspectorPanel(ttk.Frame):
             self.log(str(exc))
             return False
 
+    # {
+    # 責務: [ 右クリックメニューに、Actionの一覧（可否と理由付き）を入れ直す ]
+    # 処理: [ 1: メニューを空にする, 2: 各Actionの項目を可否に応じて追加する ]
+    # 引数: [ menu: 対象のメニュー ]
+    # 戻り値: [ なし ]
+    # }
     def fill_menu(self, menu):
         menu.delete(0, "end")
         for option in self.commander.options():
@@ -258,16 +329,34 @@ class InspectorPanel(ttk.Frame):
                 command=lambda key=option.definition.id: self.run_action(key),
             )
 
+    # {
+    # 責務: [ Tagger API設定ダイアログを開く（既に開いていれば前面に出す） ]
+    # 処理: [ 1: 開いていれば前面に出す, 2: 無ければTaggerSettingsDialogを作る ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
     def open_settings(self):
         if self._settings_window and self._settings_window.winfo_exists():
             self._settings_window.lift()
             return
         self._settings_window = TaggerSettingsDialog(self, self.commander, self.log)
 
+    # {
+    # 責務: [ 実行中のActionに停止を要求し、ログへ残す ]
+    # 処理: [ 1: 命令部品のcancelを呼ぶ, 2: 停止要求をログへ出す ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
     def cancel(self):
         self.commander.cancel()
         self.log("停止要求: 実行中のHTTP/ファイルIO完了後に停止します")
 
+    # {
+    # 責務: [ Inspectorの結果を定期的に取り出し、ログへ出して表示を更新する ]
+    # 処理: [ 1: 閉じていれば何もしない, 2: 結果をログへ出す, 3: 表示を更新する, 4: 次の取得を予約する ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
     def _poll(self):
         if self._closed:
             return
@@ -276,12 +365,24 @@ class InspectorPanel(ttk.Frame):
         self.refresh()
         self._after = self.after(70, self._poll)
 
+    # {
+    # 責務: [ 定期取得を止めて命令部品を閉じる（二重に呼んでも安全） ]
+    # 処理: [ 1: 閉じたフラグを立てる, 2: 予約中の取得を取り消す, 3: 命令部品のcloseを呼ぶ ]
+    # 引数: [ なし ]
+    # 戻り値: [ なし ]
+    # }
     def close(self):
         if not self._closed:
             self._closed = True
             self.after_cancel(self._after)
             self.commander.close()
 
+    # {
+    # 責務: [ このパネル自身が破棄される時に閉じる ]
+    # 処理: [ 1: 破棄イベントの対象がこのパネルか確認する, 2: closeを呼ぶ ]
+    # 引数: [ event: 破棄イベント ]
+    # 戻り値: [ なし ]
+    # }
     def _destroyed(self, event):
         if event.widget is self:
             self.close()

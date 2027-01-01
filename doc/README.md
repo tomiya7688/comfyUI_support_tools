@@ -28,6 +28,7 @@
 | [UPD + パーツ組み換え標準設計](architecture/upd_standard.md) | [UPD + Part Swap Standard Architecture](architecture/upd_standard.en.md) |
 | [成果物出力ポリシー](architecture/artifact_output.md) | [Artifact Output Policy](architecture/artifact_output.en.md) |
 | [Run Manifest（再現可能な実行記録）](architecture/run_manifest.md) | [Run Manifest (Reproducible Execution Record)](architecture/run_manifest.en.md) |
+| [ツール・設定レジストリ（#447 段階1）](architecture/tool_registry.md) | [Tool / Settings Registry (#447 Stage 1)](architecture/tool_registry.en.md) |
 | [CLI Shell / Agent Harness（段階1）](architecture/cli_shell_harness.md) | [CLI Shell / Agent Harness (Stage 1)](architecture/cli_shell_harness.en.md) |
 | [1回分の開発ワークフロー](ワークフロー/ワークフロー.md) | [One-cycle development workflow](ワークフロー/workflow.md) |
 | [Context Optimizer 基盤](context_optimizer.md) | [Context Optimizer Foundation](en/context_optimizer.md) |

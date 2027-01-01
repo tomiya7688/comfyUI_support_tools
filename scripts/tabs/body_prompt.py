@@ -5,6 +5,11 @@ from ..backend.body_prompt_generator import build_body_prompt
 from comfyui_support_tools.shared.contracts.body_prompt_settings import BodyPromptSettings
 from ..widgets.preset_store import PresetStore
 
+# {
+# 責務: [ BodyPromptTab: 体型情報からbodyプロンプトを作るタブを管理する ]
+# フィールド: [ vars: 入力項目名ごとのStringVar, preset_store: プリセット保存先, preset_name: 選択中プリセット名, preset_combo: プリセット選択欄, output: 結果表示欄 ]
+# 処理: [ 1: 入力欄を配置する, 2: プリセットを保存と読込する, 3: プロンプトを生成して表示する ]
+# }
 class BodyPromptTab(ttk.Frame):
     """body_prompt_gui.py を統合版向けに移植したタブ。
 
@@ -13,6 +18,12 @@ class BodyPromptTab(ttk.Frame):
     """
     FIELDS = ["height", "weight", "bust", "waist", "hips", "cup", "age"]
 
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力項目の変数を作る, 3: プリセット保存先を用意する, 4: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: []
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.vars = {name: tk.StringVar(value="") for name in self.FIELDS}
@@ -20,6 +31,12 @@ class BodyPromptTab(ttk.Frame):
         self.preset_name = tk.StringVar()
         self._build()
 
+    # {
+    # 責務: [ _build: 入力欄・プリセット欄・出力欄を配置する ]
+    # 処理: [ 1: 入力フォームを作る, 2: 項目ごとの入力欄を配置する, 3: プリセット欄と出力欄を配置する ]
+    # 引数: []
+    # 戻り値: []
+    # }
     def _build(self):
         form = ttk.LabelFrame(self, text="入力", padding=8)
         form.pack(fill="x")
@@ -53,6 +70,12 @@ class BodyPromptTab(ttk.Frame):
         self.output.pack(fill="both", expand=True)
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: []
+    # 戻り値: []
+    # }
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
@@ -65,6 +88,12 @@ class BodyPromptTab(ttk.Frame):
     def settings(self):
         return BodyPromptSettings(**{field: self.vars[field].get() for field in self.FIELDS})
 
+    # {
+    # 責務: [ save_preset: 現在の入力値をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する, 4: 結果を出力欄へ出す ]
+    # 引数: []
+    # 戻り値: []
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
@@ -74,6 +103,12 @@ class BodyPromptTab(ttk.Frame):
         except Exception as error:
             self._write_output(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを入力欄へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 各入力欄へ反映する, 3: 結果を出力欄へ出す ]
+    # 引数: []
+    # 戻り値: []
+    # }
     def load_preset(self):
         try:
             s = BodyPromptSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
@@ -83,12 +118,24 @@ class BodyPromptTab(ttk.Frame):
         except Exception as error:
             self._write_output(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ _write_output: 出力欄へテキストを表示する ]
+    # 処理: [ 1: 出力欄を編集可能にする, 2: 既存の内容を消す, 3: 新しいテキストを入れて末尾へ移動する ]
+    # 引数: [ text: 表示する文字列 ]
+    # 戻り値: []
+    # }
     def _write_output(self, text: str) -> None:
         self.output.configure(state="normal")
         self.output.delete("1.0", tk.END)
         self.output.insert(tk.END, text)
         self.output.see("end")
 
+    # {
+    # 責務: [ process_safe: bodyプロンプトを生成し、失敗を出力欄へ表示する ]
+    # 処理: [ 1: 設定からプロンプトを生成する, 2: 出力欄へ表示する, 3: 例外時はエラー内容を表示する ]
+    # 引数: []
+    # 戻り値: []
+    # }
     def process_safe(self):
         try:
             prompt = build_body_prompt(self.settings())

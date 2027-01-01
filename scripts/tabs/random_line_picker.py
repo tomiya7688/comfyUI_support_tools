@@ -5,6 +5,11 @@ from ..widgets.preset_store import PresetStore
 from ..backend.random_line_picker_text import expand_choices, parse_loops, resolve_root_dir
 from comfyui_support_tools.shared.contracts.random_line_picker_settings import RandomLinePickerSettings
 
+# {
+# 責務: [ RandomLinePickerTab: ランダムに行を選んで出力するタブを管理する ]
+# フィールド: [ stop_event: 停止要求のイベント, worker_thread: 実行中のスレッド, preset_store: プリセット保存先, input_file: 入力ファイル, output_file: 出力ファイル, root_dir: ワイルドカードルート ]
+# 処理: [ 1: 画面部品を配置する, 2: 入力からランダムに行を選ぶ, 3: 実行を開始・停止する ]
+# }
 class RandomLinePickerTab(ttk.Frame):
     """random_line_picker.py を統合版に内包したタブ。
 
@@ -16,6 +21,12 @@ class RandomLinePickerTab(ttk.Frame):
     DEFAULT_LOOPS = "100000"
     MAX_DEPTH = 20
 
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力値の変数を作る, 3: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.stop_event = threading.Event()
@@ -32,6 +43,12 @@ class RandomLinePickerTab(ttk.Frame):
 
         self._build()
 
+    # {
+    # 責務: [ _build: タブの画面部品を配置する ]
+    # 処理: [ 1: 入力・出力・ルートの欄を置く, 2: 周回数などの設定を置く, 3: 操作ボタンとログ欄を置く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _build(self):
         top = ttk.LabelFrame(self, text="Random Line Picker", padding=8)
         top.pack(fill="x")
@@ -89,6 +106,12 @@ class RandomLinePickerTab(ttk.Frame):
         self.logbox.log(f"loops 初期値: {self.DEFAULT_LOOPS}")
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
@@ -108,6 +131,12 @@ class RandomLinePickerTab(ttk.Frame):
             show_each_line=self.show_each_line.get(),
         )
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する, 4: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
@@ -117,6 +146,12 @@ class RandomLinePickerTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             s = RandomLinePickerSettings.from_preset(self.preset_store.load(self.preset_name.get()), self.settings())
@@ -130,14 +165,32 @@ class RandomLinePickerTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ select_root_dir: ワイルドカードルートのフォルダを選択する ]
+    # 処理: [ 1: フォルダ選択ダイアログを開く, 2: 選択されたらルート欄へ設定する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def select_root_dir(self):
         path = filedialog.askdirectory(initialdir=self.root_dir.get().strip() or os.getcwd())
         if path:
             self.root_dir.set(path)
 
+    # {
+    # 責務: [ clear_log: ログ欄の内容を消す ]
+    # 処理: [ 1: ログ欄の全文を削除する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def clear_log(self):
         self.logbox.delete("1.0", "end")
 
+    # {
+    # 責務: [ start: ランダム選択処理を別スレッドで開始する ]
+    # 処理: [ 1: 実行中でないか確認する, 2: 停止要求を解除する, 3: ワーカースレッドを起動する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def start(self):
         if self.worker_thread and self.worker_thread.is_alive():
             self.logbox.log("すでに実行中です。停止してから再実行してください。")
@@ -146,10 +199,22 @@ class RandomLinePickerTab(ttk.Frame):
         self.worker_thread = threading.Thread(target=self.run_safe, daemon=True)
         self.worker_thread.start()
 
+    # {
+    # 責務: [ stop: 実行中の処理へ停止を要求する ]
+    # 処理: [ 1: 停止イベントを設定する, 2: 停止要求をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def stop(self):
         self.stop_event.set()
         self.logbox.log("停止要求を送信しました")
 
+    # {
+    # 責務: [ run_safe: 選択処理を実行し、例外をログへ出す ]
+    # 処理: [ 1: run を呼ぶ, 2: 例外時はエラー内容をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def run_safe(self):
         try:
             self.run()
@@ -158,6 +223,14 @@ class RandomLinePickerTab(ttk.Frame):
             self.logbox.log("❌ Random Line Picker エラー:")
             self.logbox.log("".join(traceback.format_exception_only(type(e), e)).strip())
 
+    # {
+    # 責務: [ _resolve_output_path: 出力先が日時付きファイル名を要するか判定し、実際の出力パスを返す ]
+    # 処理: [ 1: 前後の空白を除き空でないか確認する, 2: フォルダまたは拡張子なしなら日時付きファイル名を作る, 3: 作成したパスを返す ]
+    # 引数: [ output_path: 入力された出力先 ]
+    # 戻り値: [ path: 実際の出力ファイルのパス ]
+    # 副作用: [ 出力フォルダを作成する場合がある ]
+    # エラー: [ ValueError: 出力先が空の場合 ]
+    # }
     def _resolve_output_path(self, output_path: str) -> str:
         output_path = output_path.strip()
         if not output_path:
@@ -174,6 +247,13 @@ class RandomLinePickerTab(ttk.Frame):
             os.makedirs(out_dir, exist_ok=True)
         return output_path
 
+    # {
+    # 責務: [ process_file: ワイルドカードファイルから1行を選び、ネストを展開する ]
+    # 処理: [ 1: 停止要求を確認する, 2: ネスト深さを確認する, 3: ファイルを読み込む, 4: 候補から1行を選ぶ, 5: ネストした参照を再帰的に展開する ]
+    # 引数: [ rel_path: root基準の相対パス, root_dir: ワイルドカードルート, parent: 呼び出し元のパス, depth: ネストの深さ ]
+    # 戻り値: [ text: 展開後の文字列 ]
+    # エラー: [ RecursionError: ネストが深すぎる場合 ]
+    # }
     def process_file(self, rel_path: str, root_dir: str, parent: str | None = None, depth: int = 0) -> str:
         if self.stop_event.is_set():
             return ""
@@ -194,6 +274,12 @@ class RandomLinePickerTab(ttk.Frame):
         chosen_line = secrets.choice(lines)
         chosen_line = expand_choices(chosen_line)
 
+        # {
+        # 責務: [ repl: ワイルドカード参照1件を展開結果の文字列へ置換する ]
+        # 処理: [ 1: 参照キーを取り出す, 2: ネストした参照のファイル名を作る, 3: 再帰的に展開して返す ]
+        # 引数: [ match: 正規表現の一致結果 ]
+        # 戻り値: [ text: 展開後の文字列 ]
+        # }
         def repl(match):
             key = match.group(1)
             nested_rel = f"{key}.txt"
@@ -202,6 +288,13 @@ class RandomLinePickerTab(ttk.Frame):
         result = re.sub(r"__(.*?)__", repl, chosen_line)
         return expand_choices(result)
 
+    # {
+    # 責務: [ run: 入力ファイルの各行から選択結果を作り、出力ファイルへ書き出す ]
+    # 処理: [ 1: 入力と出力の指定を検証する, 2: 出力先を決める, 3: 周回ごとに行を選んで展開する, 4: 結果を書き出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 出力ファイルを作成する ]
+    # }
     def run(self):
         s = self.settings()
         input_file = s.input_file.strip()

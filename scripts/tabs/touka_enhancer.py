@@ -59,7 +59,18 @@ def find_input_video(source: Path) -> Path | None:
         None,
     )
 
+# {
+# 責務: [ ToukaEnhancerTab: 強調処理の設定・実行・候補ランキングの確認を管理するタブ ]
+# フィールド: [ process: 実行中の子プロセス, ranking_data: ランキングの行データ, preset_store: プリセット保存先, mode: 画像・動画の別, profile: 強調プロファイル, ranking: ランキング表, logbox: 結果表示欄 ]
+# 処理: [ 1: 画面部品を配置する, 2: 強調処理を子プロセスで実行する, 3: 候補ランキングを読み込み表示する, 4: 選択候補を開く・描画する ]
+# }
 class ToukaEnhancerTab(ttk.Frame):
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力値の変数を作る, 3: 前回の設定を復元する, 4: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.process = None
@@ -84,6 +95,14 @@ class ToukaEnhancerTab(ttk.Frame):
         self._restore_settings()
         self._build()
 
+    # {
+    # 責務: [ _restore_settings: 前回保存された設定を読み込んで画面へ反映する ]
+    # 処理: [ 1: 設定ファイルを読み込む, 2: 辞書でなければ何もしない, 3: 画面へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 設定ファイルを読み込む ]
+    # エラー: [ OSError: 読み込めない場合は何もしない, ValueError: JSONとして不正な場合は何もしない ]
+    # }
     def _restore_settings(self):
         try:
             values = json.loads(TOUKA_SETTINGS_FILE.read_text(encoding="utf-8"))
@@ -133,9 +152,21 @@ class ToukaEnhancerTab(ttk.Frame):
         except OSError as exc:
             self.logbox.log(f"設定保存エラー: {exc}")
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する, 4: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
@@ -145,6 +176,12 @@ class ToukaEnhancerTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             values = self.preset_store.load(self.preset_name.get())
@@ -153,6 +190,12 @@ class ToukaEnhancerTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ _build: タブの画面部品を配置する ]
+    # 処理: [ 1: 説明文を置く, 2: モードとプロファイルの欄を置く, 3: 参照フォルダと出力先の欄を置く, 4: 実行・ランキングの操作ボタンを置く, 5: ランキング表とログ欄を置く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _build(self):
         ttk.Label(
             self,
@@ -314,6 +357,13 @@ class ToukaEnhancerTab(ttk.Frame):
         self.logbox.pack(fill="both", expand=True)
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ open_editor: 画像編集画面を別プロセスで起動する ]
+    # 処理: [ 1: 実行ファイルの存在を確認する, 2: 編集画面を起動する, 3: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 編集画面のプロセスを起動する ]
+    # }
     def open_editor(self):
         executable = packaged_executable("ToukaEditor")
         if not executable.is_file():
@@ -325,6 +375,12 @@ class ToukaEnhancerTab(ttk.Frame):
         except Exception as exc:
             self.logbox.log(f"起動エラー: {exc}")
 
+    # {
+    # 責務: [ diagnose_environment: 関連実行ファイルの導入状況をログへ出す ]
+    # 処理: [ 1: 各実行ファイルの存在を確認する, 2: 導入済みか未導入かをログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def diagnose_environment(self):
         executables = (
             ("Touka", packaged_executable("Touka")),
@@ -337,6 +393,13 @@ class ToukaEnhancerTab(ttk.Frame):
             else:
                 self.logbox.log(f"{label}: 未導入 / {executable}")
 
+    # {
+    # 責務: [ create_fashionpedia_presets: Fashionpediaのプリセット作成を別スレッドで開始する ]
+    # 処理: [ 1: 実行ファイルの存在を確認する, 2: 作成処理をスレッドで実行する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ プリセット作成用のプロセスを起動する ]
+    # }
     def create_fashionpedia_presets(self):
         executable = packaged_executable("ToukaFashionpediaPresets")
         if not executable.is_file():
@@ -345,6 +408,13 @@ class ToukaEnhancerTab(ttk.Frame):
         self.logbox.log("FashionpediaからToukaプリセットを作成します")
         _safe_thread(self.logbox, self._run_fashionpedia_preset_builder, executable)
 
+    # {
+    # 責務: [ _run_fashionpedia_preset_builder: Fashionpediaプリセット作成のプロセスを実行し、結果を画面へ渡す ]
+    # 処理: [ 1: プロセスを実行して出力を受け取る, 2: 結果を画面反映へ渡す ]
+    # 引数: [ executable: 実行ファイルのパス ]
+    # 戻り値: [  ]
+    # 副作用: [ プリセット作成用のプロセスを実行する ]
+    # }
     def _run_fashionpedia_preset_builder(self, executable):
         result = subprocess.run(
             [str(executable)],
@@ -360,10 +430,23 @@ class ToukaEnhancerTab(ttk.Frame):
             return
         self.after(0, lambda: self._finish_fashionpedia_preset_builder(message))
 
+    # {
+    # 責務: [ _finish_fashionpedia_preset_builder: プリセット作成の完了をプリセット候補と表示へ反映する ]
+    # 処理: [ 1: プリセット候補を更新する, 2: 完了メッセージをログへ出す ]
+    # 引数: [ message: 完了メッセージ ]
+    # 戻り値: [  ]
+    # }
     def _finish_fashionpedia_preset_builder(self, message):
         self._refresh_preset_choices()
         self.logbox.log(f"Fashionpediaプリセットを作成しました\n{message}")
 
+    # {
+    # 責務: [ create_dataset_preset: 参考フォルダからデータセット用プリセットを作って保存する ]
+    # 処理: [ 1: 参考フォルダの値を取得する, 2: データセット用の値を作る, 3: プリセットとして保存する, 4: 候補を更新する, 5: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ プリセットファイルを作成する ]
+    # }
     def create_dataset_preset(self):
         try:
             builder = ToukaDatasetPresetBuilder()
@@ -377,6 +460,12 @@ class ToukaEnhancerTab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"データセットプリセット作成エラー: {error}")
 
+    # {
+    # 責務: [ suggest_reference_preset: 参考画像から推奨プリセットを求めて表示する ]
+    # 処理: [ 1: 参考フォルダを確認する, 2: 実行ファイルの存在を確認する, 3: 推奨の読み取りを実行する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def suggest_reference_preset(self):
         reference_dir = Path(self.reference_path.get().strip())
         if not reference_dir.is_dir():
@@ -391,6 +480,12 @@ class ToukaEnhancerTab(ttk.Frame):
         )
         _safe_thread(self.logbox, self._read_reference_suggestion, command)
 
+    # {
+    # 責務: [ _read_reference_suggestion: 参考画像の推奨プリセットを実行して結果を得る ]
+    # 処理: [ 1: コマンドを実行して出力を受け取る, 2: 結果を解釈して返す ]
+    # 引数: [ command: 実行するコマンド列 ]
+    # 戻り値: [ suggestion: 推奨の結果 ]
+    # }
     def _read_reference_suggestion(self, command):
         result = subprocess.run(
             command,
@@ -466,9 +561,21 @@ class ToukaEnhancerTab(ttk.Frame):
             canvas.image = photo
             state = {"start": None, "item": None}
 
+            # {
+            # 責務: [ press: プレビュー上でのドラッグ開始位置を記録する ]
+            # 処理: [ 1: 押した座標を開始位置として保存する ]
+            # 引数: [ event: マウスイベント ]
+            # 戻り値: [  ]
+            # }
             def press(event):
                 state["start"] = (event.x, event.y)
 
+            # {
+            # 責務: [ drag: ドラッグ中の矩形を描画し直す ]
+            # 処理: [ 1: 開始位置があるか確認する, 2: 前の矩形を消す, 3: 現在位置までの矩形を描く ]
+            # 引数: [ event: マウスイベント ]
+            # 戻り値: [  ]
+            # }
             def drag(event):
                 if state["start"]:
                     if state["item"]:
@@ -477,6 +584,12 @@ class ToukaEnhancerTab(ttk.Frame):
                         *state["start"], event.x, event.y, outline="#00ffff", width=2
                     )
 
+            # {
+            # 責務: [ release: ドラッグ終了時に領域（ROI）を確定する ]
+            # 処理: [ 1: 開始位置を取り出して解除する, 2: 領域を計算する, 3: 領域が有効なら保持する ]
+            # 引数: [ event: マウスイベント ]
+            # 戻り値: [  ]
+            # }
             def release(event):
                 if not state["start"]:
                     return
@@ -618,6 +731,12 @@ class ToukaEnhancerTab(ttk.Frame):
                 length=420,
             ).pack(padx=12)
 
+            # {
+            # 責務: [ apply_range: 確定したプレビュー範囲を画面とログへ反映する ]
+            # 処理: [ 1: 開始秒と長さを確定する, 2: 表示の値を更新する, 3: 結果をログへ出す ]
+            # 引数: [  ]
+            # 戻り値: [  ]
+            # }
             def apply_range():
                 selected_start, selected_length = confirmed_preview_range(
                     start.get(), length.get(), duration
@@ -695,6 +814,13 @@ class ToukaEnhancerTab(ttk.Frame):
         except Exception as exc:
             self.logbox.log(f"代表区間の自動選択エラー: {exc}")
 
+    # {
+    # 責務: [ open_scores: 候補のスコアJSONを既定のアプリで開く ]
+    # 処理: [ 1: スコアJSONのパスを決める, 2: ファイルの存在を確認する, 3: 既定のアプリで開く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # エラー: [ Exception: 開けない場合はログへ出す ]
+    # }
     def open_scores(self):
         path = Path(self.output_path.get()) / (
             "candidate_ranking.json" if self.profile.get() == "all" else "candidate_scores.json"
@@ -707,6 +833,13 @@ class ToukaEnhancerTab(ttk.Frame):
         except Exception as exc:
             self.logbox.log(f"ランキング表示エラー: {exc}")
 
+    # {
+    # 責務: [ open_comparison: 候補比較画像を既定のアプリで開く ]
+    # 処理: [ 1: 比較画像のパスを決める, 2: ファイルの存在を確認する, 3: 既定のアプリで開く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # エラー: [ Exception: 開けない場合はログへ出す ]
+    # }
     def open_comparison(self):
         path = Path(self.output_path.get()) / "candidate_comparison.png"
         if not path.is_file():
@@ -717,6 +850,13 @@ class ToukaEnhancerTab(ttk.Frame):
         except Exception as exc:
             self.logbox.log(f"候補比較画像を開けません: {exc}")
 
+    # {
+    # 責務: [ load_ranking: ランキングJSONを読み込んで表へ表示する ]
+    # 処理: [ 1: ランキングJSONのパスを決める, 2: ファイルの存在を確認する, 3: 表の既存行を消す, 4: 行を解析して表へ入れる, 5: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # エラー: [ ValueError: JSONの解析に失敗した場合（ログへ出す） ]
+    # }
     def load_ranking(self):
         path = Path(self.output_path.get()) / ranking_file_name(self.profile.get())
         if not path.is_file():
@@ -738,6 +878,13 @@ class ToukaEnhancerTab(ttk.Frame):
         except Exception as exc:
             self.logbox.log(f"ランキング読込エラー: {exc}")
 
+    # {
+    # 責務: [ open_selected_candidate: ランキングで選んだ候補動画を開く ]
+    # 処理: [ 1: ランキングの選択を確認する, 2: 選択行の値を取得する, 3: 候補動画が無ければログへ出す, 4: 既定のアプリで開く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 既定のアプリで動画を開く ]
+    # }
     def open_selected_candidate(self):
         selection = self.ranking.selection()
         if not selection:
@@ -752,6 +899,13 @@ class ToukaEnhancerTab(ttk.Frame):
         except Exception as exc:
             self.logbox.log(f"候補動画を開けません: {exc}")
 
+    # {
+    # 責務: [ open_selected_mask: ランキングで選んだマスクプレビューを開く ]
+    # 処理: [ 1: ランキングの選択を確認する, 2: 選択行の値を取得する, 3: マスクプレビューが無ければログへ出す, 4: 既定のアプリで開く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 既定のアプリで画像を開く ]
+    # }
     def open_selected_mask(self):
         selection = self.ranking.selection()
         if not selection:
@@ -766,6 +920,12 @@ class ToukaEnhancerTab(ttk.Frame):
         except Exception as exc:
             self.logbox.log(f"マスクプレビューを開けません: {exc}")
 
+    # {
+    # 責務: [ show_selected_diagnostics: ランキングで選んだ候補の診断情報を表示する ]
+    # 処理: [ 1: ランキングの選択を確認する, 2: 候補の情報を取得する, 3: 診断内容をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def show_selected_diagnostics(self):
         selection = self.ranking.selection()
         if not selection:
@@ -813,6 +973,13 @@ class ToukaEnhancerTab(ttk.Frame):
         text.configure(state="disabled")
         text.pack(padx=12, pady=12)
 
+    # {
+    # 責務: [ render_selected_candidate: ランキングで選んだ候補を描画する ]
+    # 処理: [ 1: ランキングの選択を確認する, 2: プロファイルが描画対象か確認する, 3: 描画処理を実行する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 描画結果の画像または動画を作成する ]
+    # }
     def render_selected_candidate(self):
         selection = self.ranking.selection()
         if not selection:
@@ -838,6 +1005,12 @@ class ToukaEnhancerTab(ttk.Frame):
         self.logbox.log(f"全尺レンダリング開始: {profile}")
         self.start()
 
+    # {
+    # 責務: [ _path_row: パス入力欄と参照ボタンの行を作る ]
+    # 処理: [ 1: 行のFrameを作る, 2: ラベルと入力欄を置く, 3: 参照ボタンを置く ]
+    # 引数: [ label: 項目名, variable: パスの変数, output: 出力用の参照か ]
+    # 戻り値: [  ]
+    # }
     def _path_row(self, label, variable, output):
         row = ttk.Frame(self)
         row.pack(fill="x", pady=3)
@@ -850,6 +1023,12 @@ class ToukaEnhancerTab(ttk.Frame):
             side="left", padx=4
         )
 
+    # {
+    # 責務: [ _choose_directory: フォルダ選択ダイアログで選んだパスを変数へ設定する ]
+    # 処理: [ 1: 用途に応じたダイアログを開く, 2: 選択されたら変数へ設定する ]
+    # 引数: [ variable: 設定する変数, output: 出力用の参照か ]
+    # 戻り値: [  ]
+    # }
     def _choose_directory(self, variable, output):
         value = filedialog.askdirectory(
             title="入力フォルダを選択" if not output else "出力フォルダを選択"
@@ -857,6 +1036,12 @@ class ToukaEnhancerTab(ttk.Frame):
         if value:
             variable.set(value)
 
+    # {
+    # 責務: [ _choose_file: ファイル選択ダイアログで選んだパスを変数へ設定する ]
+    # 処理: [ 1: 動画・画像の種類を用意する, 2: 出力用なら保存ダイアログを開く, 3: 入力用なら読み込みダイアログを開く, 4: 選択されたら変数へ設定する ]
+    # 引数: [ variable: 設定する変数, output: 出力用の参照か ]
+    # 戻り値: [  ]
+    # }
     def _choose_file(self, variable, output):
         video_types = [("動画", "*.mp4 *.mkv *.mov *.avi *.webm *.m4v"), ("すべて", "*.*")]
         image_types = [("画像", "*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff"), ("すべて", "*.*")]
@@ -910,6 +1095,13 @@ class ToukaEnhancerTab(ttk.Frame):
         )
         target = Path(settings.output_path)
 
+        # {
+        # 責務: [ worker: 強調処理の子プロセスを実行し、出力をログへ流す ]
+        # 処理: [ 1: 子プロセスを起動する, 2: 出力を1行ずつログへ出す, 3: 終了コードをログへ出す ]
+        # 引数: [  ]
+        # 戻り値: [  ]
+        # エラー: [ Exception: 起動に失敗した場合はログへ出す ]
+        # }
         def worker():
             try:
                 self.process = subprocess.Popen(
@@ -939,6 +1131,12 @@ class ToukaEnhancerTab(ttk.Frame):
 
         _safe_thread(self.logbox, worker)
 
+    # {
+    # 責務: [ stop: 強調処理の子プロセスへ停止を要求する ]
+    # 処理: [ 1: 実行中の子プロセスを確認する, 2: 終了を要求する, 3: 停止要求をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def stop(self):
         if self.process and self.process.poll() is None:
             self.process.terminate()

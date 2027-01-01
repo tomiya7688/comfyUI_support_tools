@@ -7,7 +7,18 @@ from ..backend.start_webui_launch import parse_launch_args
 from comfyui_support_tools.shared.contracts.start_webui_settings import StartWebUISettings
 
 
+# {
+# 責務: [ StartWebUITab: WebUIの起動と状態確認を行うタブを管理する ]
+# フィールド: [ mod: 読み込んだstart_webuiモジュール, preset_store: プリセット保存先, preset_name: 選択中プリセット名, cpu: 使用CPU数, logical_total: 論理CPU総数の表示, ram: RAM上限, low_priority: 低優先度実行の有無, status_label: 状態表示欄 ]
+# 処理: [ 1: 画面部品を配置する, 2: WebUIを起動・再起動・停止する, 3: APIの状態を定期確認する ]
+# }
 class StartWebUITab(ttk.Frame):
+    # {
+    # 責務: [ __init__: タブを生成し入力値と画面部品を用意する ]
+    # 処理: [ 1: 親Frameを初期化する, 2: 入力値の変数を作る, 3: UIを構築する ]
+    # 引数: [ master: 親widget ]
+    # 戻り値: [  ]
+    # }
     def __init__(self, master):
         super().__init__(master, padding=10)
         self.mod = EMBEDDED_START_WEBUI
@@ -25,6 +36,12 @@ class StartWebUITab(ttk.Frame):
         self._load_defaults()
         self.after(500, self._poll_status)
 
+    # {
+    # 責務: [ _build: タブの画面部品を配置する ]
+    # 処理: [ 1: 読み込みエラー時は通知だけ置く, 2: API専用モードなら案内を置く, 3: 起動設定と操作ボタンを置く ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _build(self):
         if isinstance(self.mod, Exception):
             ttk.Label(self, text=f"start_webui.py を読み込めませんでした: {self.mod}").pack(
@@ -95,6 +112,12 @@ class StartWebUITab(ttk.Frame):
         self.logbox = LogBox(self)
         self.logbox.pack(fill="both", expand=True)
 
+    # {
+    # 責務: [ _load_defaults: モジュールの既定値を画面へ読み込む ]
+    # 処理: [ 1: 読み込み済みモジュールを確認する, 2: CPU・RAM・優先度の既定値を取得する, 3: 画面の変数へ設定する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _load_defaults(self):
         if isinstance(self.mod, Exception):
             return
@@ -120,6 +143,12 @@ class StartWebUITab(ttk.Frame):
 
         old_log = getattr(self.mod, "_log_msg", None)
 
+        # {
+        # 責務: [ tab_log: ログを表示欄と標準出力へ流す ]
+        # 処理: [ 1: 標準出力へ出す, 2: 表示欄があればログへ追加する, 3: 例外は握りつぶして継続する ]
+        # 引数: [ msg: 出力するメッセージ ]
+        # 戻り値: [  ]
+        # }
         def tab_log(msg: str):
             try:
                 if old_log:
@@ -132,6 +161,12 @@ class StartWebUITab(ttk.Frame):
         self.mod._log_msg = tab_log
         self._refresh_preset_choices()
 
+    # {
+    # 責務: [ _refresh_preset_choices: プリセット候補を再読込する ]
+    # 処理: [ 1: 保存済みプリセット名を取得する, 2: 選択欄の候補へ反映する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _refresh_preset_choices(self):
         self.preset_combo.configure(values=self.preset_store.names())
 
@@ -168,6 +203,12 @@ class StartWebUITab(ttk.Frame):
             self.flags_text.delete("1.0", "end")
             self.flags_text.insert("end", settings.flags)
 
+    # {
+    # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
+    # 処理: [ 1: 設定をプリセット形式へ変換する, 2: 保存する, 3: 候補を更新する, 4: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def save_preset(self):
         try:
             path = self.preset_store.save(self.preset_name.get(), self.settings().to_preset())
@@ -177,6 +218,12 @@ class StartWebUITab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット保存エラー: {error}")
 
+    # {
+    # 責務: [ load_preset: 選択中のプリセットを画面へ読み込む ]
+    # 処理: [ 1: プリセットを読み込む, 2: 設定を画面へ反映する, 3: 失敗時はログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def load_preset(self):
         try:
             values = self.preset_store.load(self.preset_name.get())
@@ -185,6 +232,12 @@ class StartWebUITab(ttk.Frame):
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
 
+    # {
+    # 責務: [ _values: 画面の設定から起動引数を作る ]
+    # 処理: [ 1: 設定を取得する, 2: 起動引数の形式へ変換する ]
+    # 引数: [  ]
+    # 戻り値: [ args: 起動引数 ]
+    # }
     def _values(self):
         return parse_launch_args(self.settings())
 
@@ -274,6 +327,13 @@ class StartWebUITab(ttk.Frame):
         self.logbox.log("🔍 既に起動しているプロセスを検索中...")
         threading.Thread(target=self._force_kill_thread, daemon=True).start()
 
+    # {
+    # 責務: [ _force_kill_thread: WebUIプロセスの強制停止を実行する ]
+    # 処理: [ 1: 読み込み状態を確認する, 2: 強制停止関数があれば呼び出す, 3: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ WebUIのプロセスを強制終了する場合がある ]
+    # }
     def _force_kill_thread(self):
         """強制停止を別スレッドで実行"""
         if isinstance(self.mod, Exception):
@@ -285,6 +345,12 @@ class StartWebUITab(ttk.Frame):
         else:
             self.logbox.log("❌ _find_and_kill_webui_process が見つかりません")
 
+    # {
+    # 責務: [ health_check: ヘルスチェックを別スレッドで開始する ]
+    # 処理: [ 1: 読み込み状態を確認する, 2: 実行中の表示をログへ出す, 3: 確認処理をスレッドへ渡す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def health_check(self):
         """ヘルスチェックボタンのコールバック"""
         if isinstance(self.mod, Exception):
@@ -294,6 +360,13 @@ class StartWebUITab(ttk.Frame):
         self.logbox.log("🏥 ヘルスチェック実行中...")
         threading.Thread(target=self._health_check_thread, daemon=True).start()
 
+    # {
+    # 責務: [ _health_check_thread: WebUIのヘルスチェックを実行し、結果をログへ出す ]
+    # 処理: [ 1: 読み込み状態を確認する, 2: 確認関数の存在を確認する, 3: ヘルスチェックを実行する, 4: 結果をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # エラー: [ Exception: 確認に失敗した場合、エラー内容をログへ出す ]
+    # }
     def _health_check_thread(self):
         """ヘルスチェックを別スレッドで実行"""
         if isinstance(self.mod, Exception):
@@ -313,6 +386,13 @@ class StartWebUITab(ttk.Frame):
         except Exception as e:
             self.logbox.log(f"❌ ヘルスチェックエラー: {e}")
 
+    # {
+    # 責務: [ restart: WebUIを停止して起動し直す ]
+    # 処理: [ 1: API専用モードでないか確認する, 2: 読み込み状態を確認する, 3: 起動引数を作る, 4: 再起動処理を呼び出す ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ WebUIのプロセスを停止して再起動する ]
+    # }
     def restart(self):
         if API_ONLY_MODE:
             self.logbox.log("API専用モードではローカルバックエンドを再起動できません")
@@ -326,6 +406,13 @@ class StartWebUITab(ttk.Frame):
             return
         threading.Thread(target=self.mod._restart_webui, args=args, daemon=True).start()
 
+    # {
+    # 責務: [ open_backend_gui: 配布済みのバックエンドGUIを起動する ]
+    # 処理: [ 1: API専用モードでないか確認する, 2: 実行ファイルの存在を確認する, 3: GUIを起動する ]
+    # 引数: [ backend: 起動するバックエンドの識別子 ]
+    # 戻り値: [  ]
+    # 副作用: [ バックエンドGUIのプロセスを起動する ]
+    # }
     def open_backend_gui(self, backend):
         if API_ONLY_MODE:
             self.logbox.log("API専用モードではバックエンドGUIを起動できません")
@@ -342,6 +429,12 @@ class StartWebUITab(ttk.Frame):
         except OSError as error:
             self.logbox.log(f"GUI起動エラー: {error}")
 
+    # {
+    # 責務: [ _poll_status: APIの状態表示を定期的に更新する ]
+    # 処理: [ 1: 読み込み状態と表示欄を確認する, 2: 状態文字列を表示へ反映する, 3: 500ms後に再実行を予約する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # }
     def _poll_status(self):
         if not isinstance(self.mod, Exception) and hasattr(self, "status_label"):
             self.status_label.config(text=getattr(self.mod, "_api_status", "⚫ オフライン"))

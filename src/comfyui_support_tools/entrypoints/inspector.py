@@ -10,6 +10,12 @@ from comfyui_support_tools.applications.main_gui.ui.messenger.inspector_messenge
 from comfyui_support_tools.applications.main_gui.ui.commander.inspector_commander import InspectorUiCommander
 
 
+# {
+# 責務: [ create_inspector: Inspector UI Commanderを組み立てる ]
+# 処理: [ 1: ActionIOからData層を作る, 2: InspectorStateとCommanderからProcess層を作る, 3: UI Commanderを返す ]
+# 引数: [ jobs: 共有Job Queue（省略可） ]
+# 戻り値: [ commander: InspectorUiCommander ]
+# }
 def create_inspector(jobs=None):
     data = ActionDataRequests(ActionDataMessenger(ActionDataCommander(ActionIO(jobs=jobs))))
     process = InspectorProcessMessenger(InspectorCommander(InspectorState(), data))

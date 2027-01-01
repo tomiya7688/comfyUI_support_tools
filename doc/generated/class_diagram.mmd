@@ -108,6 +108,16 @@ classDiagram
         +request_stop()
         +request_start()
     }
+    class ModelIntegrityError {
+    }
+    RuntimeError <|-- ModelIntegrityError
+    class ModelNotRegisteredError {
+    }
+    KeyError <|-- ModelNotRegisteredError
+    class OriginSafeRedirectHandler {
+        +redirect_request()
+    }
+    urllib.request.HTTPRedirectHandler <|-- OriginSafeRedirectHandler
     class FashionClipScorer {
         +__init__()
         +_label_probs()
@@ -954,6 +964,22 @@ classDiagram
     class BodyRetouchIntent {
     }
     class BodyRetouchParseResult {
+    }
+    class RetouchEditMode {
+    }
+    str <|-- RetouchEditMode
+    Enum <|-- RetouchEditMode
+    class RegionShape {
+    }
+    str <|-- RegionShape
+    Enum <|-- RegionShape
+    class PixelPoint {
+    }
+    class PixelRect {
+    }
+    class RetouchRegionSpec {
+    }
+    class NormalizedRetouchRegion {
     }
     class CharacterOutfitProfile {
         +__post_init__()

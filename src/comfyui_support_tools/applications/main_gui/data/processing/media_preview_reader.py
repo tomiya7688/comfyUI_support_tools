@@ -11,14 +11,31 @@ from comfyui_support_tools.shared.contracts.media_preview import MediaPreview
 MAX_PIXELS = 40_000_000
 
 
+# {
+# 責務: [ ワーカー内でPillow/OpenCVのプレビューを作り、バイト上限付きLRUキャッシュで保持する ]
+# フィールド: [ cache: キー別のプレビュー結果（OrderedDict）, max_entries: キャッシュ最大件数, max_bytes: キャッシュ最大バイト数, cache_bytes: 現在のキャッシュ合計バイト数 ]
+# 処理: [ 1: 画像・動画からプレビューPNGを作る, 2: キャッシュを更新し上限を超えた分を古い順に捨てる, 3: 失敗は例外ではなくエラー付きの結果として返す ]
+# }
 class MediaPreviewReader:
     """Used only by the decoder worker; GUI images are created by UI Processing."""
+    # {
+    # 責務: [ キャッシュの件数・バイト上限を設定して初期化する ]
+    # 処理: [ 1: 空のキャッシュを作る, 2: 件数上限とバイト上限を保存する ]
+    # 引数: [ max_entries: キャッシュ最大件数, max_bytes: キャッシュ最大バイト数 ]
+    # 戻り値: [ なし ]
+    # }
     def __init__(self, max_entries: int = 128, max_bytes: int = 16 * 1024 * 1024):
         self.cache = OrderedDict()
         self.max_entries = max_entries
         self.max_bytes = max_bytes
         self.cache_bytes = 0
 
+    # {
+    # 責務: [ 指定メディアのプレビューPNGを返す ]
+    # 処理: [ 1: 条件とファイルの状態を検証する, 2: キャッシュがあれば返す, 3: 画像・動画からPNGを作り、キャッシュへ登録する, 4: 失敗時はエラー付きの結果を返す ]
+    # 引数: [ item: 対象メディア, edge: 最大辺（128または480）, fraction: 動画の位置（0から1） ]
+    # 戻り値: [ MediaPreview: PNGまたはエラー ]
+    # }
     def read(self, item: MediaItem, edge: int, fraction: float = 0.0) -> MediaPreview:
         if edge not in (128, 480) or not math.isfinite(fraction) or not 0 <= fraction <= 1:
             return MediaPreview(item.id, error="プレビュー条件が不正です")
@@ -58,6 +75,12 @@ class MediaPreviewReader:
             # not uncaught callbacks. Never execute a CLI/player to recover.
             return MediaPreview(item.id, error=f"プレビュー不可: {type(exc).__name__}: {exc}")
 
+    # {
+    # 責務: [ OpenCVで動画の指定位置のフレームを取り出しPIL画像にする ]
+    # 処理: [ 1: 動画を開く, 2: 長さと指定位置のフレームを決める, 3: フレームを読んでRGB画像にする, 4: 必ずVideoCaptureを解放する ]
+    # 引数: [ path: 動画ファイルのパス, fraction: 動画の位置（0から1） ]
+    # 戻り値: [ タプル: (画像, 幅, 高さ, 再生時間秒) ]
+    # }
     @staticmethod
     def _video(path: str, fraction: float):
         import cv2

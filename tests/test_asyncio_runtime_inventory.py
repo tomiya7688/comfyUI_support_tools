@@ -7,7 +7,17 @@ from unittest.mock import patch
 from tools.build import native_artifact_inventory
 
 
+# {
+# 責務: [ AsyncioRuntimeInventoryTests: CPython の _asyncio 拡張を Python ランタイムのライセンスへ紐付ける検証を行う ]
+# フィールド: [ ]
+# }
 class AsyncioRuntimeInventoryTests(unittest.TestCase):
+    # {
+    # 責務: [ test_links_asyncio_extension_to_python_license: _asyncio.pyd が Python 部品の所有として台帳に記録されることを確認する ]
+    # 処理: [ 1: 一時ディレクトリに Python 配下と dist 配下の成果物を作る, 2: TOC を書き出す, 3: Python 部品を指定して台帳収集を実行する, 4: 台帳の先頭項目の起源種別を確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_links_asyncio_extension_to_python_license(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

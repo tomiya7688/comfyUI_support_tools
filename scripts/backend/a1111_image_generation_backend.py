@@ -33,20 +33,48 @@ class A1111ImageGenerationBackend:
         )
     )
 
+    # {
+    # 責務: [ __init__: A1111画像生成バックエンドの接続先と送信関数を保持する ]
+    # 処理: [ 1: APIのURLを保存する, 2: タイムアウトを保存する, 3: POST要求の関数を保存する ]
+    # 引数: [ api_url: txt2imgのAPIのURL, timeout: 応答を待つ秒数, request_post: POST要求を行う関数 ]
+    # 戻り値: []
+    # }
     def __init__(self, api_url: str, timeout: int, request_post: Callable[..., Any]) -> None:
         self.api_url = api_url
         self.timeout = timeout
         self.request_post = request_post
 
+    # {
+    # 責務: [ capabilities: A1111バックエンドの対応機能を返す ]
+    # 処理: [ 1: 実装側の機能定義を返す ]
+    # 引数: []
+    # 戻り値: [ capabilities: 生成機能の定義 ]
+    # }
     @property
     def capabilities(self) -> GenerationCapabilities:
         return self.CAPABILITIES
 
+    # {
+    # 責務: [ interrupt: A1111へ生成の中断要求を送る ]
+    # 処理: [ 1: APIのルートURLを求める, 2: interruptエンドポイントへPOSTする, 3: HTTPエラーを例外として上げる ]
+    # 引数: []
+    # 戻り値: []
+    # エラー: [ HTTPError: 応答が失敗した場合 ]
+    # 副作用: [ 通信: A1111へ中断要求を送る ]
+    # }
     def interrupt(self) -> None:
         api_root = self.api_url.split("/sdapi/", 1)[0].rstrip("/")
         response = self.request_post(f"{api_root}/sdapi/v1/interrupt", timeout=10)
         response.raise_for_status()
 
+    # {
+    # 責務: [ generate: A1111のtxt2imgへ要求を送り、最初の画像を返す ]
+    # 処理: [ 1: 停止済みならNoneを返す, 2: 要求内容をAPI用の辞書にまとめる, 3: VAE指定があれば設定を加える, 4: POSTして応答を確認する, 5: 最初の画像をデコードして返す ]
+    # 引数: [ request: テキストから生成する要求, stop_event: 停止要求Event（省略可） ]
+    # 戻り値: [ image: 画像のバイト列（画像が無ければNone） ]
+    # エラー: [ HTTPError: 応答が失敗した場合 ]
+    # 副作用: [ 通信: A1111へ生成要求を送る ]
+    # }
     def generate(self, request: TextToImageRequest, stop_event=None) -> bytes | None:
         if stop_event is not None and stop_event.is_set():
             return None
@@ -75,6 +103,14 @@ class A1111ImageGenerationBackend:
         images = response.json().get("images", [])
         return base64.b64decode(images[0]) if images else None
 
+    # {
+    # 責務: [ generate_from_image: A1111へ入力画像付きの要求を送り、最初の画像を返す ]
+    # 処理: [ 1: 停止済みならNoneを返す, 2: 入力画像を読み込みbase64にする, 3: 要求内容をAPI用の辞書にまとめる, 4: VAE指定があれば設定を加える, 5: POSTして応答を確認する, 6: 最初の画像をデコードして返す ]
+    # 引数: [ request: 画像から生成する要求, stop_event: 停止要求Event（省略可） ]
+    # 戻り値: [ image: 画像のバイト列（画像が無ければNone） ]
+    # エラー: [ HTTPError: 応答が失敗した場合 ]
+    # 副作用: [ ファイル: 入力画像を読み込む, 通信: A1111へ生成要求を送る ]
+    # }
     def generate_from_image(self, request: ImageToImageRequest, stop_event=None) -> bytes | None:
         if stop_event is not None and stop_event.is_set():
             return None

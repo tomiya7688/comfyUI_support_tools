@@ -38,6 +38,10 @@ def _patch_all(results: dict[str, int]):
     return patches
 
 
+# {
+# 責務: [ CompletionGateTests: 完了ゲートの判定結果と、各検査の成否の扱いを検証する ]
+# フィールド: [ ]
+# }
 class CompletionGateTests(unittest.TestCase):
     # {
     # 責務: [ _run_main: 全検査をモック化した状態で完了ゲートmainを実行する ]
@@ -165,6 +169,62 @@ class CompletionGateTests(unittest.TestCase):
             result = completion_gate.compile_check()
         self.assertNotEqual(result.returncode, 0)
         run.assert_not_called()
+
+    # {
+    # 責務: [ test_compile_check_splits_paths_to_fit_command_line: パス一覧が長い場合に分割してpy_compileが実行されることを確認する ]
+    # 処理: [ 1: 予算を超える長さのパス一覧を作る, 2: compile_checkを実行する, 3: 実行コマンドが複数回に分かれ、全パスが欠落なく含まれることを検証する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_compile_check_splits_paths_to_fit_command_line(self):
+        paths = [f"tests/fake_{index:03d}_{'x' * 60}.py" for index in range(200)]
+        commands = []
+
+        # {
+        #   責務: [fake_run: runの代役として実行コマンドを記録し成功を返す]
+        #   処理: [1: 実行コマンドをcommandsへ保存する, 2: 成功のCheckResultを返す]
+        #   引数: [command: 実行対象のコマンド配列]
+        #   戻り値: [成功のCheckResult]
+        # }
+        def fake_run(command):
+            commands.append(command)
+            return completion_gate.CheckResult("compile", 0)
+
+        with mock.patch.object(completion_gate, "tracked_python_files", return_value=paths), \
+             mock.patch.object(completion_gate, "run", side_effect=fake_run):
+            result = completion_gate.compile_check()
+        self.assertEqual(result.returncode, 0)
+        self.assertGreater(len(commands), 1)
+        compiled = [path for command in commands for path in command[3:]]
+        self.assertEqual(compiled, paths)
+        for command in commands:
+            self.assertLessEqual(sum(len(path) + 1 for path in command[3:]), completion_gate.COMMAND_CHAR_BUDGET)
+
+    # {
+    # 責務: [ test_compile_check_stops_at_first_failing_chunk: 分割した検査の途中で失敗したら残りを実行しないことを確認する ]
+    # 処理: [ 1: 分割が必要なパス一覧を作る, 2: 最初の分割だけ失敗させる, 3: 実行回数が1回で戻り値が非0であることを検証する ]
+    # 引数: []
+    # 戻り値: []
+    # }
+    def test_compile_check_stops_at_first_failing_chunk(self):
+        paths = [f"tests/fake_{index:03d}_{'x' * 60}.py" for index in range(200)]
+        calls = []
+
+        # {
+        #   責務: [fake_run: runの代役として実行回数を記録し失敗を返す]
+        #   処理: [1: 実行コマンドをcallsへ保存する, 2: 失敗のCheckResultを返す]
+        #   引数: [command: 実行対象のコマンド配列]
+        #   戻り値: [失敗のCheckResult]
+        # }
+        def fake_run(command):
+            calls.append(command)
+            return completion_gate.CheckResult("compile", 1)
+
+        with mock.patch.object(completion_gate, "tracked_python_files", return_value=paths), \
+             mock.patch.object(completion_gate, "run", side_effect=fake_run):
+            result = completion_gate.compile_check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":

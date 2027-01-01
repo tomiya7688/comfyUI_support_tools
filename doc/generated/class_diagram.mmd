@@ -108,6 +108,16 @@ classDiagram
         +request_stop()
         +request_start()
     }
+    class ModelIntegrityError {
+    }
+    RuntimeError <|-- ModelIntegrityError
+    class ModelNotRegisteredError {
+    }
+    KeyError <|-- ModelNotRegisteredError
+    class OriginSafeRedirectHandler {
+        +redirect_request()
+    }
+    urllib.request.HTTPRedirectHandler <|-- OriginSafeRedirectHandler
     class FashionClipScorer {
         +__init__()
         +_label_probs()
@@ -252,6 +262,21 @@ classDiagram
         +image_count()
         +values()
     }
+    class EvaluationRecord {
+        +__post_init__()
+        +parameter()
+        +to_dict()
+        +from_dict()
+    }
+    class GroupStats {
+    }
+    class EvaluationHistory {
+        +__len__()
+        +append()
+        +filter_input()
+        +to_dicts()
+        +from_dicts()
+    }
     class ToukaEvaluationReport {
         +read()
         +summarize()
@@ -265,6 +290,8 @@ classDiagram
         +write_history()
     }
     class ReferenceSuggestion {
+    }
+    class SearchBudget {
     }
     class FolderCheck {
     }
@@ -938,6 +965,22 @@ classDiagram
     }
     class BodyRetouchParseResult {
     }
+    class RetouchEditMode {
+    }
+    str <|-- RetouchEditMode
+    Enum <|-- RetouchEditMode
+    class RegionShape {
+    }
+    str <|-- RegionShape
+    Enum <|-- RegionShape
+    class PixelPoint {
+    }
+    class PixelRect {
+    }
+    class RetouchRegionSpec {
+    }
+    class NormalizedRetouchRegion {
+    }
     class CharacterOutfitProfile {
         +__post_init__()
     }
@@ -1072,6 +1115,24 @@ classDiagram
         +from_preset()
         +to_preset()
     }
+    class OperationMode {
+    }
+    str <|-- OperationMode
+    Enum <|-- OperationMode
+    class SourceSnapshot {
+    }
+    class PlannedAction {
+    }
+    class OperationPlan {
+    }
+    class OperationPreview {
+    }
+    class PlanExecutionStatus {
+    }
+    str <|-- PlanExecutionStatus
+    Enum <|-- PlanExecutionStatus
+    class PlanExecutionResult {
+    }
     class PromptResolutionRequest {
     }
     class PromptValidationResult {
@@ -1123,6 +1184,9 @@ classDiagram
     class StartWebUISettings {
         +from_preset()
         +to_preset()
+    }
+    class StructuredPrompt {
+        +__post_init__()
     }
     class TagDeleterSettings {
         +from_preset()

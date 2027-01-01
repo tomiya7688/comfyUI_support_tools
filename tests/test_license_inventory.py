@@ -14,6 +14,10 @@ from tools.build.license_inventory import _python_native_components, collect_lic
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# {
+# 責務: [ LicenseInventoryTests: ライセンス台帳で、Python 同梱のネイティブライブラリの分類と未確定バージョンの扱いを検証する ]
+# フィールド: [ ]
+# }
 class LicenseInventoryTests(unittest.TestCase):
     # {
     #   責務: [
@@ -92,6 +96,12 @@ class LicenseInventoryTests(unittest.TestCase):
             ["https://raw.githubusercontent.com/python/cpython/v3.11.18/Modules/expat/expat.h"],
         )
 
+    # {
+    # 責務: [ test_classifies_python_bundled_native_libraries_separately: Python に同梱されたネイティブライブラリが個別に分類されることを確認する ]
+    # 処理: [ 1: 同梱ライブラリの一覧を用意する, 2: 台帳を作成する, 3: 分類が個別に行われることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_classifies_python_bundled_native_libraries_separately(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             distribution = Path(temporary_directory)
@@ -186,6 +196,12 @@ class LicenseInventoryTests(unittest.TestCase):
         )
         self.assertEqual(by_name["Microsoft Visual C++ Runtime"]["license_files"], [])
 
+    # {
+    # 責務: [ test_keeps_libffi_version_unresolved_for_unverified_python_builds: 検証されていない Python のビルドでは libffi のバージョンが未確定のままになることを確認する ]
+    # 処理: [ 1: 検証されていないビルドを用意する, 2: 台帳を作成する, 3: libffi のバージョンが未確定であることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_keeps_libffi_version_unresolved_for_unverified_python_builds(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             distribution = Path(temporary_directory)
@@ -197,6 +213,12 @@ class LicenseInventoryTests(unittest.TestCase):
         self.assertIsNone(components[0]["version"])
         self.assertEqual(components[0]["audit_status"], "upstream-version-unresolved")
 
+    # {
+    # 責務: [ test_keeps_liblzma_version_unresolved_for_unverified_python_builds: 検証されていない Python のビルドでは liblzma のバージョンが未確定のままになることを確認する ]
+    # 処理: [ 1: 検証されていないビルドを用意する, 2: 台帳を作成する, 3: liblzma のバージョンが未確定であることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_keeps_liblzma_version_unresolved_for_unverified_python_builds(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             distribution = Path(temporary_directory)
@@ -209,6 +231,12 @@ class LicenseInventoryTests(unittest.TestCase):
         self.assertIsNone(components[0]["license_metadata"])
         self.assertEqual(components[0]["audit_status"], "upstream-version-unresolved")
 
+    # {
+    # 責務: [ test_keeps_libmpdec_version_unresolved_for_unverified_python_builds: 検証されていない Python のビルドでは libmpdec のバージョンが未確定のままになることを確認する ]
+    # 処理: [ 1: 検証されていないビルドを用意する, 2: 台帳を作成する, 3: libmpdec のバージョンが未確定であることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_keeps_libmpdec_version_unresolved_for_unverified_python_builds(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             distribution = Path(temporary_directory)
@@ -222,6 +250,12 @@ class LicenseInventoryTests(unittest.TestCase):
         self.assertEqual(components[0]["license_files"], [])
         self.assertEqual(components[0]["audit_status"], "upstream-version-unresolved")
 
+    # {
+    # 責務: [ test_keeps_expat_version_unresolved_for_unverified_python_builds: 検証されていない Python のビルドでは expat のバージョンが未確定のままになることを確認する ]
+    # 処理: [ 1: 検証されていないビルドを用意する, 2: 台帳を作成する, 3: expat のバージョンが未確定であることを確認する ]
+    # 引数: [ ]
+    # 戻り値: [ ]
+    # }
     def test_keeps_expat_version_unresolved_for_unverified_python_builds(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             distribution = Path(temporary_directory)

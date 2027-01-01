@@ -12,6 +12,10 @@ class CheckResult:
     returncode: int
 
 
+# Windowsのコマンドライン長上限(32767文字)に対する安全余裕を含めた引数文字数の予算
+COMMAND_CHAR_BUDGET = 8000
+
+
 def run(command: list[str]) -> CheckResult:
     proc = subprocess.run(command)
     return CheckResult(" ".join(command), proc.returncode)
@@ -24,17 +28,45 @@ def tracked_python_files() -> list[str]:
 
 # {
 # 責務: [ compile_check: 追跡中のPythonファイルの構文検査を行う ]
-# 処理: [ 1: 追跡中の *.py を列挙する, 2: 対象0件なら失敗扱いにする, 3: py_compileを実行する ]
+# 処理: [ 1: 追跡中の *.py を列挙する, 2: 対象0件なら失敗扱いにする, 3: コマンドライン長を超えない単位に分割してpy_compileを実行する ]
 # 引数: []
 # 戻り値: [ result: 構文検査のCheckResult ]
-# 補足: 検査対象が0件のまま成功扱いにすると、検査できていないのに通過してしまうため失敗にする
+# 補足: [ 検査対象が0件のまま成功扱いにすると、検査できていないのに通過してしまうため失敗にする。Windowsのコマンドライン長上限(32767文字)を超えるとWinError 206で失敗するため、引数を分割して実行する ]
 # }
 def compile_check() -> CheckResult:
     files = tracked_python_files()
     if not files:
         print("compile: 検査対象のPythonファイルが0件のため、検査できていません", file=sys.stderr)
         return CheckResult("compile (no tracked Python files)", 1)
-    return run([sys.executable, "-m", "py_compile", *files])
+    for chunk in chunk_command_paths(files):
+        result = run([sys.executable, "-m", "py_compile", *chunk])
+        if result.returncode != 0:
+            return result
+    return CheckResult("compile", 0)
+
+
+# {
+# 責務: [ chunk_command_paths: 1回のコマンドラインに収まるようパス一覧を分割する ]
+# 処理: [ 1: コマンド長と1パスあたりの上限文字数を計算する, 2: 順番を保ったまま上限を超えない単位へ区切る ]
+# 引数: [ paths: 分割対象のパス一覧, budget: 1回のコマンドで使える引数文字数の上限 ]
+# 戻り値: [ chunks: 分割後のパス一覧 ]
+# 補足: [ 順番を保ち、空の分割は作らない ]
+# }
+def chunk_command_paths(paths: list[str], budget: int = COMMAND_CHAR_BUDGET) -> list[list[str]]:
+    chunks: list[list[str]] = []
+    current: list[str] = []
+    used = 0
+    for path in paths:
+        cost = len(path) + 1
+        if current and used + cost > budget:
+            chunks.append(current)
+            current = []
+            used = 0
+        current.append(path)
+        used += cost
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 # {

@@ -60,8 +60,9 @@ GUI は ONNX Runtime を直接触らない。依存は `list_available_providers
 
 - カテゴリごとの既定閾値は general 0.35、character 0.85、copyright 0.35、rating 0.0。各閾値は 0 以上 1 以下の有限数だけを受け付ける。
 - `normalize_probabilities` は確率列とラベル表を照合し、カテゴリ別に全件を降順（同確率は名前の昇順）に並べる。
-- `content_tags`・`character_tags`・`copyright_tags` は閾値以上のものを採用する。`rating` は最大スコアのラベルを採用する。
+- `content_tags`・`character_tags`・`copyright_tags` は閾値以上のものを採用する。`rating` は閾値以上の候補のうち最大スコアのラベルを採用し、該当がなければ空文字にする。
 - `caption` は採用した general タグをカンマ区切りにしたもの。
+- 画像は EXIF の向きを補正してから RGB にする。透過画像（alpha・パレット透過）は白背景へ合成してから推論する。
 - 確率数がラベル数と一致しない、または値が不正な場合は `ValueError` にする。
 
 ## 未達事項

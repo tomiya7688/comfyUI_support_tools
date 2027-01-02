@@ -380,6 +380,23 @@ class NormalizeProbabilitiesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             PixaiThresholds(character=True)
 
+    # {
+    #   責務: [test_rating_threshold_filters_candidates: ratingが閾値以上の候補から最大スコアを選ぶことを確認する]
+    #   処理: [閾値0.8では該当なしで空文字、閾値0.6では最大スコアのexplicitを採用し、rating_scoresは全件を保つことを確認する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_rating_threshold_filters_candidates(self):
+        # explicitの確率0.7は閾値0.8未満なので候補に残らない
+        none_passed = normalize_probabilities(
+            _metadata(), _PROBS, PixaiThresholds(rating=0.8), "0.9"
+        )
+        self.assertEqual(none_passed.rating, "")
+        self.assertEqual([s.name for s in none_passed.rating_scores], ["explicit", "general"])
+        # 閾値0.6ならexplicit（0.7）だけが候補になる
+        passed = normalize_probabilities(_metadata(), _PROBS, PixaiThresholds(rating=0.6), "0.9")
+        self.assertEqual(passed.rating, "explicit")
+
 
 # {
 #   責務: [OpenLocalTaggerTest: open_local_taggerの状態分岐とセッション注入を確認する]
@@ -476,6 +493,56 @@ class InterrogateTest(unittest.TestCase):
         self.assertEqual(result.backend, "pixai_local")
         shape = fake.calls[0]["input"].shape
         self.assertEqual(tuple(shape), (1, 448, 448, 3))
+
+    # {
+    #   責務: [test_transparent_image_composited_on_white: 透過画像が黒へ潰れず白背景へ合成されることを確認する]
+    #   処理: [RGBAの全透過（黒）画像と、パレット透過画像をそれぞれ前処理し、入力テンソルが白（1.0）になることを確認する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_transparent_image_composited_on_white(self):
+        try:
+            import numpy as np
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow・NumPyが未導入のため画像前処理を確認できません")
+        from comfyui_support_tools.shared.pixai_local_tagger import preprocess_image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rgba_path = Path(tmp) / "transparent_rgba.png"
+            Image.new("RGBA", (32, 32), (0, 0, 0, 0)).save(rgba_path)
+            palette_path = Path(tmp) / "transparent_palette.png"
+            palette = Image.new("P", (32, 32), 0)
+            palette.putpalette([0, 0, 0] * 256)
+            palette.save(palette_path, transparency=0)
+            for path in (rgba_path, palette_path):
+                with self.subTest(image=path.name):
+                    tensor = preprocess_image(path, _metadata())
+                    # 白（255）は前処理で(1.0-0.5)/0.5=1.0になる。黒へ潰れていれば-1.0になる
+                    self.assertTrue(np.allclose(tensor, 1.0, atol=1e-3))
+
+    # {
+    #   責務: [test_exif_orientation_applied_before_conversion: EXIF向きがRGB変換の前に補正されることを確認する]
+    #   処理: [横長のJPEGにorientation=6を書き、補正後の幅と高さが入れ替わることを確認する]
+    #   引数: []
+    #   戻り値: []
+    # }
+    def test_exif_orientation_applied_before_conversion(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillowが未導入のため画像前処理を確認できません")
+        from comfyui_support_tools.shared.pixai_local_tagger import _load_rgb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            image_path = Path(tmp) / "rotated.jpg"
+            exif = Image.Exif()
+            # 0x0112 は Orientation。6 は時計回り90度の回転を意味する
+            exif[0x0112] = 6
+            Image.new("RGB", (64, 32), (10, 200, 10)).save(image_path, exif=exif)
+            loaded = _load_rgb(image_path)
+        self.assertEqual(loaded.mode, "RGB")
+        self.assertEqual(loaded.size, (32, 64))
 
 
 if __name__ == "__main__":

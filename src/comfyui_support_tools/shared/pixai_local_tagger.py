@@ -28,6 +28,9 @@ from comfyui_support_tools.shared.pixai_tag_selection import select_threshold_ta
 # Built-in backendのID（NormalizedTagResult.backend に入る値）
 LOCAL_BACKEND_ID = "pixai_local"
 
+# 透過画像を合成する背景色（RGB）。白背景で推論する
+_BACKGROUND_RGB = (255, 255, 255)
+
 
 # {
 #   責務: [TaggerBackend: 画像パスからNormalizedTagResultを返すTagger backendの公開契約]
@@ -57,7 +60,7 @@ class TaggerBackend(Protocol):
 #     general: general の採用閾値（0以上1以下）
 #     character: character の採用閾値（0以上1以下）
 #     copyright: copyright の採用閾値（0以上1以下）
-#     rating: rating の採用閾値（0以上1以下、ratingの値は最大値を採用する）
+#     rating: rating の採用閾値（0以上1以下、閾値以上のratingのうち最大スコアを採用する）
 #   ]
 #   処理: [
 #     1: 生成直後に各閾値が0以上1以下の有限数か検証する
@@ -96,8 +99,9 @@ class PixaiThresholds:
 #     1: ラベル数と確率数の一致を確認する
 #     2: ラベルをカテゴリ別に分け、各カテゴリの全スコアを確率の降順で並べる
 #     3: カテゴリごとの閾値以上のタグを採用タグとして取り出す
-#     4: ratingは最大スコアのラベルを採用し、captionは採用したgeneralタグをカンマ区切りにする
-#     5: NormalizedTagResultとして返す
+#     4: ratingは閾値以上の候補のうち最大スコアのラベルを採用し、候補がなければ空文字にする
+#     5: captionは採用したgeneralタグをカンマ区切りにする
+#     6: NormalizedTagResultとして返す
 #   ]
 #   引数: [
 #     metadata: ラベル表を含むモデルメタデータ
@@ -145,11 +149,13 @@ def normalize_probabilities(
     copyright_all = _all_scores("copyright")
     rating_all = _all_scores("rating")
     content_tags = _picked(general_all, thresholds.general)
+    # ratingは閾値以上の候補に限り、降順の先頭（最大スコア）を採用する。候補がなければ空文字
+    rating_candidates = _picked(rating_all, thresholds.rating)
     return NormalizedTagResult(
         content_tags=content_tags,
         character_tags=_picked(character_all, thresholds.character),
         copyright_tags=_picked(copyright_all, thresholds.copyright),
-        rating=rating_all[0].name if rating_all else "",
+        rating=rating_candidates[0] if rating_candidates else "",
         caption=", ".join(content_tags),
         content_scores=general_all,
         character_scores=character_all,
@@ -160,11 +166,39 @@ def normalize_probabilities(
 
 
 # {
+#   責務: [_load_rgb: 画像のEXIF向きを補正し、透過を白背景へ合成したRGB画像を返す]
+#   処理: [
+#     1: EXIFの向き（orientation）を変換前に適用する
+#     2: 透過情報（alpha・パレット透過・色キー）があれば白背景へ合成する
+#     3: RGBへ変換して返す
+#   ]
+#   引数: [image_path: 対象画像のパス]
+#   戻り値: [Any: RGBモードのPIL画像]
+#   エラー: [OSError: 画像を読み込めない場合、ImportError: Pillowが未導入の場合]
+# }
+def _load_rgb(image_path: Path) -> Any:
+    from PIL import Image, ImageOps
+
+    with Image.open(image_path) as source:
+        # exif_transposeは向きを補正した新しい画像を返す（向き情報が無ければ同内容の複製）
+        oriented = ImageOps.exif_transpose(source)
+        has_transparency = oriented.mode in ("RGBA", "LA", "PA") or "transparency" in oriented.info
+        if not has_transparency:
+            return oriented.convert("RGB")
+        # 透過を黒へ潰さないよう、白背景へ合成してからRGBにする
+        rgba = oriented.convert("RGBA")
+        background = Image.new("RGBA", rgba.size, (*_BACKGROUND_RGB, 255))
+        background.alpha_composite(rgba)
+        return background.convert("RGB")
+
+
+# {
 #   責務: [preprocess_image: 画像をモデルの入力テンソル（バッチ1）へ変換する]
 #   処理: [
-#     1: RGBへ変換し、白背景の正方形へ中央配置する
-#     2: 入力サイズへ縮小し、0〜1へ正規化した後にmean・stdで標準化する
-#     3: layoutがNCHWなら軸を並べ替え、先頭にバッチ軸を付ける
+#     1: EXIF向きを補正し、透過を白背景へ合成してRGBへ変換する
+#     2: 白背景の正方形へ中央配置する
+#     3: 入力サイズへ縮小し、0〜1へ正規化した後にmean・stdで標準化する
+#     4: layoutがNCHWなら軸を並べ替え、先頭にバッチ軸を付ける
 #   ]
 #   引数: [
 #     image_path: 対象画像のパス
@@ -177,8 +211,7 @@ def preprocess_image(image_path: Path, metadata: PixaiModelMetadata) -> Any:
     import numpy as np
     from PIL import Image
 
-    with Image.open(image_path) as source:
-        rgb = source.convert("RGB")
+    rgb = _load_rgb(image_path)
     width, height = rgb.size
     side = max(width, height)
     canvas = Image.new("RGB", (side, side), (255, 255, 255))

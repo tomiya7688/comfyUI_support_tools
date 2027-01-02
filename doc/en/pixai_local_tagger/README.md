@@ -66,8 +66,9 @@ Each state carries a Japanese explanation (`message`) for display.
 
 - Default thresholds per category: general 0.35, character 0.85, copyright 0.35, rating 0.0. Each threshold accepts only finite numbers from 0 to 1.
 - `normalize_probabilities` matches the probability list against the label table and sorts all entries of each category in descending order (ties by name ascending).
-- `content_tags`, `character_tags`, and `copyright_tags` keep entries at or above their thresholds. `rating` keeps the label with the highest score.
+- `content_tags`, `character_tags`, and `copyright_tags` keep entries at or above their thresholds. `rating` keeps the highest-scoring label among those at or above the rating threshold, and is empty when none qualify.
 - `caption` is the adopted general tags joined with commas.
+- Images are EXIF-orientation corrected before RGB conversion. Transparent images (alpha or palette transparency) are composited onto a white background before inference.
 - If the number of probabilities does not match the number of labels, or a value is invalid, a `ValueError` is raised.
 
 ### Open items

@@ -98,7 +98,7 @@ class CleanFileTests(unittest.TestCase):
     def test_dry_run_does_not_write(self):
         with tempfile.TemporaryDirectory() as work_dir:
             target = Path(work_dir) / "tags.txt"
-            target.write_bytes("a\na\n".encode("utf-8"))
+            target.write_bytes(b"a\na\n")
             result = clean_file(target, dry_run=True)
             self.assertEqual(result.removed_lines, 1)
             self.assertEqual(target.read_bytes().decode("utf-8"), "a\na\n")

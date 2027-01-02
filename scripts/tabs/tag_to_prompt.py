@@ -5,14 +5,22 @@ from pathlib import Path
 from ..context import *
 from ..services import *
 from ..widgets.preset_store import PresetStore
-from ..backend.tag_prompt_formatter import compose_prompt, normalize_tags
+from ..backend.tag_prompt_writer import save_prompt_text, validate_output_paths
 from comfyui_support_tools.shared.contracts.tag_to_prompt_settings import TagToPromptSettings
+from comfyui_support_tools.shared.prompt_syntax_format import (
+    SYNTAX_MODE,
+    SIMPLE_MODE,
+    compose_entries,
+    normalize_entries,
+    split_prompt_entries,
+)
 
 
 # {
 # 責務: [ TagToPromptTab: タグ列をプロンプトへ整形して出力するタブを管理する ]
-# フィールド: [ input_file: tagファイルのパス, output_file: 出力ファイルのパス, prefix: 先頭に追加する文字列, suffix: 末尾に追加する文字列, source: タグ入力欄, result: 結果表示欄 ]
-# 処理: [ 1: 画面部品を配置する, 2: tagファイルを読み込む, 3: タグを正規化してプロンプトを組み立てる, 4: 結果を保存またはコピーする ]
+# フィールド: [ input_file: tagファイルのパス, output_file: 出力ファイルのパス, prefix: 先頭に追加する文字列, suffix: 末尾に追加する文字列, mode: 入力方式（syntax は構文保持・simple は単純タグ）, source: タグ入力欄, result: 結果表示欄 ]
+# 処理: [ 1: 画面部品を配置する, 2: tagファイルを読み込む, 3: 入力方式に応じて要素を分けてプロンプトを組み立てる, 4: 整形のみ・コピー・原子的保存を別々に行う ]
+# 補足: [ 保存は整形結果を確認したあとに別操作で行い、入力と出力が同じファイルなら拒否する ]
 # }
 class TagToPromptTab(ttk.Frame):
     """タグ列を重複のない生成プロンプトへ整形する。"""
@@ -29,6 +37,7 @@ class TagToPromptTab(ttk.Frame):
         self.output_file = tk.StringVar(value=str(USER_DATA_DIR / "output" / "tag_to_prompt" / "prompt.txt"))
         self.prefix = tk.StringVar()
         self.suffix = tk.StringVar()
+        self.mode = tk.StringVar(value=SYNTAX_MODE)
         self.preset_store = PresetStore("tag_to_prompt")
         self.preset_name = tk.StringVar()
         self._build()
@@ -48,11 +57,16 @@ class TagToPromptTab(ttk.Frame):
             ttk.Entry(row, textvariable=variable).pack(side="left", fill="x", expand=True)
         source_frame = ttk.LabelFrame(self, text="タグ入力（tagファイルを指定した場合は、その内容をここへ読み込みます）", padding=6)
         source_frame.pack(fill="both", expand=True, pady=(5, 3))
+        mode_row = ttk.Frame(self); mode_row.pack(fill="x", pady=(0, 3))
+        ttk.Label(mode_row, text="入力方式", width=16).pack(side="left")
+        ttk.Radiobutton(mode_row, text="構文保持（重み・エスケープ・wildcard・LoRAを保つ）", value=SYNTAX_MODE, variable=self.mode).pack(side="left")
+        ttk.Radiobutton(mode_row, text="単純タグ（カンマと改行で分割）", value=SIMPLE_MODE, variable=self.mode).pack(side="left", padx=(10, 0))
         self.source = ScrolledText(source_frame, height=8, wrap="word")
         self.source.pack(fill="both", expand=True)
         buttons = ttk.Frame(self); buttons.pack(fill="x", pady=6)
         ttk.Button(buttons, text="ファイルを読込", command=self.read_file).pack(side="left")
-        ttk.Button(buttons, text="整形・保存", command=self.process).pack(side="left", padx=4)
+        ttk.Button(buttons, text="整形のみ", command=self.preview).pack(side="left", padx=4)
+        ttk.Button(buttons, text="整形して保存", command=self.save_output).pack(side="left", padx=4)
         ttk.Button(buttons, text="結果をコピー", command=self.copy_result).pack(side="left", padx=4)
         ttk.Label(buttons, text="preset").pack(side="left", padx=(16, 4))
         self.preset_combo = ttk.Combobox(buttons, textvariable=self.preset_name, width=18); self.preset_combo.pack(side="left")
@@ -114,27 +128,67 @@ class TagToPromptTab(ttk.Frame):
             self.logbox.log(f"読込エラー: {error}")
 
     # {
-    # 責務: [ process: タグ入力からプロンプトを組み立て、結果と出力ファイルへ出す ]
-    # 処理: [ 1: タグを正規化する, 2: 追加文字列を加えてプロンプトを組み立てる, 3: 結果欄へ表示する, 4: 出力ファイルへ書き出す ]
+    # 責務: [ build_result: 入力方式に従って要素を分け、重複を除いたプロンプトを組み立てる ]
+    # 処理: [ 1: 入力を検証する, 2: 方式に応じて要素へ分ける, 3: 重複を除いて組み立てる, 4: 警告と件数をログへ出す ]
+    # 引数: [  ]
+    # 戻り値: [ tuple[str, int] | None: 組み立てたプロンプトと要素数（入力不備ならNone） ]
+    # エラー: [ 空入力や要素が無い場合はログへ理由を出してNoneを返す ]
+    # }
+    def build_result(self):
+        s = self.settings()
+        if not s.source.strip():
+            self.logbox.log("エラー: タグ入力が空です")
+            return None
+        split = split_prompt_entries(s.source, self.mode.get())
+        for warning in split.warnings:
+            self.logbox.log(f"警告: {warning}")
+        if not split.entries:
+            self.logbox.log("エラー: 整形できる要素がありません")
+            return None
+        tags = normalize_entries(split.entries)
+        return compose_entries(s.prefix, tags, s.suffix), len(tags)
+
+    # {
+    # 責務: [ preview: 整形結果だけを表示し、保存はしない ]
+    # 処理: [ 1: 整形結果を作る, 2: 結果欄へ表示する, 3: 保存していないことをログへ出す ]
     # 引数: [  ]
     # 戻り値: [  ]
-    # 副作用: [ 出力ファイルを作成または上書きする ]
     # }
-    def process(self):
-        s = self.settings()
-        tags = normalize_tags(s.source)
-        result = compose_prompt(s.prefix, tags, s.suffix)
-        self._set_text(self.result, result)
-        path = Path(s.output_file.strip())
-        if not path.name:
-            self.logbox.log("出力ファイルを指定してください")
+    def preview(self):
+        built = self.build_result()
+        if built is None:
             return
+        self._set_text(self.result, built[0])
+        self.logbox.log(f"整形しました: {built[1]}要素（保存はしていません）")
+
+    # {
+    # 責務: [ save_output: 整形結果を作り、出力ファイルへ原子的に保存する ]
+    # 処理: [ 1: 整形結果を作る, 2: 出力パスを検証する, 3: 結果欄へ表示する, 4: 原子的に保存する ]
+    # 引数: [  ]
+    # 戻り値: [  ]
+    # 副作用: [ 出力ファイルを作成または置き換える ]
+    # エラー: [ 出力パスの誤りや書き込み失敗はログへ出し、既存ファイルを壊さない ]
+    # }
+    def save_output(self):
+        built = self.build_result()
+        if built is None:
+            return
+        s = self.settings()
+        errors = validate_output_paths(s.input_file, s.output_file)
+        for message in errors:
+            self.logbox.log(f"エラー: {message}")
+        if errors:
+            return
+        self._set_text(self.result, built[0])
+        path = Path(s.output_file.strip()).expanduser()
+        existed = path.is_file()
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(result + "\n", encoding="utf-8")
-            self.logbox.log(f"保存完了: {len(tags)}タグ / {path}")
+            saved = save_prompt_text(path, built[0])
         except OSError as error:
             self.logbox.log(f"保存エラー: {error}")
+            return
+        state = "既存の出力を更新" if existed else "新規作成"
+        self.logbox.log(f"保存しました: {built[1]}要素 / {saved}（{state}）")
 
     # {
     # 責務: [ copy_result: 結果欄の内容をクリップボードへコピーする ]

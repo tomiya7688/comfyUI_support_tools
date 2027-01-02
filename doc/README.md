@@ -19,11 +19,16 @@
 
 | 日本語 | English |
 | --- | --- |
+| [共通設計（提案）](creative/foundation.md) | [foundation design (proposed)](en/creative/foundation.md) |
+| [画像・絵コンテ（提案）](creative/visual.md) | [visual design (proposed)](en/creative/visual.md) |
+| [小説（提案）](creative/novel.md) | [novel design (proposed)](en/creative/novel.md) |
+| [音楽（提案）](creative/audio.md) | [audio design (proposed)](en/creative/audio.md) |
 | [コーディング規約](コーディング規約.md) | [Coding Standards](coding-standards.md) |
 | [JSON-like Comment Outs 適用範囲とcoverage検査](コメント適用範囲.md) | [JSON-like Comment Outs Scope and Coverage Check](en/comment_coverage_scope.md) |
 | [UPD + パーツ組み換え標準設計](architecture/upd_standard.md) | [UPD + Part Swap Standard Architecture](architecture/upd_standard.en.md) |
 | [成果物出力ポリシー](architecture/artifact_output.md) | [Artifact Output Policy](architecture/artifact_output.en.md) |
 | [Run Manifest（再現可能な実行記録）](architecture/run_manifest.md) | [Run Manifest (Reproducible Execution Record)](architecture/run_manifest.en.md) |
+| [ツール・設定レジストリ（#447 段階1）](architecture/tool_registry.md) | [Tool / Settings Registry (#447 Stage 1)](architecture/tool_registry.en.md) |
 | [CLI Shell / Agent Harness（段階1）](architecture/cli_shell_harness.md) | [CLI Shell / Agent Harness (Stage 1)](architecture/cli_shell_harness.en.md) |
 | [1回分の開発ワークフロー](ワークフロー/ワークフロー.md) | [One-cycle development workflow](ワークフロー/workflow.md) |
 | [Context Optimizer 基盤](context_optimizer.md) | [Context Optimizer Foundation](en/context_optimizer.md) |
@@ -32,6 +37,7 @@
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Txt2GIF Anime（短尺ループアニメGIF）](txt2gif_anime/README.md) | [Txt2GIF Anime (short looping animated GIF)](en/txt2gif_anime/README.md) |
 | [Txt2GIF Anime フレーム計画（純粋ロジック）](txt2gif_anime/frame_plan.md) | [Txt2GIF Anime frame plan (pure logic)](en/txt2gif_anime/frame_plan.md) |
+| [キャラクターアニメーション（純粋ロジック）](character_animation/README.md) | [Character animation (pure logic)](en/character_animation/README.md) |
 | [Music to MMD Dance（楽曲からMMD振付）](music_dance/README.md) | [Music to MMD Dance (music to MMD choreography)](en/music_dance/README.md) |
 | [拍格子と振付セグメント列（純粋ロジック）](music_dance/timing_and_sequence.md) | [Beat grid and choreography segment sequence (pure logic)](en/music_dance/timing_and_sequence.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
@@ -43,6 +49,7 @@
 | [データセットのロゴ・文字除去](データセットのロゴ・文字除去.md) | [Dataset text and logo removal](en/dataset_text_logo_removal.md) |
 | [データセットのロゴ・文字除去 詳細設計](データセットのロゴ・文字除去_詳細設計.md) | [Dataset text and logo removal (detailed design)](en/dataset_text_logo_removal_detailed.md) |
 | [プロンプト指定のレタッチ](プロンプト指定のレタッチ.md) | [Prompt-based retouch](en/prompt_retouch.md) |
+| [Stable Diffusion 向け構造化プロンプト生成（第1段階・純粋ロジック）](llm/structured_prompt.md) | [Structured Prompt Generator for Stable Diffusion (stage 1, pure logic)](en/llm/structured_prompt.md) |
 | [NovelAI 参考機能の設計](NovelAI参考機能の設計.md) | [NovelAI reference features design](en/novelai_reference_features.md) |
 | [Character Registry 取り込み画面](character_registry/ui.md) | [Character Registry intake screen](en/character_registry/ui.md) |
 | [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |
@@ -77,6 +84,10 @@ Project-owned README files and documentation are maintained in both Japanese and
 
 | Japanese | English |
 | --- | --- |
+| [共通設計（提案）](creative/foundation.md) | [foundation design (proposed)](en/creative/foundation.md) |
+| [画像・絵コンテ（提案）](creative/visual.md) | [visual design (proposed)](en/creative/visual.md) |
+| [小説（提案）](creative/novel.md) | [novel design (proposed)](en/creative/novel.md) |
+| [音楽（提案）](creative/audio.md) | [audio design (proposed)](en/creative/audio.md) |
 | [コーディング規約](コーディング規約.md) | [Coding Standards](coding-standards.md) |
 | [1回分の開発ワークフロー](ワークフロー/ワークフロー.md) | [One-cycle development workflow](ワークフロー/workflow.md) |
 | [Character Registry タグ取り込み](character_registry/tag_intake.md) | [Character Registry Tag Intake](character_registry/tag-intake.en.md) |
@@ -84,6 +95,7 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [マスコット Asset（データモデルと保存）](mascot/README.md) | [Mascot Asset (data model and store)](en/mascot/README.md) |
 | [Txt2GIF Anime（短尺ループアニメGIF）](txt2gif_anime/README.md) | [Txt2GIF Anime (short looping animated GIF)](en/txt2gif_anime/README.md) |
 | [Txt2GIF Anime フレーム計画（純粋ロジック）](txt2gif_anime/frame_plan.md) | [Txt2GIF Anime frame plan (pure logic)](en/txt2gif_anime/frame_plan.md) |
+| [キャラクターアニメーション（純粋ロジック）](character_animation/README.md) | [Character animation (pure logic)](en/character_animation/README.md) |
 | [Music to MMD Dance（楽曲からMMD振付）](music_dance/README.md) | [Music to MMD Dance (music to MMD choreography)](en/music_dance/README.md) |
 | [拍格子と振付セグメント列（純粋ロジック）](music_dance/timing_and_sequence.md) | [Beat grid and choreography segment sequence (pure logic)](en/music_dance/timing_and_sequence.md) |
 | [Pixel Art Creator 共通コア（純粋ロジック）](pixel_art/README.md) | [Pixel Art Creator Shared Core (pure logic)](en/pixel_art/README.md) |
@@ -93,6 +105,7 @@ Project-owned README files and documentation are maintained in both Japanese and
 | [データセットのロゴ・文字除去](データセットのロゴ・文字除去.md) | [Dataset text and logo removal](en/dataset_text_logo_removal.md) |
 | [データセットのロゴ・文字除去 詳細設計](データセットのロゴ・文字除去_詳細設計.md) | [Dataset text and logo removal (detailed design)](en/dataset_text_logo_removal_detailed.md) |
 | [プロンプト指定のレタッチ](プロンプト指定のレタッチ.md) | [Prompt-based retouch](en/prompt_retouch.md) |
+| [Stable Diffusion 向け構造化プロンプト生成（第1段階・純粋ロジック）](llm/structured_prompt.md) | [Structured Prompt Generator for Stable Diffusion (stage 1, pure logic)](en/llm/structured_prompt.md) |
 | [NovelAI 参考機能の設計](NovelAI参考機能の設計.md) | [NovelAI reference features design](en/novelai_reference_features.md) |
 | [Character Registry 取り込み画面](character_registry/ui.md) | [Character Registry intake screen](en/character_registry/ui.md) |
 | [ComfyUI サポート層の強化設計（提案）](comfyui_support/overview.md) | [ComfyUI support layer design (proposal)](en/comfyui_support/overview.md) |

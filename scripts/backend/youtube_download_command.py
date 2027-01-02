@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 
@@ -23,3 +25,41 @@ def build_download_command(
     if remove_downloaded:
         command += ["--remove-downloaded"]
     return command
+
+
+# {
+#   責務: [prepare_job_url_list: 直接入力されたURL列を1ジョブ用の一時URLリストへ書き出す]
+#   処理: [1: 作業フォルダを用意する, 2: 一時ファイルを作る, 3: 1行1件でURLを書き込む, 4: 作成したパスを返す]
+#   引数: [urls: 書き出すURLの列, work_dir: 一時ファイルを作るフォルダ]
+#   戻り値: [Path: 作成した一時URLリストのパス]
+#   補足: [既存実行ファイルのCLI（-iにファイル）を維持するため、直接入力もファイルへ書き出して渡す]
+# }
+def prepare_job_url_list(urls: Sequence[str], work_dir: Path) -> Path:
+    work_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        "w",
+        encoding="utf-8",
+        newline="\n",
+        prefix="youtube_url_list_",
+        suffix=".txt",
+        dir=str(work_dir),
+        delete=False,
+    ) as handle:
+        for url in urls:
+            handle.write(f"{url}\n")
+        return Path(handle.name)
+
+
+# {
+#   責務: [discard_job_url_list: ジョブ用の一時URLリストを削除する]
+#   処理: [1: 対象パスを削除する, 2: 削除できなくても例外にせず後始末を続ける]
+#   引数: [path: 削除する一時URLリストのパス]
+#   戻り値: []
+#   補足: [終了・起動失敗・停止のいずれでも呼べるようにする]
+# }
+def discard_job_url_list(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        return
+

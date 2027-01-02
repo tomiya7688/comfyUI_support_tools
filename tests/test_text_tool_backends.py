@@ -23,13 +23,13 @@ class TextToolBackendTests(unittest.TestCase):
         )
 
     # {
-    #   責務: [test_newline_is_part_of_line: 改行の有無が別の行として扱われることを検証する]
-    #   処理: ["a"と"a\n"を渡し、両方残ることを確認する]
+    #   責務: [test_newline_is_not_part_of_line: 改行の有無が同じ行として扱われることを検証する]
+    #   処理: ["a"と"a\n"を渡し、初出だけ残ることを確認する]
     #   引数: [self: テストcase]
     #   戻り値: []
     # }
-    def test_newline_is_part_of_line(self):
-        self.assertEqual(remove_duplicate_lines(["a", "a\n"]), ["a", "a\n"])
+    def test_newline_is_not_part_of_line(self):
+        self.assertEqual(remove_duplicate_lines(["a", "a\n"]), ["a"])
 
     # {
     #   責務: [test_balanced_returns_none: 釣り合った括弧はエラーなしになることを検証する]

@@ -73,6 +73,8 @@ classDiagram
         +check_commands()
         +check_api()
     }
+    class DuplicateLineResult {
+    }
     class EmbeddedRandomImage {
         +__init__()
         +queue_settings_update()
@@ -367,7 +369,9 @@ classDiagram
         +settings()
         +save_preset()
         +load_preset()
+        +preview()
         +run()
+        +clean()
     }
     ttk.Frame <|-- DuplicateLineDeleteTab
     class FfmpegRepairTab {

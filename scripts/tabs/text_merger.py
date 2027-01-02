@@ -7,8 +7,9 @@ from comfyui_support_tools.shared.contracts.text_merger_settings import TextMerg
 
 # {
 # 責務: [ TextMergerTab: 複数txtのマージタブを管理する ]
-# フィールド: [ folder: 対象フォルダ, output: 出力ファイル, deduplicate: 重複タグ除外の有無, preset_store: プリセット保存先, preset_name: 選択中プリセット名 ]
+# フィールド: [ folder: 対象フォルダ, output: 出力ファイル, deduplicate: 重複タグ除外の有無, allow_empty_output: TXTが無い場合も空出力を作るか, preset_store: プリセット保存先, preset_name: 選択中プリセット名 ]
 # 処理: [ 1: 画面部品を配置する, 2: txtを結合して出力する ]
+# 補足: [ 入力フォルダ不在や失敗時は既存の出力を変更しない ]
 # }
 class TextMergerTab(ttk.Frame):
     DEFAULT_FOLDER = USER_PATHS["text_merger_folder"]
@@ -25,6 +26,7 @@ class TextMergerTab(ttk.Frame):
         self.folder = tk.StringVar(value=self.DEFAULT_FOLDER)
         self.output = tk.StringVar(value=self.DEFAULT_OUTPUT)
         self.deduplicate = tk.BooleanVar(value=True)
+        self.allow_empty_output = tk.BooleanVar(value=False)
         self.preset_store = PresetStore("text_merger")
         self.preset_name = tk.StringVar()
         self._build()
@@ -39,6 +41,7 @@ class TextMergerTab(ttk.Frame):
         LabeledPathRow(self, "フォルダ", self.folder, mode="dir").pack(fill="x", pady=4)
         LabeledPathRow(self, "出力ファイル", self.output, mode="save", filetypes=[("Text files", "*.txt"), ("All files", "*.*")]).pack(fill="x", pady=4)
         ttk.Checkbutton(self, text="重複タグを追加しない（既存の出力ファイルも照合）", variable=self.deduplicate).pack(anchor="w", pady=2)
+        ttk.Checkbutton(self, text="TXTが無い場合も空の出力ファイルを作成する（既定: 既存の出力を保持）", variable=self.allow_empty_output).pack(anchor="w", pady=2)
         buttons = ttk.Frame(self)
         buttons.pack(fill="x", pady=8)
         ttk.Button(buttons, text="マージ実行", command=self.run_thread).pack(side="left")
@@ -67,7 +70,7 @@ class TextMergerTab(ttk.Frame):
     #   戻り値: [TextMergerSettings: 処理へ渡す設定値]
     # }
     def settings(self):
-        return TextMergerSettings(folder=self.folder.get(), output=self.output.get(), deduplicate=self.deduplicate.get())
+        return TextMergerSettings(folder=self.folder.get(), output=self.output.get(), deduplicate=self.deduplicate.get(), allow_empty_output=self.allow_empty_output.get())
 
     # {
     # 責務: [ save_preset: 現在の設定をプリセットとして保存する ]
@@ -96,6 +99,7 @@ class TextMergerTab(ttk.Frame):
             self.folder.set(s.folder)
             self.output.set(s.output)
             self.deduplicate.set(s.deduplicate)
+            self.allow_empty_output.set(s.allow_empty_output)
             self.logbox.log("プリセットを読み込みました")
         except Exception as error:
             self.logbox.log(f"プリセット読込エラー: {error}")
@@ -111,10 +115,12 @@ class TextMergerTab(ttk.Frame):
 
     # {
     # 責務: [ merge: フォルダ内のtxtを結合して出力ファイルへ書き出す ]
-    # 処理: [ 1: 入力を検証する, 2: フォルダ内のtxtを読む, 3: 重複タグを除きながら結合する, 4: 出力ファイルへ書き出す ]
+    # 処理: [ 1: 入力を検証する, 2: 入力フォルダの存在を確認し、無ければ出力を変更せずエラーを出す, 3: フォルダ内のtxtを結合する, 4: 結果をログへ出す ]
     # 引数: [  ]
     # 戻り値: [  ]
-    # 副作用: [ 出力ファイルを作成または上書きする ]
+    # 副作用: [ 追加分があるときだけ出力ファイルを原子的に更新する ]
+    # エラー: [ 入力不在・書き込み失敗はログへ出し、既存の出力を保持する ]
+    # 補足: [ 空の出力ファイルはallow_empty_outputが有効なときだけ作る ]
     # }
     def merge(self):
         s = self.settings()
@@ -125,17 +131,16 @@ class TextMergerTab(ttk.Frame):
             return
 
         if not os.path.isdir(folder_path):
-            self.logbox.log(f"警告: フォルダが存在しません: {folder_path}")
-            out_dir = os.path.dirname(output_file)
-            if out_dir:
-                os.makedirs(out_dir, exist_ok=True)
-            with open(output_file, "w", encoding="utf-8") as f:
-                f.write("")
-            self.logbox.log(f"空の出力ファイルを作成しました: {output_file}")
+            self.logbox.log(f"エラー: 入力フォルダが存在しません: {folder_path}（出力は変更していません）")
             return
 
         try:
-            result = TagTextMerger().merge(folder_path, output_file, s.deduplicate)
-            self.logbox.log(f"結合完了: {output_file} / ファイル {result['files']} / 追加タグ {result['added']} / 重複スキップ {result['skipped']}")
+            result = TagTextMerger().merge(folder_path, output_file, s.deduplicate, s.allow_empty_output)
         except Exception as e:
-            self.logbox.log(f"エラー: {output_file} に書き込めませんでした。{e}")
+            self.logbox.log(f"エラー: {output_file} を更新できませんでした（既存の出力は保持しています）。{e}")
+            return
+        summary = f"{output_file} / ファイル {result['files']} / 追加タグ {result['added']} / 重複スキップ {result['skipped']}"
+        if result["written"]:
+            self.logbox.log(f"結合完了: {summary}")
+        else:
+            self.logbox.log(f"更新なし: {summary}（追加するタグがありません。空の出力を作る場合は「TXTが無い場合も空の出力ファイルを作成する」を有効にしてください）")

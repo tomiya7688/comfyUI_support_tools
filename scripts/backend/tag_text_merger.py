@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from comfyui_support_tools.shared.artifact_io import atomic_write_bytes
+from comfyui_support_tools.shared.contracts.artifact_contracts import ConflictPolicy
+
 
 # {
 # 責務: [ TagTextMerger: 複数のタグTXTを1つのファイルへ統合する ]
@@ -33,15 +36,26 @@ class TagTextMerger:
 
     # {
     # 責務: [ merge: フォルダ内のTXTタグを出力ファイルへ統合する ]
-    # 処理: [ 1: 出力先と既存タグを読み込む, 2: 重複除外時は既存タグを既出として集める, 3: TXTを名前順に読み、未出のタグを追加する, 4: 追加分を出力末尾へ書き足す, 5: ファイル数・追加数・除外数を返す ]
-    # 引数: [ folder: 入力TXTのフォルダ, output: 出力ファイル, deduplicate: 重複を除外するか ]
-    # 戻り値: [ counts: files・added・skippedを持つ辞書 ]
-    # 副作用: [ ファイル: 出力ファイルを作成または追記する ]
+    # 処理: [ 1: 入力フォルダの存在と種別を検証する, 2: 出力先と既存タグを読み込む, 3: 重複除外時は既存タグを既出として集める, 4: TXTを名前順に読み、未出のタグを集める, 5: 追加分があれば既存内容を保ったまま原子的に書き換える, 6: ファイル数・追加数・除外数・書き換え有無を返す ]
+    # 引数: [ folder: 入力TXTのフォルダ, output: 出力ファイル, deduplicate: 重複を除外するか, allow_empty: TXTが無い場合に空の出力ファイルを作ってよいか ]
+    # 戻り値: [ counts: files・added・skipped・writtenを持つ辞書 ]
+    # 副作用: [ ファイル: 追加分があるときだけ出力ファイルを原子的に更新する ]
+    # エラー: [ FileNotFoundError: 入力フォルダが存在しない, NotADirectoryError: 入力フォルダがディレクトリではない, OSError: 出力を書き換えられない ]
+    # 補足: [ 入力不在・書き込み失敗でも既存の出力内容は保持する。空出力の作成はallow_emptyが真のときだけ行う ]
     # }
-    def merge(self, folder: str, output: str, deduplicate: bool) -> dict[str, int]:
+    def merge(
+        self,
+        folder: str,
+        output: str,
+        deduplicate: bool,
+        allow_empty: bool = False,
+    ) -> dict[str, int]:
         source = Path(folder)
         destination = Path(output)
-        destination.parent.mkdir(parents=True, exist_ok=True)
+        if not source.exists():
+            raise FileNotFoundError(f"入力フォルダが存在しません: {source}")
+        if not source.is_dir():
+            raise NotADirectoryError(f"入力フォルダではありません: {source}")
         existing = destination.read_text(encoding="utf-8") if destination.is_file() else ""
         seen = {self._key(tag) for tag in self._tags(existing)} if deduplicate else set()
         lines: list[str] = []
@@ -61,10 +75,25 @@ class TagTextMerger:
                 added += 1
             if tags:
                 lines.append(", ".join(tags))
-        if not destination.exists():
-            destination.write_text("", encoding="utf-8")
         if lines:
             prefix = "" if not existing or existing.endswith("\n") else "\n"
-            with destination.open("a", encoding="utf-8") as target:
-                target.write(prefix + "\n".join(lines) + "\n")
-        return {"files": files, "added": added, "skipped": skipped}
+            content = existing + prefix + "\n".join(lines) + "\n"
+            self._write(destination, content)
+            return {"files": files, "added": added, "skipped": skipped, "written": 1}
+        if not destination.exists() and allow_empty:
+            self._write(destination, "")
+            return {"files": files, "added": added, "skipped": skipped, "written": 1}
+        return {"files": files, "added": added, "skipped": skipped, "written": 0}
+
+    # {
+    # 責務: [ _write: 出力ファイルを原子的に書き換える ]
+    # 処理: [ 1: 出力先フォルダを作る, 2: UTF-8のバイト列で原子的に書き換える ]
+    # 引数: [ self: 統合器, destination: 出力ファイルのパス, content: 書き込む全文 ]
+    # 戻り値: []
+    # 副作用: [ ファイル: 出力ファイルを作成または置き換える ]
+    # エラー: [ OSError: 書き込みに失敗した場合 ]
+    # 補足: [ 途中で失敗しても不完全な内容が残らないようにする ]
+    # }
+    def _write(self, destination: Path, content: str) -> None:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_bytes(destination, content.encode("utf-8"), policy=ConflictPolicy.OVERWRITE)

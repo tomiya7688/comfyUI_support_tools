@@ -117,28 +117,27 @@ class TextMergerOutputSafetyTests(unittest.TestCase):
 # }
 class TextMergerSettingsPresetTests(unittest.TestCase):
     # {
-    #   責務: [test_preset_round_trip_keeps_allow_empty_output: 空出力作成指定が保存と復元で保たれることを検証する]
-    #   処理: [有効にした設定をto_presetし、from_presetで元に戻ることを確認する]
+    #   責務: [test_preset_keys_are_unchanged: プリセットのキー集合が従来のままであることを検証する]
+    #   処理: [空出力作成を有効にした設定をto_presetし、キーが従来の3つだけであることを確認する]
     #   引数: [self: テストcase]
     #   戻り値: []
     # }
-    def test_preset_round_trip_keeps_allow_empty_output(self):
-        saved = TextMergerSettings(
+    def test_preset_keys_are_unchanged(self):
+        preset = TextMergerSettings(
             folder="in",
             output="out.txt",
             deduplicate=False,
             allow_empty_output=True,
-        )
-        restored = TextMergerSettings.from_preset(saved.to_preset(), TextMergerSettings())
-        self.assertEqual(restored, saved)
+        ).to_preset()
+        self.assertEqual(set(preset), {"folder", "output", "deduplicate"})
 
     # {
-    #   責務: [test_legacy_preset_keeps_current_allow_empty_output: 項目を持たない旧プリセットの互換を検証する]
-    #   処理: [allow_empty_outputを含まない旧形式のプリセットからfrom_presetし、現在値が維持されることを確認する]
+    #   責務: [test_from_preset_keeps_current_allow_empty_output: 空出力作成指定が保存対象外でも現在値を保つことを検証する]
+    #   処理: [空出力作成を有効にした現在値でfrom_presetし、有効のまま維持されることを確認する]
     #   引数: [self: テストcase]
     #   戻り値: []
     # }
-    def test_legacy_preset_keeps_current_allow_empty_output(self):
+    def test_from_preset_keeps_current_allow_empty_output(self):
         current = TextMergerSettings(folder="in", output="out.txt", allow_empty_output=True)
         restored = TextMergerSettings.from_preset({"folder": "old"}, current)
         self.assertEqual(restored.allow_empty_output, True)

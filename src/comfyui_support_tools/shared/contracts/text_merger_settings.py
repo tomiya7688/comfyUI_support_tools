@@ -19,10 +19,10 @@ class TextMergerSettings:
 
     # {
     #   責務: [from_preset: 保存済みプリセットから設定値を作る]
-    #   処理: [1: folderとoutputは欠けた時に現在値を使う, 2: deduplicateは欠けた時に既存どおりTrueとする, 3: allow_empty_outputは欠けた時に現在値を使う]
+    #   処理: [1: folderとoutputは欠けた時に現在値を使う, 2: deduplicateは欠けた時に既存どおりTrueとする, 3: allow_empty_outputは保存対象外なので常に現在値を使う]
     #   引数: [values: プリセットのdict, current: 現在の設定値]
     #   戻り値: [TextMergerSettings: 復元した設定値]
-    #   補足: [旧実装のdeduplicate既定値Trueを維持する]
+    #   補足: [旧実装のdeduplicate既定値Trueを維持し、プリセットのキー集合は変えない]
     # }
     @classmethod
     def from_preset(
@@ -32,19 +32,15 @@ class TextMergerSettings:
             folder=values.get("folder", current.folder),
             output=values.get("output", current.output),
             deduplicate=values.get("deduplicate", True),
-            allow_empty_output=values.get("allow_empty_output", current.allow_empty_output),
+            allow_empty_output=current.allow_empty_output,
         )
 
     # {
     #   責務: [to_preset: 設定値を保存用のプリセットdictへ変換する]
-    #   処理: [既存のプリセットキー名のまま辞書を作り、空出力作成の指定を追加する]
+    #   処理: [既存のプリセットキー名のまま辞書を作る]
     #   引数: [self: 設定値]
     #   戻り値: [dict: 保存用のプリセット]
+    #   補足: [allow_empty_outputは実行時の指定なので保存しない]
     # }
     def to_preset(self) -> dict[str, object]:
-        return {
-            "folder": self.folder,
-            "output": self.output,
-            "deduplicate": self.deduplicate,
-            "allow_empty_output": self.allow_empty_output,
-        }
+        return {"folder": self.folder, "output": self.output, "deduplicate": self.deduplicate}

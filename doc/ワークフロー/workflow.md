@@ -73,6 +73,12 @@ Use an Issue-specific branch, never edit `main`/`master` directly. Read the [cod
 
 Before PR, self-review acceptance coverage, diff scope, JSON-like declaration comments, error handling, dependencies/licenses, meaningful tests, bilingual docs, secrets, and user-data inclusion. Do not commit or open a PR if `python tools/completion/completion_gate.py` fails. Stage explicit target files only. Write the PR body in Japanese with its Issue, changes, validation results, and unverified/deferred items.
 
+### Pre-checks to run locally before CI fails (new files and new settings)
+
+1. **New files are linted with strict Ruff rules.** Run `python -m ruff check --config ruff.toml --select "E4,E7,E9,F,I,B,UP" <new files>` and `python -m ruff format --check --config ruff.toml <new files>` (rules live in `STRICT_NEW_RULES` in `tools/quality/quality_gate.py`). Modified existing files are not held to the strict rule set.
+2. **Preset key sets of settings dataclasses are locked.** `tests/test_tab_settings_contracts.py` asserts the key set of `to_preset()`. When adding a field, do not add a saved key: keep run-time-only values by preserving the current value in `from_preset()`. If a saved key must change, update the contract test in the same PR.
+3. **Regenerate derived docs after class changes.** Run `python tools/docs/generate_docs.py` and commit the diff under `doc/generated/`.
+
 ### Subagent-driven implementation (standing policy)
 
 Implementation is split across subagents by the lead agent (user instruction, 2026-12-11). For read-only investigation, follow the "Using subagents" section in [AGENTS.md](../../AGENTS.md).

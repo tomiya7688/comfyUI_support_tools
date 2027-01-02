@@ -92,4 +92,3 @@ def dedupe_text(
         has_bom=has_bom,
         has_trailing_newline=has_trailing_newline,
     )
-
